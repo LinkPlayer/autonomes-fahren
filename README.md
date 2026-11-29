@@ -1,2 +1,115 @@
-# autonomes-fahren
-Brum Brum
+# autonomes-fahren – NXP Cup EMEA 2027 · Team HSD
+
+Selbstfahrendes Modellauto (Maßstab 1:10) für den **NXP Cup EMEA 2027** an der Hochschule Düsseldorf.
+Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreuzungen und hält vor einem Hindernis.
+
+> **Stand 29.11.2026:** Firmware v0.1 für den K64 und Linienerkennung v0 für die Kamera sind geschrieben und am PC getestet.
+> Auf echter Hardware ist noch nichts gelaufen. Der nächste Schritt ist die Inbetriebnahme nach [`K64/ANLEITUNG_K64.md`](K64/ANLEITUNG_K64.md).
+
+## Meilensteine
+
+- [ ] **„0“ fahren:** Strecke erkennen und eine Runde auf dem Oval fahren
+- [ ] **„8“ fahren:** Kreuzungen erkennen und geradeaus überqueren
+- [ ] beliebige Strecke fahren
+- [ ] Hindernis (Würfel) erkennen und davor anhalten
+- [ ] Anmeldung zum Wettbewerb (01.10.2026 – 31.01.2027)
+
+## So funktioniert das Auto
+
+```
+ OpenMV-Kamera (RT1062, Fisheye)          K64-Board (RDDRONE-CUPK64)
+ ┌──────────────────────────────┐  UART   ┌───────────────────────────────┐
+ │ Bild 320×240 aufnehmen       │ 115200  │ PD-Lenkregler                 │──▶ Lenkservo (J7)
+ │ Spurränder Zeile für Zeile   │ ──────▶ │ Gas mit Rampe, Not-Stopp      │──▶ Fahrtregler (J8)
+ │ Versatz der Mitte in 3 Zeilen│  $L,... │ DIP-Schalter, Taster, Potis   │
+ │                              │ ◀────── │ Log über J-Link (RTT)         │
+ └──────────────────────────────┘  $S,... └───────────────────────────────┘
+```
+
+Die **Kamera** wertet nur das Bild aus und schickt pro Bild den Versatz der Streckenmitte.
+Der **K64** regelt die Lenkung, steuert den Antrieb und hält das Auto an, wenn die Kamera ausfällt oder keine Linie mehr sieht.
+Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstelle_Kamera_K64.md).
+
+| Bereich | Teil |
+|---|---|
+| Chassis | Carten M210R, 1:10 M-Chassis, Radstand 210 mm |
+| Steuerung | NXP Cup MainBoard V2.0 HE-ARC (RDDRONE-CUPK64, MK64FN1M0VLL12), J-Link EDU mini |
+| Kamera | OpenMV Cam RT1062 + Ultra-Weitwinkel-Objektiv, auf Carbon-Vierkantrohr 8 × 8 mm |
+| Lenkung | AGF-RC B45BHL V2 (digital, 4,8–8,4 V) |
+| Antrieb | Pichler Boost 18S + Pichler PULSAR B-30 (Auto-Fahrtregler mit Vor/Rück) |
+| Akku | LiPo 3S |
+
+## Ordnerstruktur
+
+```
+├── K64/                        Firmware für das Hauptboard
+│   ├── ANLEITUNG_K64.md          installieren, flashen, kalibrieren, erste Fahrt, Fehlersuche
+│   └── Firmware/
+│       ├── source/               Quellcode → in den Ordner "source" des MCUXpresso-Projekts kopieren
+│       │   ├── car_main.c          Hauptprogramm (100-Hz-Schleife)
+│       │   ├── Car/                eigene Module; alle Einstellwerte in Car/car_config.h
+│       │   ├── RTT/                SEGGER RTT (Log über J-Link)
+│       │   └── Interfaces/ Modules/ Utils/   Treiber aus dem HE-ARC-Beispielcode
+│       └── test/                 Tests am PC (Logik, Protokoll, Regler, Regelkreis-Simulation)
+├── Kamera/
+│   ├── Schnittstelle_Kamera_K64.md   Verkabelung und Protokoll
+│   ├── Alter_Code_Analyse.md         Was die früheren HSD-Teams gebaut haben (Rapid-Cars)
+│   ├── OpenMV/                   Skripte für die Kamera
+│   │   ├── main.py                 Linienerkennung → Versatz an den K64
+│   │   ├── uart_test.py            Verbindungstest ohne Bildverarbeitung
+│   │   ├── viper_test.py           prüft Firmware-Version und Geschwindigkeit
+│   │   └── pc_test/                main.py am PC mit künstlichen Fisheye-Bildern testen
+│   └── Kalibrierung/             Anleitung (Windows), Prüfbericht und Hilfsskripte zur Kamerakalibrierung
+├── CAD/                        Kamerahalter für das Vierkantrohr (FreeCAD-Makro, Testringe, Schnittbild)
+├── Simulation/                 Regler-Simulation P / PD / PID
+└── PROJEKT_NOTIZEN.md          Projektgedächtnis: Entscheidungen, Hardware, Regeln, To-dos, Verlauf
+```
+
+## Schnellstart
+
+**K64 flashen:** [`K64/ANLEITUNG_K64.md`](K64/ANLEITUNG_K64.md), Abschnitte 2–6. Gebraucht werden MCUXpresso IDE, das SDK `MK64FN1M0xxx12` und die SEGGER J-Link Software.
+
+**Kamera:** Skript in der [OpenMV IDE](https://openmv.io/pages/download) öffnen und starten:
+1. `Kamera/OpenMV/viper_test.py` – Firmware und Geschwindigkeit prüfen
+2. `uart_test.py` – Kabel zum K64 testen (K64 in Betriebsart LENKTEST)
+3. `main.py` – Linienerkennung; zum Schluss als `main.py` auf die Kamera kopieren
+
+**Tests am PC** (gcc und Python mit numpy und OpenCV):
+```
+cd K64/Firmware/test
+gcc -std=c99 -Wall -I../source -o test_host test_host.c ../source/Car/camproto.c ../source/Car/controller.c ../source/Car/car_logic.c ../source/Car/car_fmt.c -lm
+./test_host                                  # 117 Pruefungen ok, 0 Fehler
+python ../../../Kamera/OpenMV/pc_test/strecke_sim.py
+```
+Weitere Tests: [`K64/Firmware/test/LIESMICH.md`](K64/Firmware/test/LIESMICH.md).
+
+**Kamerakalibrierung:** [`Kamera/Kalibrierung/ANLEITUNG_WINDOWS.md`](Kamera/Kalibrierung/ANLEITUNG_WINDOWS.md).
+Das Kalibrierwerkzeug „Rapid3r“ stammt von einem anderen Team und ist **nicht** in diesem Repo; es liegt im Team-Dropbox-Ordner.
+
+## Sicherheit
+
+- Auf den Servosteckern **J7/J8 liegt am mittleren Pin die Akkuspannung**. Mit 3S sind das bis 12,6 V, zu viel für den Servo (max. 8,4 V). Vorher messen und den Servo separat versorgen.
+- Die rote Ader des Fahrtreglers **nicht** an J8 anschließen.
+- Der PULSAR B-30 steht bei **ca. 1500 µs** still, nicht bei 1000 µs.
+- Erste Motortests nur mit **Rädern in der Luft**. **DIP1** ist der Motorschalter.
+
+## Zusammenarbeit
+
+- **Repo nicht in den Dropbox-Ordner klonen**, sondern z. B. nach `C:\Users\<name>\Projekte\autonomes-fahren`. Am einfachsten geht das mit [GitHub Desktop](https://desktop.github.com/). Dropbox und Git stören sich gegenseitig.
+- Pro Thema ein eigener Branch (z. B. `kamera-kreuzung`, `k64-ultraschall`), dann ein Pull Request auf `main`.
+- Große Dateien wie Videos, Kalibrierbilder und Aufzeichnungen gehören nicht ins Repo, sondern in die Dropbox. Die Ergebnisse der Kalibrierung (`lens.json`, `pose.json`) kommen ins Repo.
+- Wer an der Firmware etwas ändert, lässt danach `test_host` laufen.
+
+## Fremdcode und Lizenzen
+
+| Ordner | Herkunft | Lizenz |
+|---|---|---|
+| `K64/Firmware/source/Interfaces`, `Modules`, `Utils` | Beispielcode der Haute École Arc Ingénierie (Schweiz) für das NXP-Cup-Board, verteilt über das [NXP-Cup-GitBook](https://nxp.gitbook.io/nxp-cup) | BSD-3-Clause (Hinweis im Kopf jeder Datei); in `Utils/def.h` doppelte typedefs entfernt |
+| `K64/Firmware/source/RTT` | [SEGGER RTT](https://github.com/SEGGERMicro/RTT) | BSD-1-Clause (`RTT/LICENSE_SEGGER_RTT.md`) |
+| alles andere | Team HSD | noch nicht festgelegt |
+
+## Links
+
+- [NXP Cup GitBook](https://nxp.gitbook.io/nxp-cup): Board-Schaltplan, Beispielcode, Regeln
+- [OpenMV-Dokumentation](https://docs.openmv.io/)
+- [Code der früheren HSD-Teams (Rapid-Cars)](https://github.com/Rapid-Cars)

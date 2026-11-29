@@ -1,0 +1,76 @@
+/*
+ * car_config.h - ALLE Einstellwerte des Autos an einer Stelle.
+ *
+ * Pulsbreiten fuer Servo und Fahrtregler sind in Mikrosekunden (us).
+ * Wie man die Werte am Auto ermittelt: ANLEITUNG_K64.md, Abschnitt 6.
+ * Nach jeder Aenderung: neu bauen und flashen.
+ */
+#ifndef CAR_CONFIG_H
+#define CAR_CONFIG_H
+
+/* ================================================================== */
+/* Lenkservo an J7 (FTM2 Kanal 0, Pin PTB18)                          */
+/* ================================================================== */
+#define SERVO_CENTER_US      1520  /* Raeder gerade  -> im Modus SERVO-KAL ermitteln   */
+#define SERVO_LEFT_US        1220  /* voll links, knapp VOR dem mechanischen Anschlag  */
+#define SERVO_RIGHT_US       1820  /* voll rechts, knapp VOR dem mechanischen Anschlag */
+/* Ob "links" kleinere oder groessere Werte braucht, haengt vom Einbau ab.
+   LEFT darf also auch groesser als RIGHT sein. */
+#define SERVO_ABS_MIN_US      800  /* absolute Grenzen, auch im Kalibriermodus */
+#define SERVO_ABS_MAX_US     2200
+#define SERVO_KAL_STEP_US      10  /* Schrittweite der Taster im Modus SERVO-KAL */
+
+/* ================================================================== */
+/* Fahrtregler (ESC) an J8 (FTM2 Kanal 1, Pin PTB19)                   */
+/* Der PULSAR B-30 ist ein Auto-Fahrtregler mit Vor-/Rueckwaerts:     */
+/* Stillstand = Mittelstellung (ca. 1500 us), nicht 1000 us!          */
+/* ACHTUNG: rote Ader des ESC-Steckers NICHT auf J8 Pin 2 stecken.    */
+/* ================================================================== */
+#define ESC_NEUTRAL_US       1500  /* Stillstand. Muss der Regler beim Einschalten sehen. */
+#define ESC_FWD_SIGN          (+1) /* +1: vorwaerts = laengere Pulse, -1: kuerzere Pulse */
+#define ESC_FWD_START_US       60  /* Abstand zu NEUTRAL, ab dem der Motor dreht (Totzone) */
+#define ESC_FWD_MAX_US        150  /* hoechster Abstand zu NEUTRAL = Vollgas fuer uns.
+                                      Fuer die ersten Tests klein lassen! (max. 500) */
+#define ESC_ARM_MS           3000  /* nach dem Einschalten so lange nur NEUTRAL senden */
+#define ESC_RAMP_PER_S       0.8f  /* Gas steigt hoechstens um 0.8 pro Sekunde (0..1)  */
+
+/* PWM-Frequenz fuer Servo UND Fahrtregler (beide haengen an FTM2), 40..400 Hz */
+#define PWM_FREQ_HZ            50
+
+/* ================================================================== */
+/* Kamera-Verbindung: UART4 an Stecker J12 (Pin 1 GND, 4 RX, 5 TX)    */
+/* ================================================================== */
+#define CAM_BAUD           115200
+#define CAM_TIMEOUT_MS        150  /* laenger keine gueltige Nachricht -> Not-Stopp      */
+#define CAM_LINE_LOST_MS      300  /* so lange darf die Kamera "keine Linie" melden      */
+
+/* ================================================================== */
+/* Lenkregler (PD)                                                     */
+/* Fehler e: -1..+1 (+ = Streckenmitte liegt rechts vom Auto)          */
+/* Lenkung u: -1..+1 (+ = rechts), u = Kp*e + Kd*de/dt                 */
+/* ================================================================== */
+#define CTRL_KP              1.2f
+#define CTRL_KD              0.08f /* Sekunden */
+#define CTRL_D_FILTER_HZ     8.0f  /* Glaettung des D-Anteils */
+/* Gewichte der drei Vorausschau-Punkte der Kamera (nah / mittel / fern), Summe = 1 */
+#define CTRL_W_NEAR          0.2f
+#define CTRL_W_MID           0.5f
+#define CTRL_W_FAR           0.3f
+/* Kamera schickt Versatz in Promille der halben Spurbreite -> 0.001 macht daraus -1..1 */
+#define CTRL_ERR_SCALE       0.001f
+/* Poti 2 verstellt im Modus FAHREN Kp (DIP4 aus) oder Kd (DIP4 an):
+   Mitte = Faktor 1.0, Linksanschlag 0.5, Rechtsanschlag 2.0. 0 = Poti 2 ignorieren. */
+#define CTRL_TUNE_WITH_POT2     1
+
+/* ================================================================== */
+/* Start / Sicherheit / Sonstiges                                      */
+/* ================================================================== */
+#define START_DELAY_MS       1000  /* Wartezeit nach Druck auf SW1, bevor das Auto losfaehrt */
+#define LOOP_PERIOD_MS         10  /* Hauptschleife 100 Hz */
+#define STATUS_PERIOD_MS      100  /* Status an die Kamera senden (10 Hz) */
+#define LOG_PERIOD_MS         200  /* Statuszeile im RTT-Log (5 Hz) */
+#define CAR_USE_WATCHDOG        1  /* 1 = Neustart, wenn die Hauptschleife haengt */
+#define WATCHDOG_TIMEOUT_MS   200
+#define VBAT_WARN_V          10.5f /* 3S-LiPo: unter 3.5 V pro Zelle warnen */
+
+#endif

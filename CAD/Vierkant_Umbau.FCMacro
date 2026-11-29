@@ -1,0 +1,296 @@
+# -*- coding: utf-8 -*-
+"""
+Vierkant_Umbau.FCMacro  -  NXP Cup, Kameramast-Halterungen
+
+Baut die Rohraufnahme der beiden Halterungen vom runden 8-mm-Rohr auf das
+Carbon-Vierkantrohr 8 x 8 / 7 x 7 mm um und ergaenzt eine Querbohrung fuer
+eine M3-Schraube, mit der das Rohr fixiert wird.
+
+Funktioniert mit:
+  - Halterung_Kameramast-senkrecht_V2.FCStd   (unten, am Auto)
+  - Halterung_Kamera-senrecht.FCStd           (oben, Kamerakopf)
+
+Benutzung:
+  1. Eine der beiden Dateien in FreeCAD oeffnen.
+  2. Makro -> Makros... -> diese Datei auswaehlen -> Ausfuehren.
+  3. Ergebnis: neue Datei "<Name>_Vierkant.FCStd" und "<Name>_Vierkant.stl"
+     im selben Ordner. Die Originaldatei wird nicht veraendert.
+
+Was passiert (alles wird HINTEN an den Koerper angehaengt, bestehende
+Konstruktionsschritte bleiben unberuehrt):
+  1. "Ringnut_fuellen":     alte runde Ringnut wird mit Material gefuellt
+  2. "Vierkant_Aufnahme":   neue quadratische Nut mit quadratischem Innenzapfen
+  3. "Querbohrung_M3":      Bohrung quer durch Wand, Rohr und Zapfen
+  4. nur unten: "Planflaechen": zwei ebene Auflagen fuer Schraubenkopf und Mutter
+
+Alle wichtigen Masse stehen in der Tabelle "Parameter". Wert dort aendern,
+dann Strg+R (Neu berechnen) -> das Modell passt sich an.
+"""
+
+import os
+
+import FreeCAD as App
+import Part
+import Sketcher
+
+# ---------------------------------------------------------------------------
+# Masse (koennen spaeter in der Tabelle "Parameter" geaendert werden)
+# ---------------------------------------------------------------------------
+LOCH = 8.25      # Seitenlaenge Vierkant-Loch   (Rohr aussen gemessen 8,02 mm)
+ZAPFEN = 6.70    # Seitenlaenge Innenzapfen     (Rohr innen gemessen 6,92 mm)
+BOHRUNG = 3.2    # Querbohrung fuer M3-Schraube
+FUELLUNG = 8.6   # Durchmesser zum Fuellen der alten Ringnut (alt: 8,125 mm)
+
+# Lage der Aufnahme je Teil (aus den Original-Dateien ausgelesen)
+TEILE = {
+    # z_oeffnung: Hoehe der Rohr-Oeffnung, z_boden: Hoehe des Nutbodens
+    "unten": dict(z_oeffnung=30.0, z_boden=3.0, z_bohrung=22.0, bohr_ebene="XZ_Plane"),
+    "oben": dict(z_oeffnung=-30.0, z_boden=0.0, z_bohrung=-15.0, bohr_ebene="YZ_Plane"),
+}
+
+
+def log(msg):
+    App.Console.PrintMessage("[Vierkant] " + msg + "\n")
+
+
+def warn(msg):
+    App.Console.PrintWarning("[Vierkant] " + msg + "\n")
+
+
+doc = App.ActiveDocument
+if doc is None:
+    raise RuntimeError("Bitte zuerst eine der beiden Halterungs-Dateien oeffnen.")
+
+if doc.getObject("Parameter") is not None or doc.getObject("Vierkant_Aufnahme") is not None:
+    raise RuntimeError("Diese Datei wurde schon umgebaut (Objekt 'Parameter' bzw. 'Vierkant_Aufnahme' existiert).")
+
+if doc.getObject("Pad004") is not None and doc.getObject("Fillet001") is not None:
+    TEIL = "unten"
+elif doc.getObject("Boolean001") is not None and doc.getObject("Body003") is not None:
+    TEIL = "oben"
+else:
+    raise RuntimeError("Unbekannte Datei - das Makro kennt nur die beiden Kameramast-Halterungen.")
+
+body = doc.getObject("Body")
+if body is None or body.TypeId != "PartDesign::Body":
+    raise RuntimeError("Koerper 'Body' nicht gefunden.")
+
+cfg = TEILE[TEIL]
+log("Erkannt: Halterung %s, Koerper '%s'" % (TEIL, body.Label))
+
+doc.openTransaction("Vierkant-Umbau")
+
+# ---------------------------------------------------------------------------
+# Parameter-Tabelle
+# ---------------------------------------------------------------------------
+sheet = doc.addObject("Spreadsheet::Sheet", "Parameter")
+zeilen = [
+    ("Loch", LOCH, "Vierkant-Loch Seitenlaenge [mm] (Rohr aussen 8,02) - nach Toleranztest anpassen"),
+    ("Zapfen", ZAPFEN, "Innenzapfen Seitenlaenge [mm] (Rohr innen 6,92)"),
+    ("Bohrung", BOHRUNG, "Querbohrung Durchmesser [mm] (M3)"),
+]
+for i, (alias, wert, text) in enumerate(zeilen, start=1):
+    sheet.set("A%d" % i, text)
+    sheet.set("B%d" % i, str(wert))
+    sheet.setAlias("B%d" % i, alias)
+doc.recompute()
+
+
+def binde(obj, pfad, alias):
+    """Verknuepft einen Wert mit der Parameter-Tabelle. Klappt das nicht, bleibt der feste Wert."""
+    try:
+        obj.setExpression(pfad, "Parameter." + alias)
+    except Exception as e:  # noqa: BLE001
+        warn("Konnte %s.%s nicht mit Parameter.%s verknuepfen (%s) - fester Wert bleibt." % (obj.Name, pfad, alias, e))
+
+
+# ---------------------------------------------------------------------------
+# Hilfsfunktionen
+# ---------------------------------------------------------------------------
+def ebene(rolle):
+    for f in body.Origin.OriginFeatures:
+        if getattr(f, "Role", "") == rolle:
+            return f
+    raise RuntimeError("Ursprungsebene %s im Koerper nicht gefunden." % rolle)
+
+
+def neue_skizze(name, rolle, offset_normal=0.0):
+    sk = body.newObject("Sketcher::SketchObject", name)
+    stuetze = [(ebene(rolle), "")]
+    if hasattr(sk, "AttachmentSupport"):
+        sk.AttachmentSupport = stuetze
+    else:  # FreeCAD < 1.0
+        sk.Support = stuetze
+    sk.MapMode = "FlatFace"
+    sk.AttachmentOffset = App.Placement(App.Vector(0, 0, offset_normal), App.Rotation())
+    return sk
+
+
+def quadrat_mittig(sk, seite, name, alias=None):
+    """Quadrat symmetrisch zum Skizzen-Ursprung, voll bestimmt."""
+    a = seite / 2.0
+    p = [App.Vector(-a, -a, 0), App.Vector(a, -a, 0), App.Vector(a, a, 0), App.Vector(-a, a, 0)]
+    g0 = sk.GeometryCount
+    for i in range(4):
+        sk.addGeometry(Part.LineSegment(p[i], p[(i + 1) % 4]), False)
+    c = [Sketcher.Constraint("Coincident", g0 + i, 2, g0 + (i + 1) % 4, 1) for i in range(4)]
+    c += [
+        Sketcher.Constraint("Horizontal", g0 + 0),
+        Sketcher.Constraint("Horizontal", g0 + 2),
+        Sketcher.Constraint("Vertical", g0 + 1),
+        Sketcher.Constraint("Vertical", g0 + 3),
+        # linke untere und rechte obere Ecke symmetrisch zum Ursprung
+        Sketcher.Constraint("Symmetric", g0 + 0, 1, g0 + 1, 2, -1, 1),
+    ]
+    sk.addConstraint(c)
+    cx = sk.addConstraint(Sketcher.Constraint("DistanceX", g0 + 0, 1, g0 + 0, 2, seite))
+    cy = sk.addConstraint(Sketcher.Constraint("DistanceY", g0 + 1, 1, g0 + 1, 2, seite))
+    sk.renameConstraint(cx, name + "_breite")
+    sk.renameConstraint(cy, name + "_hoehe")
+    if alias:
+        binde(sk, "Constraints." + name + "_breite", alias)
+        binde(sk, "Constraints." + name + "_hoehe", alias)
+
+
+def kreis(sk, d, x=0.0, y=0.0, name=None, alias=None):
+    g = sk.addGeometry(Part.Circle(App.Vector(x, y, 0), App.Vector(0, 0, 1), d / 2.0), False)
+    if abs(x) < 1e-9 and abs(y) < 1e-9:
+        sk.addConstraint(Sketcher.Constraint("Coincident", g, 3, -1, 1))
+    else:
+        if abs(x) < 1e-9:
+            sk.addConstraint(Sketcher.Constraint("PointOnObject", g, 3, -2))
+        if abs(y) > 1e-9:
+            if y > 0:
+                sk.addConstraint(Sketcher.Constraint("DistanceY", -1, 1, g, 3, y))
+            else:
+                sk.addConstraint(Sketcher.Constraint("DistanceY", g, 3, -1, 1, -y))
+    cd = sk.addConstraint(Sketcher.Constraint("Diameter", g, d))
+    if name:
+        sk.renameConstraint(cd, name)
+        if alias:
+            binde(sk, "Constraints." + name, alias)
+    return g
+
+
+def rechteck(sk, x0, y0, x1, y1):
+    """Achsparalleles Rechteck (unbestimmt in der Lage reicht hier, wird aber fixiert)."""
+    p = [App.Vector(x0, y0, 0), App.Vector(x1, y0, 0), App.Vector(x1, y1, 0), App.Vector(x0, y1, 0)]
+    g0 = sk.GeometryCount
+    for i in range(4):
+        sk.addGeometry(Part.LineSegment(p[i], p[(i + 1) % 4]), False)
+    c = [Sketcher.Constraint("Coincident", g0 + i, 2, g0 + (i + 1) % 4, 1) for i in range(4)]
+    c += [
+        Sketcher.Constraint("Horizontal", g0 + 0),
+        Sketcher.Constraint("Horizontal", g0 + 2),
+        Sketcher.Constraint("Vertical", g0 + 1),
+        Sketcher.Constraint("Vertical", g0 + 3),
+        Sketcher.Constraint("DistanceX", g0 + 0, 1, g0 + 0, 2, x1 - x0),
+        Sketcher.Constraint("DistanceY", g0 + 1, 1, g0 + 1, 2, y1 - y0),
+    ]
+    # Lage der Ecke (x0, y0) zum Ursprung, Werte immer positiv anlegen
+    c.append(Sketcher.Constraint("DistanceX", -1, 1, g0, 1, x0) if x0 > 0
+             else Sketcher.Constraint("DistanceX", g0, 1, -1, 1, -x0))
+    c.append(Sketcher.Constraint("DistanceY", -1, 1, g0, 1, y0) if y0 > 0
+             else Sketcher.Constraint("DistanceY", g0, 1, -1, 1, -y0))
+    sk.addConstraint(c)
+
+
+def pruefe(feature):
+    doc.recompute()
+    if "Invalid" in feature.State or feature.Shape.isNull() or not feature.Shape.isValid():
+        raise RuntimeError("Schritt '%s' ist fehlgeschlagen (Status: %s). Bitte Bericht-Ansicht an Claude schicken."
+                           % (feature.Name, feature.State))
+    log("OK: %s  (Volumen %.0f mm^3)" % (feature.Name, feature.Shape.Volume))
+
+
+try:
+    # ---------------------------------------------------------------------------
+    # 1) Alte Ringnut fuellen
+    # ---------------------------------------------------------------------------
+    z_lo = min(cfg["z_oeffnung"], cfg["z_boden"])
+    tiefe = abs(cfg["z_oeffnung"] - cfg["z_boden"])
+
+    sk1 = neue_skizze("Skizze_Fuellung", "XY_Plane", z_lo)
+    kreis(sk1, FUELLUNG)
+    pad = body.newObject("PartDesign::Pad", "Ringnut_fuellen")
+    pad.Profile = sk1
+    pad.Length = tiefe
+    pad.Refine = True
+    sk1.Visibility = False
+    pruefe(pad)
+
+    # ---------------------------------------------------------------------------
+    # 2) Vierkant-Aufnahme: Quadrat-Ring zwischen Loch und Zapfen
+    # ---------------------------------------------------------------------------
+    sk2 = neue_skizze("Skizze_Vierkant", "XY_Plane", cfg["z_oeffnung"])
+    quadrat_mittig(sk2, LOCH, "Loch", "Loch")
+    quadrat_mittig(sk2, ZAPFEN, "Zapfen", "Zapfen")
+    tasche = body.newObject("PartDesign::Pocket", "Vierkant_Aufnahme")
+    tasche.Profile = sk2
+    tasche.Length = tiefe
+    # unten: Oeffnung oben, Tasche geht nach -Z (Standard)
+    # oben:  Oeffnung unten, Tasche muss nach +Z gehen
+    tasche.Reversed = (TEIL == "oben")
+    tasche.Refine = True
+    sk2.Visibility = False
+    pruefe(tasche)
+
+    # ---------------------------------------------------------------------------
+    # 3) Querbohrung M3 durch Wand, Rohr und Zapfen
+    # ---------------------------------------------------------------------------
+    sk3 = neue_skizze("Skizze_Querbohrung", cfg["bohr_ebene"], 0.0)
+    # Auf XZ- und YZ-Ebene zeigt die Skizzen-y-Achse nach global +Z
+    kreis(sk3, BOHRUNG, 0.0, cfg["z_bohrung"], name="Bohrung", alias="Bohrung")
+    bohr = body.newObject("PartDesign::Pocket", "Querbohrung_M3")
+    bohr.Profile = sk3
+    bohr.Length = 40.0
+    bohr.Midplane = True
+    bohr.Refine = True
+    sk3.Visibility = False
+    pruefe(bohr)
+
+    # ---------------------------------------------------------------------------
+    # 4) Nur unten: Planflaechen fuer Schraubenkopf und Mutter (Zylinder ist rund)
+    # ---------------------------------------------------------------------------
+    if TEIL == "unten":
+        zb = cfg["z_bohrung"]
+        sk4 = neue_skizze("Skizze_Planflaechen", "XY_Plane", zb + 4.0)
+        rechteck(sk4, -4.5, 6.9, 4.5, 9.5)
+        rechteck(sk4, -4.5, -9.5, 4.5, -6.9)
+        plan = body.newObject("PartDesign::Pocket", "Planflaechen")
+        plan.Profile = sk4
+        plan.Length = 8.0
+        plan.Refine = True
+        sk4.Visibility = False
+        pruefe(plan)
+
+except Exception:
+    doc.abortTransaction()
+    doc.recompute()
+    App.Console.PrintError("[Vierkant] Abgebrochen - alle Aenderungen wurden rueckgaengig gemacht. "
+                           "Bitte den Text aus der Bericht-Ansicht an Claude schicken.\n")
+    raise
+
+doc.commitTransaction()
+doc.recompute()
+
+# ---------------------------------------------------------------------------
+# Speichern als neue Datei + STL
+# ---------------------------------------------------------------------------
+if doc.FileName:
+    basis = os.path.splitext(doc.FileName)[0] + "_Vierkant"
+else:
+    basis = os.path.join(os.path.expanduser("~"), doc.Name + "_Vierkant")
+
+try:
+    import MeshPart
+    netz = MeshPart.meshFromShape(Shape=body.Shape, LinearDeflection=0.02,
+                                  AngularDeflection=0.0872665, Relative=False)
+    netz.write(basis + ".stl")
+    log("STL geschrieben: " + basis + ".stl")
+except Exception as e:  # noqa: BLE001
+    warn("STL-Export hat nicht geklappt (%s). Dann bitte Koerper markieren -> Datei -> Exportieren -> STL." % e)
+
+doc.saveAs(basis + ".FCStd")
+log("Gespeichert: " + basis + ".FCStd")
+log("Fertig. Masse aendern: Tabelle 'Parameter' doppelklicken, Wert aendern, Strg+R.")

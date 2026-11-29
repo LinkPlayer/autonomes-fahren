@@ -1,0 +1,40 @@
+# --- MCUXpresso / Eclipse / Build ---
+Debug/
+Release/
+*.o
+*.d
+*.axf
+*.elf
+*.bin
+*.hex
+*.map
+.metadata/
+RemoteSystemsTempFiles/
+
+# --- Tests am PC (Programme aus K64/Firmware/test) ---
+K64/Firmware/test/test_host
+K64/Firmware/test/sim_regelkreis
+K64/Firmware/test/parse_stdin
+*.exe
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- Kamerakalibrierung: Rohbilder und Zwischenstaende bleiben in der Dropbox ---
+aufnahmen/
+out/
+Rapid3r-Kamera-Kalibrierung/
+
+# --- FreeCAD-Sicherungen ---
+*.FCBak
+*.FCStd1
+
+# --- Betriebssystem / Dropbox ---
+Thumbs.db
+desktop.ini
+.DS_Store
+*Konflikt*
+*conflicted copy*
