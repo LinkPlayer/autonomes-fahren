@@ -1,0 +1,506 @@
+/*
+ * test_host.c - Tests der hardwareunabhaengigen Teile am PC
+ *
+ *   gcc -std=c99 -Wall -Wextra -I../source -o test_host test_host.c \
+ *       ../source/Car/camproto.c ../source/Car/controller.c \
+ *       ../source/Car/car_logic.c ../source/Car/car_fmt.c && ./test_host
+ */
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include "Car/car_config.h"
+#include "Car/camproto.h"
+#include "Car/controller.h"
+#include "Car/car_logic.h"
+#include "Car/car_fmt.h"
+
+static int g_fail = 0, g_ok = 0;
+#define CHECK(cond)                                                            \
+    do                                                                         \
+    {                                                                          \
+        if (cond)                                                              \
+            g_ok++;                                                            \
+        else                                                                   \
+        {                                                                      \
+            g_fail++;                                                          \
+            printf("FEHLER %s:%d: %s\n", __FILE__, __LINE__, #cond);           \
+        }                                                                      \
+    } while (0)
+#define NEAR(a, b, tol) (fabs((double)(a) - (double)(b)) <= (tol))
+
+/* ---- Hilfen ----------------------------------------------------------- */
+static int make_L(char *dst, int seq, int flags, int a, int b, int c, int q)
+{
+    char body[80];
+    int n = snprintf(body, sizeof body, "L,%d,%d,%d,%d,%d,%d", seq, flags, a, b, c, q);
+    return snprintf(dst, 100, "$%s*%02X\n", body, camproto_checksum(body, n));
+}
+
+static int feed_str(CamParser *p, const char *s, CamMsg *m)
+{
+    int got = 0;
+    while (*s)
+    {
+        got += camproto_feed(p, *s++, m);
+    }
+    return got;
+}
+
+/* ---- car_fmt ---------------------------------------------------------- */
+static void test_fmt(void)
+{
+    char buf[64];
+    StrBuf b;
+    sb_init(&b, buf, sizeof buf);
+    sb_int(&b, -2147483647 - 1);
+    CHECK(strcmp(buf, "-2147483648") == 0);
+    sb_init(&b, buf, sizeof buf);
+    sb_fix(&b, 1234, 2);
+    sb_char(&b, ' ');
+    sb_fix(&b, -5, 2);
+    sb_char(&b, ' ');
+    sb_fix(&b, 7, 0);
+    sb_char(&b, ' ');
+    sb_fix(&b, 100, 3);
+    CHECK(strcmp(buf, "12.34 -0.05 7 0.100") == 0);
+    sb_init(&b, buf, sizeof buf);
+    sb_float(&b, 1.2345f, 2);
+    sb_char(&b, ' ');
+    sb_float(&b, -0.0049f, 2);
+    sb_char(&b, ' ');
+    sb_float(&b, -0.006f, 2);
+    CHECK(strcmp(buf, "1.23 0.00 -0.01") == 0);
+    /* Ueberlauf-Schutz */
+    sb_init(&b, buf, 6);
+    sb_str(&b, "abcdefghij");
+    CHECK(strcmp(buf, "abcde") == 0);
+    sb_init(&b, buf, sizeof buf);
+    sb_hex2(&b, 0x5A);
+    CHECK(strcmp(buf, "5A") == 0);
+}
+
+/* ---- camproto --------------------------------------------------------- */
+static void test_proto(void)
+{
+    CamParser p;
+    CamMsg m;
+    char line[128];
+    char st[96];
+    int n;
+
+    camproto_init(&p);
+    make_L(line, 17, 1, -120, -80, 40, 93);
+    CHECK(feed_str(&p, line, &m) == 1);
+    CHECK(m.seq == 17 && m.flags == 1 && m.off[0] == -120 && m.off[1] == -80 && m.off[2] == 40 &&
+          m.quality == 93);
+
+    /* Beispiel aus der Doku muss stimmen */
+    CHECK(feed_str(&p, "$L,17,1,-120,-80,40,93*4E\n", &m) == 1);
+
+    /* CRLF, kleine Hex-Ziffern */
+    {
+        char body[] = "L,1,3,0,0,0,100";
+        snprintf(line, sizeof line, "$%s*%02x\r\n", body, camproto_checksum(body, (int)strlen(body)));
+        CHECK(feed_str(&p, line, &m) == 1);
+        CHECK(m.flags == 3 && m.quality == 100);
+    }
+
+    /* falsche Pruefsumme */
+    camproto_init(&p);
+    CHECK(feed_str(&p, "$L,17,1,-120,-80,40,93*2C\n", &m) == 0);
+    CHECK(p.n_bad_cs == 1);
+
+    /* Muell vor der Nachricht, abgebrochene Nachricht, dann gueltige */
+    camproto_init(&p);
+    make_L(line, 5, 1, 1, 2, 3, 4);
+    CHECK(feed_str(&p, "xx$L,1,1,2", &m) == 0);
+    CHECK(feed_str(&p, line, &m) == 1);
+    CHECK(m.seq == 5);
+
+    /* Formatfehler */
+    camproto_init(&p);
+    {
+        const char *bad[] = {"L,1,1,2,3,4", "L,1,1,2,3,4,5,6", "L,1,1,2,,4,5", "L,1,1,2,3,4,101",
+                             "L,256,1,2,3,4,5", "L,1,1,2001,3,4,5", "L,1,1,-2001,3,4,5",
+                             "L,1,1,2,3,4,5x", "L1,1,2,3,4,5", "L,1,1,2,3,4,-5",
+                             "L,1,1,1234567,3,4,5", "L,-,1,2,3,4,5", ""};
+        int i;
+        for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++)
+        {
+            int len = (int)strlen(bad[i]);
+            snprintf(line, sizeof line, "$%s*%02X\n", bad[i], camproto_checksum(bad[i], len));
+            CHECK(feed_str(&p, line, &m) == 0);
+        }
+        CHECK(p.n_bad_fmt == (uint32_t)(sizeof bad / sizeof bad[0]));
+    }
+    /* Grenzwerte gerade noch erlaubt */
+    make_L(line, 255, 255, -2000, 2000, 0, 0);
+    CHECK(feed_str(&p, line, &m) == 1);
+    CHECK(m.off[0] == -2000 && m.off[1] == 2000 && m.seq == 255);
+
+    /* fehlende Pruefsumme */
+    camproto_init(&p);
+    CHECK(feed_str(&p, "$L,1,1,2,3,4,5\n", &m) == 0);
+    CHECK(p.n_bad_fmt == 1);
+
+    /* unbekannter Typ wird still ignoriert */
+    {
+        char body[] = "D,hallo";
+        snprintf(line, sizeof line, "$%s*%02X\n", body, camproto_checksum(body, (int)strlen(body)));
+        camproto_init(&p);
+        CHECK(feed_str(&p, line, &m) == 0);
+        CHECK(p.n_unknown == 1 && p.n_bad_fmt == 0);
+    }
+
+    /* zu lange Zeile, danach wieder synchron */
+    camproto_init(&p);
+    {
+        int i;
+        camproto_feed(&p, '$', &m);
+        for (i = 0; i < 200; i++)
+        {
+            camproto_feed(&p, '1', &m);
+        }
+        CHECK(p.n_too_long == 1);
+        make_L(line, 9, 1, 0, 0, 0, 50);
+        CHECK(feed_str(&p, line, &m) == 1);
+    }
+
+    /* zwei Nachrichten direkt hintereinander, auch zeichenweise zerlegt */
+    camproto_init(&p);
+    {
+        char two[256];
+        int a = make_L(two, 1, 1, 10, 20, 30, 40);
+        make_L(two + a, 2, 1, -10, -20, -30, 50);
+        CHECK(feed_str(&p, two, &m) == 2);
+        CHECK(m.seq == 2 && m.off[2] == -30);
+    }
+
+    /* Statuszeile: Format und Pruefsumme */
+    n = camproto_format_status(st, sizeof st, 7, 0, 3, 0, -150, 1455, 1560, 1184);
+    CHECK(n == (int)strlen(st));
+    CHECK(strncmp(st, "$S,7,0,3,0,-150,1455,1560,1184*", 31) == 0);
+    {
+        unsigned cs = 0;
+        sscanf(st + 31, "%2X", &cs);
+        CHECK(cs == camproto_checksum(st + 1, 29));
+        CHECK(st[n - 1] == '\n');
+    }
+}
+
+/* ---- Regler ------------------------------------------------------------ */
+static void test_pd(void)
+{
+    PdCtrl c;
+    float u;
+    int i;
+    pd_init(&c, 1.0f, 0.0f, 8.0f);
+    u = pd_update(&c, 0.3f, 0.02f);
+    CHECK(NEAR(u, 0.3f, 1e-6));
+    u = pd_update(&c, 5.0f, 0.02f);
+    CHECK(NEAR(u, 1.0f, 1e-6)); /* begrenzt */
+    u = pd_update(&c, -5.0f, 0.02f);
+    CHECK(NEAR(u, -1.0f, 1e-6));
+
+    /* D-Anteil: erster Aufruf ohne Ableitung, Sprung danach daempft */
+    pd_init(&c, 0.0f, 0.1f, 1000.0f); /* hohe Grenzfrequenz = fast ungefiltert */
+    u = pd_update(&c, 0.0f, 0.02f);
+    CHECK(NEAR(u, 0.0f, 1e-6));
+    u = pd_update(&c, 0.1f, 0.02f); /* de/dt = 5/s -> 0.5 * (fast 1) */
+    CHECK(u > 0.45f && u <= 0.5f);
+
+    /* Filter: Ableitung einer Rampe konvergiert gegen die Steigung */
+    pd_init(&c, 0.0f, 1.0f, 8.0f);
+    for (i = 0; i < 100; i++)
+    {
+        u = pd_update(&c, 0.002f * (float)i, 0.02f); /* Steigung 0.1/s */
+    }
+    CHECK(NEAR(c.d_filt, 0.1f, 1e-3));
+
+    /* dt-Begrenzung: dt=0 darf nicht durch 0 teilen */
+    pd_init(&c, 0.0f, 1.0f, 8.0f);
+    pd_update(&c, 0.0f, 0.02f);
+    u = pd_update(&c, 0.01f, 0.0f);
+    CHECK(u == u && u <= 1.0f && u >= -1.0f);
+
+    /* Reset */
+    pd_reset(&c);
+    CHECK(c.has_prev == 0 && c.d_filt == 0.0f);
+}
+
+/* ---- Abbildungen ------------------------------------------------------- */
+static void test_maps(void)
+{
+    CamMsg m = {'L', 0, 1, {0, 0, 0}, 100};
+    CHECK(logic_steer_to_us(0.0f) == SERVO_CENTER_US);
+    CHECK(logic_steer_to_us(1.0f) == SERVO_RIGHT_US);
+    CHECK(logic_steer_to_us(-1.0f) == SERVO_LEFT_US);
+    CHECK(logic_steer_to_us(5.0f) == SERVO_RIGHT_US);
+    CHECK(logic_steer_to_us(NAN) == SERVO_CENTER_US);
+    CHECK(logic_steer_to_us(0.5f) == (SERVO_CENTER_US + SERVO_RIGHT_US) / 2);
+
+    CHECK(logic_thr_to_us(0.0f) == ESC_NEUTRAL_US);
+    CHECK(logic_thr_to_us(-1.0f) == ESC_NEUTRAL_US);
+    CHECK(logic_thr_to_us(NAN) == ESC_NEUTRAL_US);
+    CHECK(logic_thr_to_us(1.0f) == ESC_NEUTRAL_US + ESC_FWD_SIGN * ESC_FWD_MAX_US);
+    CHECK(logic_thr_to_us(9.0f) == ESC_NEUTRAL_US + ESC_FWD_SIGN * ESC_FWD_MAX_US);
+    CHECK(logic_thr_to_us(0.0001f) == ESC_NEUTRAL_US + ESC_FWD_SIGN * ESC_FWD_START_US);
+
+    m.off[0] = 1000;
+    m.off[1] = 1000;
+    m.off[2] = 1000;
+    CHECK(NEAR(logic_cam_error(&m), 1.0f, 1e-5));
+    m.off[0] = -500;
+    m.off[1] = 0;
+    m.off[2] = 0;
+    CHECK(NEAR(logic_cam_error(&m), -500.0f * CTRL_W_NEAR * CTRL_ERR_SCALE, 1e-5));
+
+    CHECK(NEAR(logic_tune_factor(0.0f), 0.5f, 1e-6));
+    CHECK(NEAR(logic_tune_factor(0.5f), 1.0f, 1e-6));
+    CHECK(NEAR(logic_tune_factor(1.0f), 2.0f, 1e-6));
+    CHECK(logic_pot_deadzone(0.02f) == 0.0f);
+    CHECK(NEAR(logic_pot_deadzone(1.0f), 1.0f, 1e-6));
+
+    CHECK(logic_mode_from_dip(false, false) == MODE_FAHREN);
+    CHECK(logic_mode_from_dip(true, false) == MODE_SERVO_KAL);
+    CHECK(logic_mode_from_dip(false, true) == MODE_LENKTEST);
+    CHECK(logic_mode_from_dip(true, true) == MODE_MOTORTEST);
+}
+
+/* ---- Taster ------------------------------------------------------------ */
+static void test_button(void)
+{
+    Button b = {0};
+    uint32_t t = 0;
+    int presses = 0, repeats = 0, i;
+    /* Prellen: kurz an/aus darf nichts ausloesen */
+    button_update(&b, true, t += 10);
+    button_update(&b, false, t += 10);
+    button_update(&b, true, t += 10);
+    button_update(&b, true, t += 10);
+    CHECK(!b.state);
+    button_update(&b, true, t += 10);
+    CHECK(b.state && b.pressed);
+    /* 2 s festhalten: Wiederholung ab 500 ms alle 100 ms */
+    for (i = 0; i < 200; i++)
+    {
+        button_update(&b, true, t += 10);
+        presses += b.pressed;
+        repeats += b.repeat;
+    }
+    CHECK(presses == 0);
+    CHECK(repeats >= 14 && repeats <= 16);
+    for (i = 0; i < 5; i++)
+    {
+        button_update(&b, false, t += 10);
+    }
+    CHECK(!b.state);
+}
+
+/* ---- Zustandsautomat --------------------------------------------------- */
+typedef struct
+{
+    Logic L;
+    LogicIn in;
+    LogicOut out;
+} Sim;
+
+static void sim_init(Sim *s)
+{
+    memset(s, 0, sizeof *s);
+    logic_init(&s->L, 0);
+    s->in.mode = MODE_FAHREN;
+    s->in.cam_fresh = true;
+    s->in.line_ok = true;
+}
+
+/* n Schritte zu 10 ms; Tastendruck nur im ersten Schritt */
+static void sim_run(Sim *s, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+    {
+        s->in.now_ms += 10;
+        logic_step(&s->L, &s->in, &s->out);
+        s->in.sw1_pressed = false;
+        s->in.sw2_pressed = false;
+        s->in.sw1_repeat = false;
+        s->in.sw2_repeat = false;
+        /* Sicherheits-Invariante: ausser beim Fahren immer NEUTRAL */
+        if (s->L.run != RUN_DRIVING && s->out.esc_us != ESC_NEUTRAL_US)
+        {
+            g_fail++;
+            printf("FEHLER: Gas ohne FAEHRT (t=%u)\n", (unsigned)s->in.now_ms);
+        }
+        /* nie ueber die Grenze */
+        if (s->out.esc_us > ESC_NEUTRAL_US + ESC_FWD_MAX_US ||
+            s->out.esc_us < ESC_NEUTRAL_US - ESC_FWD_MAX_US)
+        {
+            g_fail++;
+            printf("FEHLER: ESC ausserhalb der Grenzen\n");
+        }
+    }
+}
+
+static void test_logic(void)
+{
+    Sim s;
+
+    /* Startphase: 3 s NEUTRAL, Start wird ignoriert */
+    sim_init(&s);
+    s.in.motor_enable = true;
+    s.in.pot1 = 1.0f;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_ARMING);
+    s.in.sw1_pressed = true;
+    sim_run(&s, 100);
+    CHECK(s.L.run == RUN_ARMING);
+    CHECK(s.out.esc_us == ESC_NEUTRAL_US);
+    sim_run(&s, 250);
+    CHECK(s.L.run == RUN_READY);
+
+    /* Start -> Countdown -> Fahrt, Rampe */
+    s.in.sw1_pressed = true;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_COUNTDOWN);
+    sim_run(&s, START_DELAY_MS / 10 - 2);
+    CHECK(s.L.run == RUN_COUNTDOWN);
+    CHECK(s.out.esc_us == ESC_NEUTRAL_US);
+    sim_run(&s, 2);
+    CHECK(s.L.run == RUN_DRIVING);
+    sim_run(&s, 10); /* 100 ms Rampe -> Gas ~0.08 */
+    CHECK(s.out.thr > 0.05f && s.out.thr < 0.12f);
+    sim_run(&s, 200); /* nach 2 s voll */
+    CHECK(NEAR(s.out.thr, 1.0f, 1e-6));
+    CHECK(s.out.esc_us == ESC_NEUTRAL_US + ESC_FWD_SIGN * ESC_FWD_MAX_US);
+    CHECK(s.out.leds & 0x08u);
+    /* Gas runter wirkt sofort */
+    s.in.pot1 = 0.0f;
+    sim_run(&s, 1);
+    CHECK(s.out.esc_us == ESC_NEUTRAL_US && s.L.run == RUN_DRIVING);
+    s.in.pot1 = 1.0f;
+
+    /* Kamera-Timeout -> Stopp, bleibt gestoppt, auch wenn Kamera wiederkommt */
+    s.in.cam_fresh = false;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_READY && s.L.stop == STOP_CAM_TIMEOUT);
+    s.in.cam_fresh = true;
+    sim_run(&s, 100);
+    CHECK(s.L.run == RUN_READY && s.out.esc_us == ESC_NEUTRAL_US);
+
+    /* Start ohne Linie wird abgelehnt */
+    s.in.line_ok = false;
+    s.in.sw1_pressed = true;
+    s.in.now_ms += 10;
+    logic_step(&s.L, &s.in, &s.out);
+    s.in.sw1_pressed = false;
+    CHECK(s.L.run == RUN_READY && s.out.refused == STOP_LINE_LOST);
+    s.in.line_ok = true;
+
+    /* Linie verloren waehrend der Fahrt */
+    s.in.sw1_pressed = true;
+    sim_run(&s, START_DELAY_MS / 10 + 5);
+    CHECK(s.L.run == RUN_DRIVING);
+    s.in.line_ok = false;
+    sim_run(&s, 1);
+    CHECK(s.L.stop == STOP_LINE_LOST && s.L.run == RUN_READY);
+    s.in.line_ok = true;
+
+    /* DIP1 aus waehrend Countdown */
+    s.in.sw1_pressed = true;
+    sim_run(&s, 10);
+    CHECK(s.L.run == RUN_COUNTDOWN);
+    s.in.motor_enable = false;
+    sim_run(&s, 1);
+    CHECK(s.L.stop == STOP_MOTOR_OFF);
+    /* Start mit DIP1 aus wird abgelehnt */
+    s.in.sw1_pressed = true;
+    s.in.now_ms += 10;
+    logic_step(&s.L, &s.in, &s.out);
+    s.in.sw1_pressed = false;
+    CHECK(s.out.refused == STOP_MOTOR_OFF && s.L.run == RUN_READY);
+    s.in.motor_enable = true;
+
+    /* Taster SW2 stoppt */
+    s.in.sw1_pressed = true;
+    sim_run(&s, START_DELAY_MS / 10 + 5);
+    CHECK(s.L.run == RUN_DRIVING);
+    s.in.sw2_pressed = true;
+    sim_run(&s, 1);
+    CHECK(s.L.stop == STOP_BUTTON);
+
+    /* Betriebsart wechseln waehrend der Fahrt -> Stopp */
+    s.in.sw1_pressed = true;
+    sim_run(&s, START_DELAY_MS / 10 + 5);
+    CHECK(s.L.run == RUN_DRIVING);
+    s.in.mode = MODE_LENKTEST;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_READY && s.L.stop == STOP_MODE_CHANGE);
+    /* LENKTEST: Start-Taster tut nichts, Servo folgt Kamera */
+    s.in.sw1_pressed = true;
+    s.in.steer_cmd = 1.0f;
+    sim_run(&s, 200);
+    CHECK(s.L.run == RUN_READY && s.out.esc_us == ESC_NEUTRAL_US);
+    CHECK(s.out.servo_us == SERVO_RIGHT_US);
+    /* ohne Kamera: Servo in die Mitte */
+    s.in.cam_fresh = false;
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
+    s.in.cam_fresh = true;
+
+    /* SERVO-KAL: Schritte, Grenzen */
+    s.in.mode = MODE_SERVO_KAL;
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
+    s.in.sw1_pressed = true;
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_CENTER_US + SERVO_KAL_STEP_US);
+    {
+        int i;
+        for (i = 0; i < 300; i++)
+        {
+            s.in.sw2_repeat = true;
+            sim_run(&s, 1);
+        }
+        CHECK(s.out.servo_us == SERVO_ABS_MIN_US);
+    }
+    /* Schwenk-Test */
+    s.in.dip4 = true;
+    s.in.mode = MODE_FAHREN; /* Wechsel erzwingt Neustart des Schwenks */
+    sim_run(&s, 1);
+    s.in.mode = MODE_SERVO_KAL;
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_LEFT_US);
+    sim_run(&s, 150);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
+    sim_run(&s, 150);
+    CHECK(s.out.servo_us == SERVO_RIGHT_US);
+    s.in.dip4 = false;
+
+    /* MOTORTEST: braucht keine Kamera */
+    s.in.mode = MODE_MOTORTEST;
+    s.in.cam_fresh = false;
+    s.in.line_ok = false;
+    s.in.pot1 = 0.5f;
+    sim_run(&s, 1);
+    s.in.sw1_pressed = true;
+    sim_run(&s, START_DELAY_MS / 10 + 200);
+    CHECK(s.L.run == RUN_DRIVING);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
+    CHECK(s.out.esc_us == logic_thr_to_us(logic_pot_deadzone(0.5f)));
+    s.in.motor_enable = false;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_READY && s.out.esc_us == ESC_NEUTRAL_US);
+}
+
+int main(void)
+{
+    test_fmt();
+    test_proto();
+    test_pd();
+    test_maps();
+    test_button();
+    test_logic();
+    printf("%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
+    return g_fail ? 1 : 0;
+}

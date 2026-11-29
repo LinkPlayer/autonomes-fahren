@@ -1,0 +1,243 @@
+# K64 programmieren, flashen, in Betrieb nehmen
+
+Stand: 29.11.2026 · Firmware v0.1 · Board: NXP Cup MainBoard V2.0 HE-ARC (RDDRONE-CUPK64, MK64FN1M0VLL12)
+
+**Aufgabenteilung:** Die Kamera (OpenMV) erkennt die Strecke und schickt 30–60 Mal pro Sekunde den Versatz der Streckenmitte. Der K64 macht daraus mit dem PD-Regler den Lenkbefehl, steuert Servo und Fahrtregler und hält das Auto bei Problemen an (Not-Stopp).
+
+```
+Kamera ──UART 115200──▶ K64 ──PWM──▶ Servo (J7)
+ $L,... Versatz           PD-Regler ─▶ Fahrtregler (J8)
+        ◀── $S,... Status  DIP/Taster/Potis/LEDs, Log über J-Link (RTT)
+```
+
+Was im Ordner `K64` liegt:
+
+| Pfad | Inhalt |
+|---|---|
+| `Firmware/source/` | kompletter Quellcode → wird in das MCUXpresso-Projekt kopiert |
+| `Firmware/source/Car/car_config.h` | **alle Einstellwerte** (Servo, Fahrtregler, Regler) |
+| `Firmware/test/` | Tests am PC (für morgen nicht nötig) |
+
+---
+
+## 1. Sicherheit – vor dem ersten Einschalten
+
+1. **Servo-Spannung.** Laut Schaltplan liegt auf J7 und J8 am **mittleren Pin (Pin 2) die Akkuspannung von J2** (über 1 Ω). Mit dem 3S-LiPo sind das bis 12,6 V – der AGF-Servo verträgt höchstens 8,4 V.
+   **Messen:** Board an den Akku, Multimeter zwischen J7 Pin 1 (Masse) und Pin 2.
+   Liegt dort mehr als 8,4 V, darf das rote Servokabel nicht auf Pin 2. Stattdessen:
+   - Plus vom BEC des Fahrtreglers nehmen (BEC-Spannung des PULSAR B-30 in dessen Anleitung prüfen, 6–7,4 V passen),
+   - oder einen eigenen BEC/Spannungsregler (6–7,4 V, ≥ 3 A) nehmen.
+   An J7 kommen dann nur Signal (Pin 3) und Masse (Pin 1).
+   Für Tests am Tisch geht auch ein **Labornetzteil mit 7,5 V an J2** (Strombegrenzung ca. 1 A): Dann liegen an J7 auch nur 7,5 V.
+2. **Fahrtregler an J8:** nur Signal (Pin 3) und Masse (Pin 1). Die **rote Ader nicht** anschließen. Sie ist der BEC-Ausgang des Reglers, und auf J8 Pin 2 liegt schon die Akkuspannung.
+3. **Der PULSAR B-30 ist ein Auto-Fahrtregler mit Vor- und Rückwärts.** Stillstand ist die Mittelstellung (ca. 1500 µs), nicht 1000 µs. Die Firmware sendet nach dem Einschalten 3 s lang Neutral, damit der Regler sich „scharf“ schaltet.
+4. **Erste Motortests nur mit Rädern in der Luft** (Auto aufbocken).
+5. **DIP1 ist der Motorschalter.** Solange DIP1 aus ist, gibt die Firmware nie Gas.
+
+## 2. Software installieren (einmalig, ca. 45 min, große Downloads)
+
+1. Kostenloses **NXP-Konto** anlegen (nxp.com).
+2. **MCUXpresso IDE** (Windows) von nxp.com herunterladen und installieren. Treiber-Abfragen bestätigen.
+3. **SEGGER J-Link Software and Documentation Pack** von segger.com/downloads/jlink installieren. Darin sind J-Link Commander, J-Link RTT Viewer und die Treiber.
+4. **SDK für den K64** in der MCUXpresso IDE:
+   - Im Quickstart-Panel (unten links) bzw. in der Ansicht *Installed SDKs* auf **Download and Install SDKs** klicken.
+   - Nach `FRDM-K64F` bzw. `MK64FN1M0xxx12` suchen und installieren.
+   - Alternative: mcuxpresso.nxp.com → SDK Builder → `MK64FN1M0xxx12` → Toolchain **MCUXpresso IDE** → ZIP laden → in die Ansicht *Installed SDKs* ziehen.
+
+## 3. J-Link anschließen und testen (ca. 10 min)
+
+1. J-Link EDU mini mit dem 10-poligen Flachkabel an **J13** (Pin 1 = 3,3 V, 2 = SWDIO, 4 = SWCLK, 10 = Reset).
+   - Pin 1 am Board (Markierung im Aufdruck) muss zu Pin 1 am Kabel passen (farbiger Streifen bzw. Dreieck).
+2. **Board einschalten.** Der J-Link versorgt das Board nicht, er misst nur die 3,3 V an Pin 1. Der USB-Anschluss des Boards kann **nicht** programmieren.
+3. **J-Link Commander** starten und eingeben:
+   ```
+   connect
+   MK64FN1M0XXX12      (Gerät)
+   S                   (SWD)
+   4000                (kHz)
+   ```
+   Erwartet wird `Found SW-DP with ID 0x2BA01477` und `Cortex-M4 identified`. Dann `exit`.
+   - Bei `VTref = 0.000V` hat das Board keinen Strom, oder das Kabel steckt falsch herum.
+   - Bei „Device is secured … unlock?“ mit Ja bestätigen. Das löscht den Flash, ist aber unkritisch.
+
+## 4. Projekt anlegen (ca. 10 min)
+
+1. MCUXpresso IDE starten. Workspace z. B. `C:\Users\dylan\mcux_ws`, **nicht im Dropbox-Ordner** (Build-Dateien und Dropbox vertragen sich schlecht).
+2. *File → New → Project → C/C++ → New C/C++ Project* (oder Quickstart → *Create a new C/C++ project*).
+3. SDK-MCU **MK64FN1M0xxx12**, Board **frdmk64f** wählen → *Next*.
+4. Projektname `nxpcup_k64`, Typ **C Project** (nicht C++), sonst Standard → *Next*.
+   Unter *Advanced*: Floating Point **FPv4-SP (Hard ABI)** (Standard). Falls angeboten, Library `Redlib (nohost-nf)` oder `NewlibNano (nohost)` wählen → *Finish*.
+5. Im Projekt-Explorer unter `source` die erzeugte Datei **`nxpcup_k64.c` löschen**. Das ist das Beispiel-`main`, wir haben ein eigenes.
+6. Den **Inhalt** von `K64\Firmware\source\` in den Ordner `source` des Projekts kopieren: `car_main.c` und die Ordner `Car`, `RTT`, `Interfaces`, `Modules`, `Utils`. Entweder direkt in den Projekt-Explorer ziehen („Copy files“) oder im Windows-Explorer kopieren und dann in der IDE *Rechtsklick → Refresh*.
+7. **Bauen** (Hammer-Symbol). Erwartet: 0 Fehler. Einzelne Warnungen aus den HE-ARC-Dateien (`Interfaces/`, `Modules/`) sind normal.
+
+Zwei Regeln für eigenen Code:
+- `BOARD_InitBootClocks()` **nicht** aufrufen. Das FRDM-Board hat eine andere Taktquelle; den Takt stellt `mCpu_Setup()` ein (100 MHz aus dem 8-MHz-Quarz).
+- **Kein `printf`.** Ohne Debugger bleibt das Programm daran hängen. Zum Loggen gibt es `log_line()` über RTT (Abschnitt 6).
+
+## 5. Flashen und starten
+
+1. Quickstart → **Debug**. Beim ersten Mal die Probe **SEGGER J-Link** auswählen.
+   Wird keine gefunden: *Window → Preferences → MCUXpresso IDE → Debug Options → SEGGER J-Link options* und dort den Pfad zu `JLinkGDBServerCL.exe` eintragen.
+2. Das Programm wird geflasht und hält am Anfang von `main` an → **Resume (F8)**.
+3. Ohne Debugger laufen lassen: Debug-Sitzung beenden (rotes Quadrat) und das Board einmal aus- und wieder einschalten. Das Programm bleibt im Flash.
+
+## 6. Erster Test – nur das Board, nichts angesteckt
+
+- **LED1** blinkt 3 s schnell (Startphase), danach langsam. Dann läuft das Programm.
+- **Live-Log:** *J-Link RTT Viewer* starten → USB, Gerät `MK64FN1M0XXX12`, SWD, 4000 kHz, RTT Control Block *Auto Detection* → OK. Das geht auch, während das Auto ohne Debugger läuft. Im Log steht z. B.:
+  ```
+  [3.00] Startphase vorbei, Fahrtregler bereit
+  [3.20] FAHREN BEREIT | Kamera fehlt | e=0.000 u=0.000 | Servo 1520 ESC 1500 | P1=0.00 P2=0.50 Kp=1.20 Kd=0.080 | Ub=11.8V
+  ```
+- Jetzt die Bedienelemente durchprobieren:
+  - **DIP-Schalter** umlegen → im Log erscheint `Betriebsart: …`.
+  - **Potis** drehen → `P1`/`P2` ändern sich.
+  - **SW1** in FAHREN drücken → `Start nicht moeglich: …`. Das ist ohne Kamera richtig so.
+- `Ub` sollte ungefähr der Akku- bzw. Netzteilspannung entsprechen.
+
+## 7. Servo kalibrieren – Betriebsart SERVO-KAL (DIP2 an, DIP3 aus)
+
+Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1).
+
+1. Servo an J7: Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
+2. Einschalten → der Servo geht auf `SERVO_CENTER_US` (anfangs 1520 µs, typische Mitte bei AGF/Futaba-Servos).
+3. **SW1 = +10 µs, SW2 = −10 µs.** Gedrückt halten wiederholt den Schritt. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt.
+4. Diese drei Werte ermitteln:
+   - Räder **genau geradeaus** → `SERVO_CENTER_US`.
+   - Langsam nach links bis **knapp vor den Anschlag** → `SERVO_LEFT_US`. Der Servo darf dort nicht brummen.
+   - Genauso nach rechts → `SERVO_RIGHT_US`.
+5. Werte in `Car/car_config.h` eintragen, neu bauen und flashen.
+6. Prüfen: **DIP4 an** → Schwenk-Test links – Mitte – rechts – Mitte (je 1,5 s).
+
+Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
+
+## 8. Fahrtregler einrichten – Betriebsart MOTORTEST (DIP2 an, DIP3 an). Räder in der Luft!
+
+1. Fahrtregler an J8: Signal an Pin 3, Masse an Pin 1, **rote Ader nicht anschließen**.
+2. Einschalten → 3 s Startphase (LED1 schnell). Der Regler sollte „bereit“ melden (Pieptöne/LED, siehe seine Anleitung).
+   Piept er dauerhaft, passt sein Neutralpunkt nicht. Dann den Neutralpunkt laut Anleitung einlernen oder `ESC_NEUTRAL_US` anpassen.
+3. **Poti 1 ganz zurück** → **DIP1 an** → **SW1**. LED3 blinkt 1 s, danach leuchtet LED4.
+4. Poti 1 **langsam** aufdrehen. Das Log zeigt `ESC …`:
+   - Dreht das Rad **rückwärts**, `ESC_FWD_SIGN` auf `-1` setzen.
+   - Den Abstand zu 1500, ab dem sich das Rad dreht, als `ESC_FWD_START_US` eintragen.
+   - `ESC_FWD_MAX_US` (anfangs 150) begrenzt die Höchstgeschwindigkeit. Erst erhöhen, wenn alles sicher läuft.
+5. **Stopp:** SW1 oder SW2 drücken, oder DIP1 aus.
+
+Hat euer bisheriges Testprogramm schon funktionierende Werte, übernehmt die.
+
+## 9. Kamera anschließen
+
+| Kamera (OpenMV RT1062) | K64-Board J12 |
+|---|---|
+| P4 (UART1 TX) | Pin 4 (RX, PTC14) |
+| P5 (UART1 RX) | Pin 5 (TX, PTC15) |
+| GND | Pin 1 (GND) |
+
+Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert keinen Strom für die Kamera; sie braucht ihre eigene Versorgung (USB oder VIN).
+
+1. **Verbindungstest:** `Kamera/OpenMV/uart_test.py` in der OpenMV IDE starten, den K64 auf **LENKTEST** (DIP3 an). Erwartet:
+   - Der Servo pendelt.
+   - LED2 leuchtet.
+   - Das RTT-Log zeigt `Kamera 30Hz Linie …`.
+   - Im OpenMV-Terminal stehen die `$S,…`-Zeilen vom K64.
+2. **Linienerkennung:** `Kamera/OpenMV/main.py` starten und das Auto in LENKTEST von Hand über die Strecke schieben. Die Räder müssen in die Kurve lenken.
+   Lenken sie **falsch herum**, liegt es an einem von zwei Dingen:
+   - Die Kamera hängt kopfüber → in `main.py` `BILD_DREHEN = True` setzen.
+   - Links und rechts sind am Servo vertauscht → Schwenk-Test (Abschnitt 7).
+3. **Mitte einstellen:** Auto genau mittig und gerade auf ein gerades Stück stellen. Im OpenMV-Terminal die drei Zahlen der `$L`-Zeile ansehen. Weichen sie deutlich von 0 ab (mehr als ±50), `X_MITTE` in `main.py` anpassen: ein Pixel ändert die Werte um etwa 10.
+4. **Bildrate prüfen:** Das Terminal zeigt `Bilder/s`. Unter 20 Bildern/s `SCHRITT = 4` setzen. Steht beim Start „Viper nicht verfuegbar“, läuft die langsame Python-Version; das sagt auch `viper_test.py`.
+5. Wenn alles passt, `main.py` als `main.py` auf das Laufwerk der Kamera kopieren. Dann startet sie ohne PC.
+
+## 10. Erste Fahrt („eine 0“)
+
+1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Poti 1 ganz zurück, Poti 2 in die Mitte.**
+2. **LED2** muss dauerhaft leuchten (Linie erkannt).
+3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
+4. Poti 1 langsam aufdrehen, bis das Auto langsam fährt.
+5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
+6. **Einstellen:**
+   - Pendelt das Auto: Poti 2 (= Kp) etwas zurück.
+   - Oder DIP4 an und Poti 2 (= Kd) etwas auf.
+   - Schneidet es Kurven nicht und trägt nach außen: Kp erhöhen.
+   - Die angezeigten Kp/Kd-Werte aus dem Log am Ende in `car_config.h` übernehmen.
+
+Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurvenradius 0,5–0,8 m bleibt das Auto bei 1–2 m/s mit den Startwerten innerhalb von ±6 cm.
+
+## 11. Spickzettel
+
+| DIP | aus | an |
+|---|---|---|
+| 1 | Motor gesperrt | Motor freigegeben |
+| 2+3 | siehe Betriebsarten | |
+| 4 | FAHREN: Poti 2 = Kp · SERVO-KAL: Taster | FAHREN: Poti 2 = Kd · SERVO-KAL: Schwenk-Test |
+
+| DIP2 | DIP3 | Betriebsart | Kurz |
+|---|---|---|---|
+| aus | aus | **FAHREN** | Kamera lenkt, SW1 = Start, Poti 1 = Gas |
+| an | aus | **SERVO-KAL** | SW1/SW2 = Servo ±10 µs |
+| aus | an | **LENKTEST** | Kamera lenkt, Motor immer aus |
+| an | an | **MOTORTEST** | geradeaus, SW1 = Start, Poti 1 = Gas |
+
+| LED | an | blinkt | aus |
+|---|---|---|---|
+| 1 | – | langsam: läuft · schnell: Startphase (3 s) | Programm hängt / kein Strom |
+| 2 | Linie erkannt | Kamera sendet, aber keine Linie | keine Nachrichten von der Kamera |
+| 3 | Motor freigegeben | schnell: Countdown | Motor gesperrt / Betriebsart ohne Motor |
+| 4 | fährt | wurde gestoppt (Grund im Log) | bereit |
+
+**Not-Stopp** (Motor sofort Neutral, bleibt aus bis zum nächsten SW1):
+- SW1 oder SW2
+- DIP1 aus
+- 150 ms keine Kamera-Nachricht
+- 300 ms keine Linie
+- Betriebsart gewechselt
+- Hängt die Hauptschleife, startet der **Watchdog** den K64 nach 0,2 s neu. Danach folgen wieder 3 s Neutral.
+
+## 12. Fehlersuche
+
+| Problem | Ursache / Abhilfe |
+|---|---|
+| J-Link findet nichts | Board ohne Strom, Kabel verdreht, falsches Gerät gewählt (`MK64FN1M0XXX12`) |
+| Debug startet, aber „No source available“ | Nur angehalten: *Resume* drücken |
+| Läuft mit Debugger, ohne aber nicht | `printf` im Code? (hängt ohne Debugger) → durch `log_line()` ersetzen |
+| LED1 blinkt dauernd schnell / Log: „Neustart kam vom Watchdog“ | Hauptschleife hängt (z. B. Endlosschleife im eigenen Code) |
+| LED2 bleibt aus | TX/RX vertauscht, Masse fehlt, Kamera-Skript läuft nicht, falsche Baudrate |
+| Log: viele `Pruefsumme-falsch` | Störungen: Kabel kürzer/verdrillt, weg von Motor- und Akkuleitungen |
+| Fahrtregler piept, fährt nicht | sieht beim Einschalten kein Neutral → `ESC_NEUTRAL_US` prüfen, Neutralpunkt einlernen |
+| Servo zittert | Versorgung zu schwach (BEC), Masse schlecht, Kabel zu nah am Motor |
+| Räder lenken falsch herum | `SERVO_LEFT_US`/`SERVO_RIGHT_US` vertauscht oder `BILD_DREHEN` (Abschnitt 9) |
+| Build-Fehler „multiple definition of UART4_RX_TX_IRQHandler“ | Die HE-ARC-Datei `Interfaces/iUart.c` wurde mitkopiert → löschen (unsere `Car/cam_uart.c` ersetzt sie) |
+| Build-Fehler „multiple definition of main“ | erzeugte `source/nxpcup_k64.c` noch da → löschen |
+
+## 13. Aufbau der Firmware
+
+| Datei | Aufgabe | am PC testbar |
+|---|---|---|
+| `car_main.c` | Start, 100-Hz-Schleife, Kamera-Nachrichten → Regler, Log | – |
+| `Car/car_config.h` | **alle Einstellwerte** | – |
+| `Car/car_logic.c` | Betriebsarten, Start/Stopp, Rampe, LEDs, Umrechnungen | ja |
+| `Car/controller.c` | PD-Regler mit gefiltertem D-Anteil | ja |
+| `Car/camproto.c` | Protokoll Kamera ↔ K64 (Zeilen lesen/bauen, Prüfsumme) | ja |
+| `Car/car_fmt.c` | Text ohne `printf` | ja |
+| `Car/car_pwm.c` | FTM2: Servo (J7) und Fahrtregler (J8), 50 Hz | – |
+| `Car/cam_uart.c` | UART4 (J12) mit Interrupt und Ringpuffern | – |
+| `Car/car_io.c` | DIP, Taster, Potis, LEDs, Akkuspannung | – |
+| `Car/car_time.c` | 1-ms-Takt (SysTick), Watchdog | – |
+| `RTT/` | SEGGER RTT (Log über J-Link) | – |
+| `Interfaces/`, `Modules/`, `Utils/` | HE-ARC-Treiber (Takt, Pins, ADC, DIP, LEDs), unverändert bis auf `def.h` | – |
+
+**Geprüft am 29.11.:**
+- Alles übersetzt ohne Warnungen für Cortex-M4 (clang, strenge Warnungen) und linkt (14 KB Flash, 3,5 KB RAM).
+- 117 PC-Tests für Logik, Protokoll und Regler bestanden.
+- Kreuztest mit 5000 Nachrichten: Python-Code der Kamera ↔ C-Parser gleich.
+- Regelkreis-Simulation siehe Abschnitt 10.
+- **Noch nicht auf echter Hardware gelaufen.** Morgen also Schritt für Schritt nach Abschnitt 6–10 vorgehen.
+
+## 14. Nächste Schritte
+
+- Kamera-Kalibrierung → Versatz in mm statt Pixeln, `X_MITTE` genau bestimmen.
+- Meilenstein „8“: Kreuzungen erkennen. Die Kamera setzt schon ein Kreuzungs-Flag (Versuch); der K64 soll dort die Lenkung halten.
+- In Kurven langsamer fahren (Gas abhängig vom Lenkwinkel), Bremsen über den Fahrtregler.
+- Ultraschall für den Würfel (Stopp vor dem Hindernis).
+- Fahrtenschreiber: Kamera speichert Bilder + K64-Status → Auswertung am PC.
