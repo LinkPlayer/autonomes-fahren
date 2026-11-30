@@ -22,6 +22,8 @@ Y_START = 230         # unterste ausgewertete Bildzeile (darunter evtl. eigenes 
 Y_ENDE = 70           # oberste ausgewertete Bildzeile
 SCHRITT = 2           # jede 2. Zeile auswerten
 SCHWELLE = 30         # Mindest-Helligkeitsabfall weiss -> schwarz (0..255)
+KONTRAST = 70         # ... und die dunkle Seite hat hoechstens 70 % der Helligkeit der hellen
+                      # (verhindert Fehlkanten durch Rauschen, Glanzflecken und Schatten)
 MIN_BREITE = 24       # schmaler als das (Pixel) ist keine Spur
 Y_NAH, Y_MITTE, Y_FERN = 210, 160, 120   # Zeilen fuer die drei Versatzwerte
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur fuer die IDE, kostet etwas Zeit)
@@ -45,7 +47,7 @@ def nachricht_L(seq, flags, nah, mitte, fern, qualitaet):
 # Referenz in normalem Python. Die schnelle Viper-Version unten macht GENAU dasselbe.
 # out bekommt pro Zeile drei Werte: y, linke Kante, rechte Kante (KEINE = nicht gefunden).
 
-def zeilen_scan_py(buf, w, y0, y1, step, thr, start, out):
+def zeilen_scan_py(buf, w, y0, y1, step, thr, kon, start, out):
     center = start
     lastw = 0
     n = 0
@@ -55,14 +57,18 @@ def zeilen_scan_py(buf, w, y0, y1, step, thr, start, out):
         left = KEINE
         x = center
         while x >= 2:
-            if buf[row + x] - buf[row + x - 2] > thr:
+            a = buf[row + x]
+            b = buf[row + x - 2]
+            if a - b > thr and b * 100 < a * kon:
                 left = x - 1
                 break
             x -= 1
         right = KEINE
         x = center
         while x < w - 2:
-            if buf[row + x] - buf[row + x + 2] > thr:
+            a = buf[row + x]
+            b = buf[row + x + 2]
+            if a - b > thr and b * 100 < a * kon:
                 right = x + 1
                 break
             x += 1
@@ -88,7 +94,7 @@ def zeilen_scan_py(buf, w, y0, y1, step, thr, start, out):
 
 _VIPER_SRC = """
 @micropython.viper
-def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, start: int, out) -> int:
+def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, kon: int, start: int, out) -> int:
     p = ptr8(buf)
     o = ptr16(out)
     center = start
@@ -100,14 +106,18 @@ def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, start: in
         left = 0xFFFF
         x = center
         while x >= 2:
-            if int(p[row + x]) - int(p[row + x - 2]) > thr:
+            a = int(p[row + x])
+            b = int(p[row + x - 2])
+            if a - b > thr and b * 100 < a * kon:
                 left = x - 1
                 break
             x -= 1
         right = 0xFFFF
         x = center
         while x < w - 2:
-            if int(p[row + x]) - int(p[row + x + 2]) > thr:
+            a = int(p[row + x])
+            b = int(p[row + x + 2])
+            if a - b > thr and b * 100 < a * kon:
                 right = x + 1
                 break
             x += 1
@@ -142,8 +152,8 @@ def baue_scanner(testbild):
         vp = g["zeilen_scan_vp"]
         o1 = array("H", [0] * (3 * MAX_ZEILEN))
         o2 = array("H", [0] * (3 * MAX_ZEILEN))
-        n1 = zeilen_scan_py(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, X_MITTE, o1)
-        n2 = vp(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, X_MITTE, o2)
+        n1 = zeilen_scan_py(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o1)
+        n2 = vp(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o2)
         if n1 == n2 and list(o1[:3 * n1]) == list(o2[:3 * n2]):
             print("Zeilensuche: Viper (schnell)")
             return vp
@@ -179,19 +189,22 @@ def auswerten(out, n):
         else:
             luecke += 1
 
+    # Pro Zielzeile alle guten Zeilen im Fenster +-3 Schritte nehmen, Zeilen mit
+    # unpassender Breite (Rauschen, Glanz) verwerfen und den Median der Mitten benutzen.
+    # So verfaelscht eine einzelne gestoerte Zeile den Wert nicht mehr.
     werte = []
     for ziel in (Y_NAH, Y_MITTE, Y_FERN):
-        best = None
-        for d in range(0, 4 * SCHRITT + 1):
-            for y in (ziel - d, ziel + d):
-                if y in zeilen:
-                    best = zeilen[y]
-                    break
-            if best:
+        kand = []
+        for fenster in (3 * SCHRITT, 6 * SCHRITT):
+            kand = [zeilen[y] for y in range(ziel - fenster, ziel + fenster + 1) if y in zeilen]
+            if kand:
                 break
-        if best:
-            mitte, breite = best
-            v = int((mitte - X_MITTE) * 2000 / breite)   # Promille der halben Spurbreite
+        if kand:
+            breiten = sorted([b for _m, b in kand])
+            mb = breiten[len(breiten) // 2]
+            mitten = sorted([m for m, b in kand if abs(b - mb) <= 0.2 * mb + 2])
+            mitte = mitten[len(mitten) // 2]
+            v = int((mitte - X_MITTE) * 2000 / mb)   # Promille der halben Spurbreite
             werte.append(max(-2000, min(2000, v)))
         else:
             werte.append(None)
@@ -208,6 +221,16 @@ def auswerten(out, n):
         werte = [0, 0, 0]
     qualitaet = (100 * gute) // n if n else 0
     return gueltig, werte, qualitaet, kreuzung, start
+
+
+def verarbeite(buf, scanner, out, start):
+    """Ein Bild komplett auswerten (ohne Hardware). Wird von run() UND von der
+    Simulation am PC benutzt - so laeuft dort genau derselbe Code.
+    -> (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
+    n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out)
+    gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n)
+    flags = (1 if gueltig else 0) | (2 if kreuzung else 0)
+    return n, gueltig, werte, qualitaet, kreuzung, flags, (start_neu if gueltig else X_MITTE)
 
 
 # ---------------------------------------------------------------- Kamera / Hauptschleife
@@ -280,11 +303,8 @@ def run():
     while True:
         img = snap()
         buf = img.bytearray()
-        n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, start, out)
-        gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n)
-        start = start_neu if gueltig else X_MITTE
+        n, gueltig, werte, qualitaet, kreuzung, flags, start = verarbeite(buf, scanner, out, start)
 
-        flags = (1 if gueltig else 0) | (2 if kreuzung else 0)
         letzte = nachricht_L(seq, flags, werte[0], werte[1], werte[2], qualitaet)
         uart.write(letzte)
         seq = (seq + 1) & 255

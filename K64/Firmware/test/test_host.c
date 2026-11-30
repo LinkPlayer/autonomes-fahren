@@ -3,7 +3,7 @@
  *
  *   gcc -std=c99 -Wall -Wextra -I../source -o test_host test_host.c \
  *       ../source/Car/camproto.c ../source/Car/controller.c \
- *       ../source/Car/car_logic.c ../source/Car/car_fmt.c && ./test_host
+ *       ../source/Car/car_logic.c ../source/Car/car_fmt.c ../source/Car/car_app.c -lm && ./test_host
  */
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +13,7 @@
 #include "Car/controller.h"
 #include "Car/car_logic.h"
 #include "Car/car_fmt.h"
+#include "Car/car_app.h"
 
 static int g_fail = 0, g_ok = 0;
 #define CHECK(cond)                                                            \
@@ -493,6 +494,130 @@ static void test_logic(void)
     CHECK(s.L.run == RUN_READY && s.out.esc_us == ESC_NEUTRAL_US);
 }
 
+
+/* ---- car_app: kompletter K64-Ablauf ohne Hardware ----------------------- */
+static char g_log[8192];
+static int g_log_n = 0;
+static void test_log_fn(void *ctx, uint32_t now_ms, const char *text)
+{
+    int n = (int)strlen(text);
+    (void)ctx;
+    (void)now_ms;
+    if (g_log_n + n + 2 < (int)sizeof g_log)
+    {
+        memcpy(g_log + g_log_n, text, (size_t)n);
+        g_log_n += n;
+        g_log[g_log_n++] = '\n';
+        g_log[g_log_n] = 0;
+    }
+}
+
+static void app_send(CarApp *a, uint32_t now, int seq, int flags, int off)
+{
+    char line[100];
+    int i, n = make_L(line, seq & 255, flags, off, off, off, 90);
+    for (i = 0; i < n; i++)
+    {
+        car_app_rx_char(a, line[i], now);
+    }
+}
+
+static void test_app(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t;
+    int seq = 0, n_status = 0, i;
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 11.5f;
+    io.pot2 = 0.5f;
+    g_log_n = 0;
+    g_log[0] = 0;
+    car_app_init(&a, 0, test_log_fn, NULL);
+
+    /* LENKTEST (DIP3): Kamera meldet Mitte rechts -> Servo nach rechts */
+    io.dip[2] = true;
+    for (t = 10; t <= 1000; t += 10)
+    {
+        if (t % 30 == 0)
+        {
+            app_send(&a, t, seq++, 1, 500);
+        }
+        car_app_tick(&a, t, &io, &out);
+        n_status += out.status_len > 0;
+        if (out.status_len > 0)
+        {
+            CHECK(strncmp(out.status, "$S,", 3) == 0 && out.status[out.status_len - 1] == '\n');
+        }
+    }
+    CHECK(a.mode == MODE_LENKTEST);
+    CHECK(a.steer > 0.3f);
+    CHECK(out.servo_us > SERVO_CENTER_US);
+    CHECK(out.esc_us == ESC_NEUTRAL_US);
+    CHECK(n_status >= 9 && n_status <= 11); /* 10 pro Sekunde */
+    CHECK(a.cam_seq_gaps == 0 && a.parser.n_ok == (uint32_t)seq);
+    CHECK(strstr(g_log, "Betriebsart: LENKTEST") != NULL);
+    CHECK(strstr(g_log, "LENKTEST STARTPHASE | Kamera") != NULL);
+
+    /* FAHREN: Startphase abwarten, SW1, losfahren, dann faellt die Kamera aus */
+    io.dip[2] = false;
+    io.dip[0] = true; /* Motor frei */
+    io.pot1 = 0.5f;
+    for (; t <= 4000; t += 10)
+    {
+        if (t % 30 == 0)
+        {
+            app_send(&a, t, seq++, 1, 0);
+        }
+        car_app_tick(&a, t, &io, &out);
+    }
+    CHECK(a.logic.run == RUN_READY);
+    CHECK(strstr(g_log, "Startphase vorbei") != NULL);
+    io.sw1 = true; /* Taster 50 ms gedrueckt */
+    for (i = 0; i < 5; i++, t += 10)
+    {
+        if (t % 30 == 0)
+        {
+            app_send(&a, t, seq++, 1, 0);
+        }
+        car_app_tick(&a, t, &io, &out);
+    }
+    io.sw1 = false;
+    for (; t <= 6500; t += 10)
+    {
+        if (t % 30 == 0)
+        {
+            app_send(&a, t, seq++, 1, 0);
+        }
+        car_app_tick(&a, t, &io, &out);
+    }
+    CHECK(a.logic.run == RUN_DRIVING);
+    CHECK(out.esc_us != ESC_NEUTRAL_US);
+    CHECK(strstr(g_log, "FAEHRT") != NULL);
+    /* Kamera schweigt: nach spaetestens CAM_TIMEOUT_MS + 10 ms Not-Stopp */
+    for (i = 0; i < (CAM_TIMEOUT_MS / 10) + 2; i++, t += 10)
+    {
+        car_app_tick(&a, t, &io, &out);
+    }
+    CHECK(a.logic.run == RUN_READY && a.logic.stop == STOP_CAM_TIMEOUT);
+    CHECK(out.esc_us == ESC_NEUTRAL_US);
+    CHECK(strstr(g_log, "STOPP: keine Nachrichten von der Kamera") != NULL);
+
+    /* Ueberschreiben von Kp/Kd (nur Simulation) */
+    a.kp_override = 0.7f;
+    a.kd_override = 0.0f;
+    car_app_tick(&a, t, &io, &out);
+    CHECK(a.pd.kp == 0.7f && a.pd.kd == 0.0f);
+
+    /* Grenzen wie car_pwm.c */
+    CHECK(car_app_clamp_servo(100) == SERVO_ABS_MIN_US);
+    CHECK(car_app_clamp_servo(5000) == SERVO_ABS_MAX_US);
+    CHECK(car_app_clamp_esc(3000) == ESC_NEUTRAL_US + ESC_FWD_MAX_US);
+    CHECK(car_app_clamp_esc(0) == ESC_NEUTRAL_US - ESC_FWD_MAX_US);
+}
+
 int main(void)
 {
     test_fmt();
@@ -501,6 +626,7 @@ int main(void)
     test_maps();
     test_button();
     test_logic();
+    test_app();
     printf("%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

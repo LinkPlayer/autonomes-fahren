@@ -38,3 +38,11 @@ desktop.ini
 .DS_Store
 *Konflikt*
 *conflicted copy*
+
+# --- Simulation ---
+# Linux-Bibliothek wird bei Bedarf neu gebaut; die Windows-DLL wird mit eingecheckt
+Simulation/k64lib/bin/*.so
+Simulation/k64lib/bin/*.so.hash
+# Aufzeichnungen (gross) gehoeren nicht ins Repo, sondern z. B. nach C:\Users\dylan\Auto\Fahrten
+Fahrten/
+Simulation/Fahrten/

@@ -1,0 +1,75 @@
+"""Der ECHTE Kamera-Code (Kamera/OpenMV/main.py) am PC.
+
+main.py wird als Modul geladen; benutzt werden genau die Funktionen, die auch auf der
+Kamera laufen: verarbeite() -> zeilen_scan_py() + auswerten(), und nachricht_L().
+(Die schnelle Viper-Variante gibt es nur auf der Kamera; sie liefert dort laut
+Selbsttest beim Start dasselbe Ergebnis wie die Python-Variante.)
+
+Parameter wie SCHWELLE oder Y_NAH koennen pro Instanz geaendert werden, ohne main.py zu
+aendern - so lassen sich in der Auswertung neue Einstellungen an alten Aufnahmen testen.
+"""
+import importlib.util
+import os
+from array import array
+
+import numpy as np
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+MAIN_PY = os.path.normpath(os.path.join(HIER, "..", "..", "Kamera", "OpenMV", "main.py"))
+
+PARAMETER = ["X_MITTE", "Y_START", "Y_ENDE", "SCHRITT", "SCHWELLE", "KONTRAST", "MIN_BREITE",
+             "Y_NAH", "Y_MITTE", "Y_FERN"]
+
+_modul = None
+
+
+def lade_main(pfad=MAIN_PY):
+    global _modul
+    if _modul is None:
+        spec = importlib.util.spec_from_file_location("kamera_main", pfad)
+        _modul = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_modul)   # run() wird nicht gestartet (__name__ != "__main__")
+    return _modul
+
+
+def standard_parameter():
+    m = lade_main()
+    return {k: getattr(m, k) for k in PARAMETER}
+
+
+class KameraAlgo:
+    def __init__(self, parameter=None):
+        self.m = lade_main()
+        self.par = standard_parameter()
+        if parameter:
+            self.par.update({k: v for k, v in parameter.items() if k in PARAMETER})
+        self.out = array("H", [0] * (3 * self.m.MAX_ZEILEN))
+        self.start = self.par["X_MITTE"]
+        self.seq = 0
+
+    def _setze(self):
+        for k, v in self.par.items():
+            setattr(self.m, k, int(v))
+
+    def reset(self):
+        self.start = self.par["X_MITTE"]
+        self.seq = 0
+
+    def bild(self, img, start=None, seq_erhoehen=True):
+        """img: uint8 (240 x 320). Rueckgabe: dict mit allem, was die Kamera berechnet."""
+        self._setze()
+        m = self.m
+        buf = bytearray(np.ascontiguousarray(img, dtype=np.uint8).tobytes())
+        st = self.start if start is None else start
+        n, gueltig, werte, qualitaet, kreuzung, flags, start_neu = m.verarbeite(
+            buf, m.zeilen_scan_py, self.out, st)
+        nachricht = m.nachricht_L(self.seq, flags, werte[0], werte[1], werte[2], qualitaet)
+        o = np.frombuffer(self.out, dtype=np.uint16)[:3 * n].reshape(-1, 3).astype(np.int32)
+        erg = {"n": n, "gueltig": bool(gueltig), "werte": list(werte), "qualitaet": qualitaet,
+               "kreuzung": bool(kreuzung), "flags": flags, "start": st, "start_neu": start_neu,
+               "nachricht": nachricht, "seq": self.seq, "zeilen": o}
+        if start is None:
+            self.start = start_neu
+        if seq_erhoehen:
+            self.seq = (self.seq + 1) & 255
+        return erg
