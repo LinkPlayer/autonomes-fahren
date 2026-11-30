@@ -86,7 +86,7 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 ```
 cd K64/Firmware/test
 gcc -std=c99 -Wall -I../source -o test_host test_host.c ../source/Car/camproto.c ../source/Car/controller.c ../source/Car/car_logic.c ../source/Car/car_fmt.c ../source/Car/car_app.c -lm
-./test_host                                  # 148 Pruefungen ok, 0 Fehler
+./test_host                                  # 152 Pruefungen ok, 0 Fehler
 python ../../../Kamera/OpenMV/pc_test/strecke_sim.py
 ```
 Weitere Tests: [`K64/Firmware/test/LIESMICH.md`](K64/Firmware/test/LIESMICH.md).

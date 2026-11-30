@@ -30,6 +30,8 @@ def bewerte(sim):
         erg["fehler_%s_p95" % name] = float(np.percentile(np.abs(f), 95)) if len(f) else float("nan")
         erg["fehler_%s_mittel" % name] = float(np.mean(f)) if len(f) else float("nan")
     erg["kreuzung_meldungen"] = int(sum(1 for x in b if x["kreuzung"]))
+    erg["ziel_k64"] = int(sum(1 for e in sim.ereignisse if e[2].startswith("Start-/Ziellinie Nr.")))
+    erg["ziel_wahr"] = int(sim.linie_wahr)
     erg["ungueltig"] = int(sum(1 for x in b if not x["gueltig"]))
     return erg
 
@@ -48,9 +50,10 @@ def _lauf(args):
 SPALTEN = [("name", "%-28s"), ("runden", "%3d"), ("rundenzeit", "%6.2f"), ("abweichung_mittel_mm", "%5.0f"),
            ("abweichung_max_mm", "%5.0f"), ("spur_verlassen", "%3d"), ("geschwindigkeit_mittel", "%5.2f"),
            ("fehler_nah_median", "%5.0f"), ("fehler_mitte_median", "%5.0f"), ("fehler_fern_median", "%5.0f"),
-           ("fehler_mitte_p95", "%5.0f"), ("kreuzung_meldungen", "%4d"), ("ungueltig", "%4d")]
+           ("fehler_mitte_p95", "%5.0f"), ("kreuzung_meldungen", "%4d"), ("ungueltig", "%4d"),
+           ("ziel_k64", "%3d"), ("ziel_wahr", "%3d")]
 KOPF = ["Szenario", "Rd", "t/Rd", "e_mit", "e_max", "raus", "v", "F_nah", "F_mit", "F_fern",
-        "F95mi", "Kreuz", "ungl"]
+        "F95mi", "Kreuz", "ungl", "Ziel", "ZielW"]
 
 
 def tabelle(ergebnisse, datei=None):
@@ -76,7 +79,7 @@ def tabelle(ergebnisse, datei=None):
                 w.writerow([e.get(k, "") for k, _ in SPALTEN])
 
 
-def szenarien(strecken=("oval", "kurs", "acht"), gase=(0.25, 0.35, 0.45), lichter=("normal",),
+def szenarien(strecken=("oval", "kurs", "acht", "beispiel"), gase=(0.25, 0.35, 0.45), lichter=("normal",),
               dauer_s=30.0, seed=1):
     erg = []
     for st in strecken:
@@ -98,15 +101,20 @@ def lauf_alle(liste, prozesse=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Viele Simulationen ohne Oberflaeche")
-    ap.add_argument("--strecke", nargs="+", default=["oval", "kurs", "acht"])
+    ap.add_argument("--strecke", nargs="+", default=["oval", "kurs", "acht", "beispiel"])
     ap.add_argument("--gas", nargs="+", type=float, default=[0.25, 0.35, 0.45])
     ap.add_argument("--licht", nargs="+", default=["normal"], help=", ".join(LICHT_VORLAGEN))
     ap.add_argument("--dauer", type=float, default=30.0)
+    ap.add_argument("--lenkung", type=float, default=0.0, help="max. Lenkeinschlag in Grad (0 = Standard)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--prozesse", type=int, default=0)
     ap.add_argument("--csv", default="batch_ergebnis.csv")
     a = ap.parse_args(argv)
     liste = szenarien(a.strecke, a.gas, a.licht, a.dauer, a.seed)
+    if a.lenkung > 0:
+        for _n, e in liste:
+            e.fahrzeug.lenk_max_grad = a.lenkung
+            e.fahrzeug.servo_us_pro_grad = 300.0 / a.lenkung
     print("%d Simulationen ..." % len(liste))
     t0 = time.time()
     erg = lauf_alle(liste, a.prozesse or None)
@@ -114,7 +122,8 @@ def main(argv=None):
     tabelle(erg, a.csv)
     print("\nRd = Runden, e = Abstand Fahrzeugmitte zur Streckenmitte (mm), raus = Spur verlassen,")
     print("F = Fehler der Kamera gegen die Wahrheit (Promille, Median; F95 = 95 % der Bilder darunter),")
-    print("Kreuz = Bilder mit Kreuzungs-Meldung, ungl = Bilder ohne gueltige Linie")
+    print("Kreuz = Bilder mit Kreuzungs-Meldung, ungl = Bilder ohne gueltige Linie,")
+    print("Ziel = vom K64 gezaehlte Start-/Ziellinien, ZielW = wirklich ueberfahren (nur Strecken mit Linie)")
 
 
 if __name__ == "__main__":

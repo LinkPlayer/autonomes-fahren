@@ -72,9 +72,9 @@ python simulator.py --strecke acht --gas 0.4 --licht "alles zusammen"
 | DIP 1–4 | wie am Board: DIP1 = Motor frei, DIP2/3 = Betriebsart (beide aus = FAHREN), DIP4 = Poti 2 verstellt Kd statt Kp |
 | SW1 / SW2 | Start/Stopp bzw. Stopp. Beim Programmstart wird SW1 einmal automatisch gedrückt, das Auto fährt also nach etwa 4 s los. |
 | Poti 1 / Poti 2 | Gas bzw. Faktor für Kp (Mitte = 1,0) |
-| Strecke | Oval („0“), Acht („8“ mit 90°-Kreuzung), Kurs (S-Kurven, Kehren), Kreis, Gerade |
+| Strecke | **Beispiel** (die Beispielstrecke aus dem Regelwerk 2026/27 mit Start-/Ziellinie, Kreuzung, S-Kurven und Welle), Oval („0“), Acht („8“), Kurs, Kreis, Gerade, dazu deine eigenen Strecken |
 | Licht / Störungen | dunkle Halle, Sonne mit Schatten, flackerndes Neonlicht, Glanz, Rauschen, Bewegungsunschärfe, Schmutz und Stöße, alles zusammen |
-| Lenkspiel, Grip | Spiel der Vorderräder (Grad, gesamt) und Haftung der Reifen. Bei wenig Grip drehen die Räder durch und das Auto schiebt in Kurven. |
+| Lenkspiel, Grip | Spiel der Vorderräder (Grad, gesamt) und Haftung der Reifen. Bei wenig Grip drehen die Räder durch und das Auto schiebt in Kurven. Der maximale Lenkeinschlag ist 35° (deine Messung); der Servo-Bereich ±300 µs ergibt dabei vollen Einschlag. |
 | Kamera-Latenz | Zeit von der Belichtung bis die Nachricht beim K64 ist |
 | Kamera aus 1 s | Die Kamera schweigt eine Sekunde. Der K64 muss dann anhalten (Not-Stopp-Test). |
 | Tempo x1 / x4 | Simulation in Echtzeit, 4× schneller oder in Zeitlupe (0,25×) |
@@ -90,13 +90,20 @@ python strecke_bauen.py strecken\beispiel_s_kurve.json
 
 ![Strecken-Baukasten](bilder/baukasten.png)
 
-1. Teile anklicken: **Gerade** (1 m oder 0,5 m), **Kurve links** oder **Kurve rechts** (je 45°). Jedes neue Teil wird am roten Pfeil angesetzt. Die Zahlen sind die Teil-Nummern. „Rückgängig“ nimmt das letzte Teil weg.
+1. Teile anklicken: **Gerade** 0,75 m, **Kreuzungsteil** (zählt wie eine Gerade), **Kurve links/rechts** 45°, **Welle** 1,5 m, halbe Gerade. Jedes neue Teil wird am roten Pfeil angesetzt. Die Zahlen sind die Teil-Nummern. „Rückgängig“ nimmt das letzte Teil weg. Mit „Vorlage: Beispiel 2027“ lädst du die Strecke aus dem Regelwerk als Ausgangspunkt.
 2. Für eine Runde müssen die Kurven zusammen **+360° oder −360°** ergeben, bei einer Acht 0°. Das steht rechts unter „Kurven zusammen“.
 3. **Schließen** passt die Längen der Geraden an, bis das Ende genau auf den Start trifft. Wird dabei eine Gerade um mehr als 3 cm geändert, kommt ein Hinweis, weil es so ein Teil vielleicht nicht gibt.
 4. **Kreuzungen** entstehen von selbst, wenn sich die Strecke kreuzt (wie bei der Acht).
 5. Rechts einen **Namen** eingeben, dann **Speichern**. Die Strecke landet in `Simulation\strecken\<Name>.json` und erscheint im Simulator in der Strecken-Auswahl. **Im Simulator fahren** öffnet sie direkt.
 
-Die Maße der Teile sind noch Annahmen: Kurve R = 0,6 m bis zur Mittellinie, 45°, Gerade 1 m. Wenn die echten Teile gemessen sind, stehen die neuen Werte an **einer** Stelle: oben in `nxpsim/strecke.py` (`KURVE_R_MM`, `KURVE_GRAD`, `GERADE_MM`).
+Die Maße der Teile habe ich im Bild der Beispielstrecke im Regelwerk ausgemessen (Maßstab: Spurbreite 55 cm; das Ergebnis passt zu „7 m × 4 m“):
+
+- Gerade 75 cm, quadratisches Kreuzungsteil 75 cm
+- Kurve 45° mit Mittellinien-Radius ca. 47,5 cm (innen ca. 20 cm, außen ca. 75 cm)
+- Welle 1,5 m mit ±4,5 cm seitlichem Ausschlag
+- Start-/Ziellinie: zwei Querstriche in der Spurmitte mit einer Lücke dazwischen
+
+Sobald die echten Teile gemessen sind, ändert man die Werte an **einer** Stelle: oben in `nxpsim/strecke.py`.
 
 ---
 
@@ -120,7 +127,12 @@ Die Ansichten sind dieselben wie im Simulator. Die Verläufe zeigen hier die gan
 | `< Ereignis`, `Ereignis >` | zum vorigen/nächsten Ereignis springen |
 | **Tempo aus Kamerabild** | Rechnet Geschwindigkeit und Drehrate aus der Bewegung des Bodens zwischen zwei Bildern (Vogelperspektive), **ohne Hall-Sensor und ohne Gyro**. Ergebnis: hellblaue Linie im Tempo-Verlauf. Bei Aufnahmen vom echten Auto entsteht daraus auch der gefahrene Weg (Karte). In der Simulation stimmt das auf etwa 0,02 m/s genau. Voraussetzung: Der Boden hat etwas Struktur (Teppich, Fugen), und die Kamera ist kalibriert. |
 | **Kamera-Parameter testen** | Gib z. B. `SCHWELLE=40 KONTRAST=60` ein und drücke **Neu auswerten**. Dann läuft `main.py` mit diesen Werten über alle Bilder. Die neuen Werte erscheinen gepunktet im Versatz-Verlauf, darunter steht, wie viele Bilder sich ändern. Bei Simulations-Aufnahmen steht auch, ob der Fehler gegen die Wahrheit kleiner wird. Mögliche Namen: `X_MITTE`, `Y_START`, `Y_ENDE`, `SCHRITT`, `SCHWELLE`, `KONTRAST`, `MIN_BREITE`, `HALB_MAX`, `Y_NAH`, `Y_MITTE`, `Y_FERN`. |
+| **Streckenkarte** | Setzt die Vogelperspektiven aller Bilder entlang des geschätzten Wegs zu einer Karte zusammen. Gespeichert wird sie als `streckenkarte.png` im Fahrt-Ordner. Die Karte zeigt, ob Kalibrierung und Tempo-Schätzung stimmen: Die Geraden müssen gerade sein, und die Strecke muss sich fast schließen. Außerdem kann man daran die echten Teile ausmessen. Es gibt keinen Schleifenschluss; kleine Fehler summieren sich deshalb über die Runde. |
 | Bild speichern | Bildschirmfoto in den Fahrt-Ordner |
+
+![Streckenkarte aus dem Kamerabild](bilder/streckenkarte.png)
+
+*Streckenkarte einer simulierten Runde auf der Beispielstrecke. Sie ist nur aus dem Kamerabild zusammengesetzt, ohne Gyro und ohne Hall-Sensor.*
 
 ### Aufnahmen vom echten Auto
 
@@ -195,8 +207,11 @@ set NXPSIM_MAIN_PY=
 | Mit den genaueren Kamerawerten war **Kp = 1,2 zu schwach**: auf der Acht ist das Auto bei Gas 0,25 und 0,35 rausgeflogen. | `car_config.h`: **Kp = 2,0**. Bester Wert im Raster 1,6 / 2,0 / 2,5 mit Kd 0,08 / 0,15. Mit Poti 2 bleibt 1,0 bis 4,0 einstellbar. |
 | Der **Servo steht in den 0,6-m-Kurven am Anschlag** (−25°), schon bei 0,9 m/s. | Noch offen: echten Lenkeinschlag des M210R messen. Die engen Kurven begrenzen das Tempo. |
 | Die Kamera **unterschätzt Kurven** in der Ferne immer noch um etwa 25–30 %. Ursache: Fischauge und schräge Zeilen. | Noch offen: Auswertung auf dem Boden statt in Pixeln, sobald die Kamera kalibriert ist. Danach Kp neu bestimmen, weil die Werte dann größer werden. |
+| Auf der **Beispielstrecke** ist das Auto an der **Kreuzung** in den Querarm abgebogen. Die gebogenen Randlinien der Kreuzung wurden für die Spur gehalten. | Kanten werden jetzt mit ihrer Steigung weitergeführt und müssen dort liegen, wo die Kante von unten hinkommt. In der Kreuzung fährt das Auto so geradeaus. |
+| Die echten Kurven sind **enger** (R ≈ 0,47 m). Mit 25° Lenkeinschlag hat das Auto bis zu 22 cm neben der Mitte gelegen. | Mit deinen gemessenen 35° sind es höchstens 9–13 cm. Der Servo-Bereich muss beim Kalibrieren den vollen Einschlag erreichen. |
+| **Start-/Ziellinie** fehlte. | `main.py` erkennt die gestrichelte Querlinie im Nahbereich und setzt Flag-Bit 2. Der K64 zählt die Überfahrten und loggt die Zeit dazwischen (`Start-/Ziellinie Nr. 2 (seit der letzten 22.02 s)`). Auf der Beispielstrecke wurde jede echte Überfahrt erkannt, ohne Fehlmeldung. |
 
-Vorher/nachher bei Gas 0,25–0,45, jeweils 25 s:
+Vorher/nachher bei Gas 0,25–0,45, jeweils 25 s, noch mit den alten Annahmen für die Teile (R = 0,6 m, Gerade 1 m):
 
 | | vorher (alte Auswertung, Kp 1,2) | jetzt |
 |---|---|---|
@@ -205,7 +220,16 @@ Vorher/nachher bei Gas 0,25–0,45, jeweils 25 s:
 | Kurs: Abstand Mitte (mittel/max) | 38–46 / 87–182 mm | 32–40 / 93–99 mm |
 | falsche Kreuzungen auf Oval/Kurs (Bilder) | 267–279 / 199–234 | 0 / 0 |
 
-Mit allen Licht-Vorlagen (dunkle Halle, Sonne mit Schatten, Neonlicht, Glanz, Rauschen, Schmutz, alles zusammen) bleibt das Auto auf allen drei Strecken in der Spur. Einzige Ausnahme ist die **Acht mit starker Bewegungsunschärfe**: An der Einmündung zur Kreuzung verliert die Kamera die Linie, und der K64 hält richtig an („STOPP: Kamera sieht keine Linie“).
+Mit den Maßen aus dem Regelwerk (R = 0,475 m, Gerade 0,75 m) und 35° Lenkeinschlag (Regressionstest, 32 s):
+
+| Strecke | Abstand Mitte mittel/max | Spur verlassen | Start-/Ziellinie (gezählt/wirklich) |
+|---|---|---|---|
+| Beispiel 2027, Gas 0,25 / 0,35 / 0,45 | 41–44 / 132–133 mm | 0 | 1/1, 2/2, 2/2 |
+| Oval | 32–34 / 87–101 mm | 0 | – |
+| Kurs | 43–49 / 120–130 mm | 0 | – |
+| Acht (sehr eng: Schleifen 270° direkt an der Kreuzung) | 37–50 / 132–480 mm | bei Gas 0,45: 2 | – |
+
+Mit allen Licht-Vorlagen (dunkle Halle, Sonne mit Schatten, Neonlicht, Glanz, Rauschen, Schmutz, alles zusammen) blieb das Auto mit den alten Teilmaßen auf allen drei Strecken in der Spur. Einzige Ausnahme ist die **Acht mit starker Bewegungsunschärfe**: An der Einmündung zur Kreuzung verliert die Kamera die Linie, und der K64 hält richtig an („STOPP: Kamera sieht keine Linie“).
 
 ---
 
@@ -213,8 +237,9 @@ Mit allen Licht-Vorlagen (dunkle Halle, Sonne mit Schatten, Neonlicht, Glanz, Ra
 
 - **Fahrzeugwerte sind geschätzt:** Masse, Reifen, Lenkgeschwindigkeit, wie der Fahrtregler Gas umsetzt. Sobald das Auto fährt, vergleichen wir Aufnahmen und passen das Modell an (`nxpsim/fahrzeug.py`, `FahrzeugParameter`).
 - **Kamera:** Bis die Kalibrierung mit Rapid3r fertig ist, wird eine Standardkamera benutzt: 36,5 cm hoch, 32° nach unten geneigt. Mit `--kalibrierung pose.json` wird die echte Einbaulage verwendet. Die `lens.json` muss dann im selben Ordner liegen.
-- **Streckenteile:** angenommen sind Kurven mit R = 0,6 m und 45° sowie Geraden mit 1 m. Bitte die echten Teile nachmessen.
-- **Noch nicht drin:** Würfel/Hindernis, Ziellinie, Nutzung von Gyro und Hall-Sensor in der Firmware. Das Modell liefert die Sensorwerte aber schon (`takt.csv`: `gyro_gps`, `hall_pulse`).
+- **Streckenteile:** aus dem Bild im Regelwerk ausgemessen (siehe oben), nicht an echten Teilen. Bitte nachmessen.
+- **Lenkeinschlag:** 35° je Seite, mit Geodreieck geschätzt. Der Servo-Bereich im Simulator (±300 µs) ergibt vollen Einschlag; am Auto legt das die Servo-Kalibrierung fest.
+- **Noch nicht drin:** Würfel/Hindernis (und damit das Anhalten nach der Ziellinie), Nutzung von Gyro und Hall-Sensor in der Firmware. Das Modell liefert die Sensorwerte aber schon (`takt.csv`: `gyro_gps`, `hall_pulse`).
 
 ---
 

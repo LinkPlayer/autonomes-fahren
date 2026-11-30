@@ -3,6 +3,7 @@
 Eine Strecke ist eine Folge von Teilen (wie die echten Streckenteile):
     ["gerade", laenge_mm]
     ["kurve", radius_mm, winkel_grad]     (+ = links, - = rechts; Radius bis zur Mittellinie)
+    ["welle", laenge_mm, amplitude_mm, wellenlaenge_mm]   (Spur schwingt seitlich hin und her)
 Masse laut NXP-Cup-Regeln: 55 cm breit, weiss, 2 cm schwarze Randlinie, Kreuzungen 90/45 Grad.
 Kreuzungen entstehen von selbst, wenn sich die Strecke kreuzt (z. B. bei der "8").
 
@@ -28,10 +29,19 @@ HELL_STOSS = 165.0
 # Materialnummern in der Materialkarte
 MAT_BODEN, MAT_WEISS, MAT_SCHWARZ = 0, 1, 2
 
-# Annahmen fuer die Streckenteile, bis die echten nachgemessen sind
-KURVE_R_MM = 600.0
-KURVE_GRAD = 45.0
-GERADE_MM = 1000.0
+# Streckenteile, ausgemessen im Bild der Beispielstrecke im Regelwerk 2026/27 (Massstab: Spur-
+# breite 55 cm). Bitte an echten Teilen nachmessen und nur hier aendern.
+KURVE_R_MM = 475.0        # Mittellinie; innen ca. 20 cm, aussen ca. 75 cm
+KURVE_GRAD = 45.0         # zwei Teile = 90 Grad
+GERADE_MM = 750.0
+KREUZUNG_MM = 750.0       # quadratisches Kreuzungsteil
+WELLE_MM = 1500.0         # "Wellen"-Stueck: Spur schwingt seitlich
+WELLE_AMPL_MM = 45.0
+WELLE_LAMBDA_MM = 750.0
+# Start-/Ziellinie laut Bild: gestrichelte Querlinie in der Spurmitte (2 Striche, Luecke dazwischen)
+STRICH_LAENGE_MM = 110.0
+STRICH_DICKE_MM = 30.0
+STRICH_LUECKE_MM = 50.0
 
 
 def _kurven(n, radius=KURVE_R_MM, grad=KURVE_GRAD):
@@ -59,6 +69,20 @@ def vorlage(name):
                  [["gerade", 800.0]] + L(4))                                      # Kehre 180
         return {"name": "kurs", "titel": "Gemischter Kurs (S-Kurven, Kehren)", "teile": teile,
                 "start": [0.0, 0.0, 0.0], "schliessen": True}
+    if name == "beispiel":  # Beispielstrecke aus dem Regelwerk 2026/27 (Bild auf Seite 10)
+        G = lambda n=1: [["gerade", GERADE_MM]] * n        # einzelne Teile wie in echt
+        KL = _kurven(2)                                    # 90 Grad links
+        KR = [["kurve", R, -KURVE_GRAD]] * 2               # 90 Grad rechts
+        X = [["gerade", KREUZUNG_MM]]
+        W = [["welle", WELLE_MM, WELLE_AMPL_MM, WELLE_LAMBDA_MM]]
+        # Start: obere Gerade (Fahrtrichtung nach links), dann gegen den Uhrzeigersinn um die
+        # linke Schleife, S-Kurve, ueber die Kreuzung, rechte Schleife im Uhrzeigersinn mit
+        # S-Kurven und Welle, senkrecht ueber die Kreuzung zurueck.
+        teile = (G(3) + KL + G(2) + KL + G(1) + KL + KR + G(1) + X + KL + KR + G(2) + KR + G(2) +
+                 KR + KL + KR + W + KR + G(2) + X + G(1) + KL)
+        return {"name": "beispiel", "titel": "Beispielstrecke Regelwerk 2026/27 (ca. 7 x 4 m)",
+                "teile": teile, "start": [0.0, 0.0, math.pi], "start_s_mm": 300.0,
+                "startlinie_s_mm": 950.0}
     if name == "gerade":    # Testgerade
         return {"name": "gerade", "titel": "Testgerade 8 m", "teile": [["gerade", 8000.0]],
                 "start": [0.0, 0.0, 0.0], "geschlossen": False}
@@ -68,7 +92,7 @@ def vorlage(name):
     raise ValueError("unbekannte Strecke: %s (bekannt: %s)" % (name, ", ".join(VORLAGEN)))
 
 
-VORLAGEN = ["oval", "acht", "kurs", "kreis", "gerade"]
+VORLAGEN = ["oval", "acht", "kurs", "beispiel", "kreis", "gerade"]
 
 
 @dataclass
@@ -83,7 +107,7 @@ class Naechster:
 class Strecke:
     def __init__(self, name="strecke", teile=None, start=(0.0, 0.0, 0.0), geschlossen=True,
                  titel=None, ds=5.0, stoesse=True, startlinie=False, schliessen=False,
-                 start_s_mm=0.0, **_rest):
+                 start_s_mm=0.0, startlinie_s_mm=None, **_rest):
         self.name = name
         self.titel = titel or name
         self.teile = [list(t) for t in (teile or [])]
@@ -92,6 +116,10 @@ class Strecke:
         self.stoesse = stoesse
         self.startlinie = startlinie
         self.start_s_mm = float(start_s_mm)
+        # Start-/Ziellinie: Position auf der Mittellinie (None = keine Linie)
+        if startlinie_s_mm is None and startlinie:
+            startlinie_s_mm = self.start_s_mm + 400.0
+        self.startlinie_s_mm = None if startlinie_s_mm is None else float(startlinie_s_mm)
         if schliessen:
             self._schliessen()
         self._mittellinie(ds)
@@ -114,12 +142,12 @@ class Strecke:
         return {"name": self.name, "titel": self.titel, "teile": self.teile,
                 "start": list(self.start), "geschlossen": self.geschlossen,
                 "stoesse": self.stoesse, "startlinie": self.startlinie,
-                "start_s_mm": self.start_s_mm}
+                "start_s_mm": self.start_s_mm, "startlinie_s_mm": self.startlinie_s_mm}
 
     def _endpose(self, teile):
         x, y, p = self.start
         for t in teile:
-            if t[0] == "gerade":
+            if t[0] in ("gerade", "welle"):
                 x += t[1] * math.cos(p)
                 y += t[1] * math.sin(p)
             else:
@@ -156,6 +184,27 @@ class Strecke:
         self.teil_grenzen = [0.0]          # s am Anfang jedes Teils
         s_ges = 0.0
         for i, t in enumerate(self.teile):
+            if t[0] == "welle":
+                # gerade Grundlinie + seitliche Sinus-Auslenkung (endet wieder bei 0)
+                L, A, lam = float(t[1]), float(t[2]), float(t[3])
+                n = max(1, int(math.ceil(L / ds)))
+                h = L / n
+                c, sn = math.cos(p), math.sin(p)
+                for k in range(n):
+                    u = k * h
+                    o = -A * math.sin(2 * math.pi * u / lam)
+                    do = -A * 2 * math.pi / lam * math.cos(2 * math.pi * u / lam)
+                    dd = -A * (2 * math.pi / lam) ** 2 * math.sin(2 * math.pi * u / lam)
+                    xs.append(x + u * c - o * sn)
+                    ys.append(y + u * sn + o * c)
+                    ps.append(p + math.atan(do))
+                    ks.append(dd / (1 + do * do) ** 1.5)
+                    seg.append(i)
+                x += L * c
+                y += L * sn
+                s_ges += L
+                self.teil_grenzen.append(s_ges)
+                continue
             if t[0] == "gerade":
                 L, kappa = float(t[1]), 0.0
             elif t[0] == "kurve":
@@ -306,16 +355,18 @@ class Welt:
             alpha = st_bild.astype(np.float32) / 255.0 * min(1.0, stoss_staerke)
             hell = hell * (1 - alpha) + HELL_STOSS * alpha
 
-        # Start-/Ziellinie (Annahme: 5 cm schwarzer Querstreifen, solange das Original fehlt)
-        if st.startlinie:
-            x, y, p = st.punkt(st.start_s_mm)
-            hb = SPURBREITE_MM / 2 - LINIE_MM
-            a = self._px(np.array([x - hb * math.sin(p), x + hb * math.sin(p)]),
-                         np.array([y + hb * math.cos(p), y - hb * math.cos(p)]))
-            a = np.round(a * (1 << SH)).astype(np.int32)
+        # Start-/Ziellinie: gestrichelte Querlinie in der Spurmitte (wie im Bild im Regelwerk)
+        if st.startlinie_s_mm is not None:
+            x, y, p = st.punkt(st.startlinie_s_mm)
+            nx, ny = -math.sin(p), math.cos(p)            # nach links
             sl = np.zeros((self.h, self.b), np.uint8)
-            cv2.line(sl, tuple(a[0]), tuple(a[1]), 255, max(1, int(round(50 / mm_pro_px))),
-                     cv2.LINE_AA, SH)
+            d = max(1, int(round(STRICH_DICKE_MM / mm_pro_px)))
+            for vz in (-1.0, 1.0):
+                o0 = vz * STRICH_LUECKE_MM / 2
+                o1 = vz * (STRICH_LUECKE_MM / 2 + STRICH_LAENGE_MM)
+                a = self._px(np.array([x + o0 * nx, x + o1 * nx]), np.array([y + o0 * ny, y + o1 * ny]))
+                a = np.round(a * (1 << SH)).astype(np.int32)
+                cv2.line(sl, tuple(a[0]), tuple(a[1]), 255, d, cv2.LINE_AA, SH)
             al = sl.astype(np.float32) / 255.0
             hell = hell * (1 - al) + HELL_SCHWARZ * al
             mat[sl > 127] = MAT_SCHWARZ

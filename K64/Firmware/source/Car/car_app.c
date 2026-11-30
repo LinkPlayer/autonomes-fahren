@@ -95,6 +95,31 @@ static void on_cam_msg(CarApp *a, const CamMsg *m, uint32_t now)
     a->cam_msg = *m;
     a->rate_cnt++;
 
+    /* Start-/Ziellinie: steigende Flanke zaehlen, danach ZIEL_SPERRE_MS lang nicht mehr */
+    {
+        bool ziel = (m->flags & CAM_FLAG_FINISH) != 0u;
+        if (ziel && !a->ziel_vorher &&
+            (a->ziel_anzahl == 0u || (uint32_t)(now - a->ziel_ms) >= (uint32_t)ZIEL_SPERRE_MS))
+        {
+            char buf[80];
+            StrBuf b;
+            uint32_t runde_ms = now - a->ziel_ms;
+            a->ziel_anzahl++;
+            sb_init(&b, buf, sizeof(buf));
+            sb_str(&b, "Start-/Ziellinie Nr. ");
+            sb_int(&b, (int32_t)a->ziel_anzahl);
+            if (a->ziel_anzahl > 1u)
+            {
+                sb_str(&b, " (seit der letzten ");
+                sb_fix(&b, (int32_t)(runde_ms / 10u), 2);
+                sb_str(&b, " s)");
+            }
+            car_app_log(a, now, buf);
+            a->ziel_ms = now;
+        }
+        a->ziel_vorher = ziel;
+    }
+
     if (m->flags & CAM_FLAG_VALID)
     {
         float dt = 0.02f;

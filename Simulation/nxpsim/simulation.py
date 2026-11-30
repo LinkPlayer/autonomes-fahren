@@ -197,6 +197,8 @@ class Simulation:
         self.e_mm = n.e
         self.richtung_grad = 0.0
         self.s_mm = n.s
+        self.linie_rel = None           # Abstand Fahrzeugfront -> Start-/Ziellinie (mm)
+        self.linie_wahr = 0             # so oft wirklich ueberfahren
 
     def _mitte_fahrzeug(self):
         x, y, psi = self.fz.pose_hinterachse()
@@ -245,6 +247,7 @@ class Simulation:
                     text = z.split("] ", 1)[-1]
                     if text == "FAEHRT" or text.startswith(("STOPP", "Start", "Betriebsart",
                                                             "WARNUNG", "ACHTUNG", "Servo =")):
+                        # "Start-/Ziellinie Nr. ..." beginnt auch mit "Start"
                         self._ereignis("K64", text)
             self._streckenbezug(t)
             self._takt_speichern(t)
@@ -327,6 +330,16 @@ class Simulation:
         self.e_mm = n.e
         d = math.degrees(self.fz.psi - n.psi)
         self.richtung_grad = (d + 180.0) % 360.0 - 180.0
+        # Start-/Ziellinie wirklich ueberfahren? (Fahrzeugfront, wie bei der Zeitmessung)
+        if st.startlinie_s_mm is not None:
+            vorn = self.fz.p.laenge_mm - self.fz.p.ueberhang_hinten_mm - self.fz.p.radstand_mm / 2.0
+            rel = n.s + vorn - st.startlinie_s_mm
+            if st.geschlossen:
+                rel = (rel + st.laenge / 2) % st.laenge - st.laenge / 2
+            if self.linie_rel is not None and self.linie_rel < 0 <= rel and rel - self.linie_rel < 500:
+                self.linie_wahr += 1
+                self._ereignis("Linie", "Start-/Ziellinie ueberfahren (wahr) Nr. %d" % self.linie_wahr)
+            self.linie_rel = rel
         # Runden
         if st.geschlossen and self.aus["run"] == 3:
             if self.t_runde is None:

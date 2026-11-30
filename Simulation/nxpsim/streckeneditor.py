@@ -15,15 +15,18 @@ from matplotlib.patches import Polygon
 from matplotlib.widgets import Button, TextBox
 
 from .pfade import SIM
-from .strecke import GERADE_MM, KURVE_GRAD, KURVE_R_MM, LINIE_MM, SPURBREITE_MM, VORLAGEN, Strecke, vorlage
+from .strecke import (GERADE_MM, KREUZUNG_MM, KURVE_GRAD, KURVE_R_MM, LINIE_MM, SPURBREITE_MM, VORLAGEN,
+                      WELLE_AMPL_MM, WELLE_LAMBDA_MM, WELLE_MM, Strecke, vorlage)
 
 STRECKEN_ORDNER = os.path.join(SIM, "strecken")
 
 TEILE = [
     ("Gerade %.2f m" % (GERADE_MM / 1000), ["gerade", GERADE_MM]),
-    ("Gerade %.2f m" % (GERADE_MM / 2000), ["gerade", GERADE_MM / 2]),
+    ("Kreuzungsteil %.2f m" % (KREUZUNG_MM / 1000), ["gerade", KREUZUNG_MM]),
     ("Kurve links %d°" % KURVE_GRAD, ["kurve", KURVE_R_MM, KURVE_GRAD]),
     ("Kurve rechts %d°" % KURVE_GRAD, ["kurve", KURVE_R_MM, -KURVE_GRAD]),
+    ("Welle %.1f m" % (WELLE_MM / 1000), ["welle", WELLE_MM, WELLE_AMPL_MM, WELLE_LAMBDA_MM]),
+    ("halbe Gerade %.2f m" % (GERADE_MM / 2000), ["gerade", GERADE_MM / 2]),
 ]
 
 DUNKEL = "#1e1f24"
@@ -56,22 +59,24 @@ class StreckenEditor:
             pass
         self.ax = self.fig.add_axes([0.03, 0.05, 0.64, 0.9])
         self.teile = []
+        self.start_pose = (0.0, 0.0, 0.0)
+        self.startlinie_s = None
         self.name = "meine_strecke"
         self.titel = ""
         self.start_s = 300.0
         self.knoepfe = []
-        x, y, b, h = 0.70, 0.88, 0.135, 0.05
+        x, y, b, h = 0.70, 0.9, 0.135, 0.045
         for i, (text, teil) in enumerate(TEILE):
-            self._knopf([x + (i % 2) * (b + 0.01), y - (i // 2) * (h + 0.01), b, h], text,
+            self._knopf([x + (i % 2) * (b + 0.01), y - (i // 2) * (h + 0.008), b, h], text,
                         lambda t=teil: self.dazu(t), "#2e4a5a")
-        y -= 2 * (h + 0.01) + 0.02
+        y -= 3 * (h + 0.008) + 0.015
         for i, (text, aktion) in enumerate((("Rückgängig", self.zurueck), ("Alles löschen", self.leeren),
                                             ("Schließen (Geraden anpassen)", self.schliessen),
-                                            ("Vorlage laden: Oval", lambda: self.vorlage("oval")),
-                                            ("Vorlage laden: Acht", lambda: self.vorlage("acht")),
-                                            ("Vorlage laden: Kurs", lambda: self.vorlage("kurs")))):
-            self._knopf([x + (i % 2) * (b + 0.01), y - (i // 2) * (h + 0.01), b, h], text, aktion)
-        y -= 3 * (h + 0.01) + 0.03
+                                            ("Vorlage: Beispiel 2027", lambda: self.vorlage("beispiel")),
+                                            ("Vorlage: Oval", lambda: self.vorlage("oval")),
+                                            ("Vorlage: Acht", lambda: self.vorlage("acht")))):
+            self._knopf([x + (i % 2) * (b + 0.01), y - (i // 2) * (h + 0.008), b, h], text, aktion)
+        y -= 3 * (h + 0.008) + 0.025
         self.fig.text(x, y + 0.012, "Name:", fontsize=9)
         self.t_name = TextBox(self.fig.add_axes([x + 0.05, y, 2 * b - 0.04, 0.04]), "", initial=self.name,
                               color="#30333a", hovercolor="#3a3d45")
@@ -111,10 +116,12 @@ class StreckenEditor:
     def vorlage(self, name):
         d = vorlage(name)
         st = Strecke.aus_dict(d)        # schliesst bei Bedarf (z. B. "kurs")
+        self.start_pose = tuple(st.start)
         self.teile = [list(t) for t in st.teile]
         self.name = name + "_kopie"
         self.t_name.set_val(self.name)
         self.start_s = st.start_s_mm
+        self.startlinie_s = st.startlinie_s_mm
         self.meldung = "Vorlage %s geladen" % name
         self.zeichne()
 
@@ -133,7 +140,7 @@ class StreckenEditor:
             self.zeichne()
             return
         vorher = [t[1] for t in self.teile if t[0] == "gerade"]
-        st = Strecke(teile=self.teile, schliessen=True)
+        st = Strecke(teile=self.teile, start=self.start_pose, schliessen=True)
         nachher = [t[1] for t in st.teile if t[0] == "gerade"]
         self.teile = [list(t) for t in st.teile]
         diff = max(abs(a - b) for a, b in zip(vorher, nachher))
@@ -147,7 +154,7 @@ class StreckenEditor:
     # ---------------------------------------------------------------- Pruefen
     def zustand(self):
         """-> (Strecke offen, Luecke mm, Winkelfehler Grad, geschlossen?)"""
-        st = Strecke(teile=self.teile, geschlossen=False) if self.teile else None
+        st = Strecke(teile=self.teile, start=self.start_pose, geschlossen=False) if self.teile else None
         if st is None:
             return None, 0.0, 0.0, False
         x, y, p = st.x[-1], st.y[-1], st.psi[-1]
@@ -157,9 +164,12 @@ class StreckenEditor:
 
     # ---------------------------------------------------------------- Speichern
     def als_dict(self, geschlossen):
-        return {"name": self.name, "titel": self.titel or self.name, "teile": self.teile,
-                "start": [0.0, 0.0, 0.0], "geschlossen": bool(geschlossen),
-                "start_s_mm": float(self.start_s)}
+        d = {"name": self.name, "titel": self.titel or self.name, "teile": self.teile,
+             "start": list(self.start_pose), "geschlossen": bool(geschlossen),
+             "start_s_mm": float(self.start_s)}
+        if getattr(self, "startlinie_s", None) is not None:
+            d["startlinie_s_mm"] = float(self.startlinie_s)
+        return d
 
     def speichern(self):
         self._name(self.t_name.text)          # auch ohne Enter im Namensfeld
@@ -184,6 +194,8 @@ class StreckenEditor:
         self.name = d.get("name") or os.path.splitext(os.path.basename(pfad))[0]
         self.titel = d.get("titel", "")
         self.start_s = float(d.get("start_s_mm", 300.0))
+        self.start_pose = tuple(d.get("start", (0.0, 0.0, 0.0)))
+        self.startlinie_s = d.get("startlinie_s_mm")
         if hasattr(self, "t_name"):
             self.t_name.set_val(self.name)
         self.meldung = "geladen: %s" % os.path.basename(pfad)
@@ -243,8 +255,14 @@ class StreckenEditor:
                 ax.text(st.x[k] / 1000, st.y[k] / 1000, str(i + 1), color="#333", fontsize=7,
                         ha="center", va="center")
             # Start (gruen) und Ende (rot)
-            ax.annotate("", xy=(0.35, 0), xytext=(0, 0), arrowprops=dict(color="#3ddc84", width=3,
-                                                                     headwidth=10))
+            sx0, sy0, sp0 = st.start[0] / 1000, st.start[1] / 1000, st.start[2]
+            ax.annotate("", xy=(sx0 + 0.35 * math.cos(sp0), sy0 + 0.35 * math.sin(sp0)), xytext=(sx0, sy0),
+                        arrowprops=dict(color="#3ddc84", width=3, headwidth=10))
+            if self.startlinie_s is not None:
+                lx, ly, lp = st.punkt(min(self.startlinie_s, st.laenge))
+                ax.plot([(lx - 140 * math.sin(lp)) / 1000, (lx + 140 * math.sin(lp)) / 1000],
+                        [(ly + 140 * math.cos(lp)) / 1000, (ly - 140 * math.cos(lp)) / 1000],
+                        color="#111", lw=3, ls=(0, (2, 1)))
             ex, ey, ep = st.x[-1] / 1000, st.y[-1] / 1000, st.psi[-1]
             ax.annotate("", xy=(ex + 0.3 * math.cos(ep), ey + 0.3 * math.sin(ep)), xytext=(ex, ey),
                         arrowprops=dict(color="#ff5370", width=3, headwidth=10))
@@ -272,7 +290,8 @@ class StreckenEditor:
             z.append("Lücke zum Start: %.0f mm, Winkel %+.1f°" % (luecke, w))
             z.append("GESCHLOSSEN" if zu else "noch offen")
         z += ["", "Teile: Kurve R %.0f mm (Mitte), %d°; Gerade %.0f mm" % (KURVE_R_MM, KURVE_GRAD, GERADE_MM),
-              "(Annahmen - echte Maße in nxpsim/strecke.py)", "", getattr(self, "meldung", "")]
+              "(aus dem Bild im Regelwerk; echte Teile nachmessen", " und in nxpsim/strecke.py eintragen)", "",
+              getattr(self, "meldung", "")]
         self.info.set_text("\n".join(z))
         ax.set_title("%s  (grün = Start, rot = Ende, gelb = Auto, Zahlen = Teil-Nr.)" % self.name,
                      color=TEXT, fontsize=10)

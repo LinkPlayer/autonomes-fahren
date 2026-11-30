@@ -30,9 +30,9 @@ class FahrzeugParameter:
     masse_kg: float = 1.4
     schwerpunkt_vorn: float = 0.5         # Anteil des Gewichts auf der Vorderachse
     # Lenkung
-    lenk_max_grad: float = 25.0           # maximaler Radeinschlag
+    lenk_max_grad: float = 35.0           # maximaler Radeinschlag (Dylan 30.11.: ca. 35 Grad je Seite, Geodreieck)
     servo_mitte_us: float = 1520.0        # WAHRE Mitte (kann von car_config.h abweichen)
-    servo_us_pro_grad: float = 12.0       # (1820-1520)/25
+    servo_us_pro_grad: float = 300.0 / 35.0  # Annahme: Servo-Bereich +-300 us = voller Einschlag
     servo_richtung: int = 1               # -1 = Servo andersherum eingebaut
     servo_grad_pro_s: float = 450.0       # Stellgeschwindigkeit (am Rad)
     lenkungsspiel_grad: float = 6.0       # Spiel am Rad gesamt (3 mm am Reifenrand ~ 6 Grad)

@@ -5,7 +5,7 @@ MCUXpresso bringt nur den ARM-Compiler mit.
 
 ```
 gcc -std=c99 -Wall -Wextra -I../source -o test_host test_host.c ../source/Car/camproto.c ../source/Car/controller.c ../source/Car/car_logic.c ../source/Car/car_fmt.c ../source/Car/car_app.c -lm
-./test_host                      # 148 Pruefungen ok, 0 Fehler
+./test_host                      # 152 Pruefungen ok, 0 Fehler
 
 gcc -std=c99 -O2 -I../source -o sim_regelkreis sim_regelkreis.c ../source/Car/controller.c ../source/Car/car_logic.c ../source/Car/camproto.c ../source/Car/car_fmt.c -lm
 ./sim_regelkreis                 # Regelkreis auf dem Oval

@@ -26,6 +26,7 @@ KONTRAST = 70         # ... und die dunkle Seite hat hoechstens 70 % der Helligk
                       # (verhindert Fehlkanten durch Rauschen, Glanzflecken und Schatten)
 MIN_BREITE = 24       # schmaler als das (Pixel) ist keine Spur
 HALB_MAX = 24         # so viele Zeilen ueber der letzten guten Zeile darf eine einzelne Kante reichen
+ZIEL_BIS = 160        # Start-/Ziellinie nur zwischen Y_START und dieser Zeile suchen (ca. 19-42 cm vor der Hinterachse)
 LUECKE_MIN = 7        # Kreuzung: so viele ausgewertete Zeilen in Folge ganz ohne Kanten (weniger: Rauschen meldet Kreuzungen)
 Y_NAH, Y_MITTE, Y_FERN = 210, 160, 120   # Zeilen fuer die drei Versatzwerte
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur fuer die IDE, kostet etwas Zeit)
@@ -199,6 +200,7 @@ def auswerten(out, n, zustand=None):
     s0 = s1 = s2 = sb = syb = 0.0       # Ausgleichsgerade Breite(y) der guten Zeilen
     l_alt = r_alt = -1
     y_l = y_r = 0
+    s_l = s_r = 0.0             # Steigung der Kanten (Pixel pro Zeile), um sie weiterzufuehren
     l_weg = r_weg = False
     y_gut = Y_START + SCHRITT    # letzte gute Zeile
     for i in range(n):
@@ -207,13 +209,17 @@ def auswerten(out, n, zustand=None):
         r = out[3 * i + 2]
         if luecke:
             l_weg = r_weg = False   # nach einer Luecke duerfen beide Kanten neu anfangen
+        # Kante muss dort liegen, wo die Kante von unten (gerade weitergefuehrt) hinkommt.
+        # So werden z. B. die gebogenen Randlinien einer Kreuzung nicht fuer die Spur gehalten.
         if l != KEINE and l_alt >= 0:
             d = y_l - y
-            if l - l_alt > 4 + 3 * d or l_alt - l > 4 + 3 * d or (l_weg and d > 4 * SCHRITT):
+            v = l - (l_alt + s_l * (y - y_l))
+            if v > 4 + d or -v > 4 + d or (l_weg and d > 4 * SCHRITT):
                 l = KEINE
         if r != KEINE and r_alt >= 0:
             d = y_r - y
-            if r - r_alt > 4 + 3 * d or r_alt - r > 4 + 3 * d or (r_weg and d > 4 * SCHRITT):
+            v = r - (r_alt + s_r * (y - y_r))
+            if v > 4 + d or -v > 4 + d or (r_weg and d > 4 * SCHRITT):
                 r = KEINE
         if l == KEINE and r == KEINE:
             leer += 1
@@ -248,12 +254,16 @@ def auswerten(out, n, zustand=None):
         else:
             continue
         if l != KEINE:
+            if l_alt >= 0 and y_l != y:
+                s_l = 0.5 * s_l + 0.5 * max(-4.0, min(4.0, (l - l_alt) / (y - y_l)))
             l_alt = l
             y_l = y
             l_weg = False
         elif l_alt >= 0:
             l_weg = True
         if r != KEINE:
+            if r_alt >= 0 and y_r != y:
+                s_r = 0.5 * s_r + 0.5 * max(-4.0, min(4.0, (r - r_alt) / (y - y_r)))
             r_alt = r
             y_r = y
             r_weg = False
@@ -327,12 +337,59 @@ def auswerten(out, n, zustand=None):
     return gueltig, werte, qualitaet, kreuzung, (start if start >= 0 else X_MITTE)
 
 
+def ziellinie(buf, out, n):
+    """Start-/Ziellinie: dunkle Querstriche innen auf der weissen Spur, nah vor dem Auto.
+
+    In jeder Zeile des Nahbereichs werden 7 Punkte zwischen den Kanten angeschaut (Kanten aus
+    der Zeile selbst oder der letzten guten Zeile darunter). Sind mind. 3 davon dunkel
+    (unter 50 % der hellsten), ist die Zeile "quer". Die Linie ist schmal: nur 1..8 solche
+    Zeilen, und darunter und darueber muss die Spur frei sein. Ein grosser Schatten oder eine
+    Kreuzung zaehlt so nicht."""
+    l0 = -1
+    r0 = -1
+    quer = 0
+    frei_unten = False
+    frei_oben = False
+    for i in range(n):
+        y = out[3 * i]
+        if y < ZIEL_BIS:
+            break
+        l = out[3 * i + 1]
+        r = out[3 * i + 2]
+        if l != KEINE and r != KEINE and r - l >= MIN_BREITE:
+            l0 = l
+            r0 = r
+        if l0 < 0:
+            continue
+        row = y * W
+        b = r0 - l0
+        hell = 0
+        for k in range(1, 8):
+            v = buf[row + l0 + (b * k) // 8]
+            if v > hell:
+                hell = v
+        dunkel = 0
+        for k in range(1, 8):
+            if buf[row + l0 + (b * k) // 8] * 100 < hell * 50:
+                dunkel += 1
+        if dunkel >= 3:
+            if frei_oben:
+                return False            # zweites dunkles Band: keine einfache Linie
+            quer += 1
+        elif quer == 0:
+            frei_unten = True
+        else:
+            frei_oben = True
+    return 0 < quer <= 8 and frei_unten and frei_oben
+
+
 def verarbeite(buf, scanner, out, start, zustand=None):
     """Ein Bild komplett auswerten (wird auch von der Simulation am PC benutzt).
     -> (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
     n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out)
     gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand)
-    flags = (1 if gueltig else 0) | (2 if kreuzung else 0)
+    ziel = gueltig and ziellinie(buf, out, n)
+    flags = (1 if gueltig else 0) | (2 if kreuzung else 0) | (4 if ziel else 0)
     return n, gueltig, werte, qualitaet, kreuzung, flags, (start_neu if gueltig else X_MITTE)
 
 

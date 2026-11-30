@@ -63,6 +63,10 @@ typedef struct
     RunState last_run;
     CarMode last_mode;
     bool vbat_warned;
+    /* Start-/Ziellinie */
+    uint16_t ziel_anzahl;   /* wie oft erkannt */
+    uint32_t ziel_ms;       /* Zeitpunkt der letzten gezaehlten Linie */
+    bool ziel_vorher;       /* Flag in der letzten Nachricht gesetzt */
     uint8_t status_seq;
     /* Log */
     CarLogFn log_fn;

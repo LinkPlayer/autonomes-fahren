@@ -667,7 +667,8 @@ class Betrachter(Armaturenbrett):
         self.knoepfe.append(_knopf(f, [0.06, 0.015, 0.11, bh], "Fahrt oeffnen ...", self._oeffnen))
         self.knoepfe.append(_knopf(f, [0.175, 0.015, 0.13, bh], "Tempo aus Kamerabild",
                                    self._geschwindigkeit, "#2e4a5a"))
-        self.knoepfe.append(_knopf(f, [0.31, 0.015, 0.09, bh], "Bild speichern", self._bild_speichern))
+        self.knoepfe.append(_knopf(f, [0.31, 0.015, 0.1, bh], "Streckenkarte", self._streckenkarte, "#2e4a5a"))
+        self.knoepfe.append(_knopf(f, [0.415, 0.015, 0.09, bh], "Bild speichern", self._bild_speichern))
         ax = f.add_axes([0.632, 0.105, 0.30, 0.035], facecolor=PANEL)
         self.t_par = TextBox(ax, "", initial="SCHWELLE=30 KONTRAST=70", color=PANEL, hovercolor="#30333a")
         self.t_par.text_disp.set_color(TEXT)
@@ -744,6 +745,39 @@ class Betrachter(Armaturenbrett):
         self._plots()
         self.info.set_text("Fertig: Geschwindigkeit aus dem Bild (hellblau) gespeichert.")
         self.zeige(self.i)
+
+    def _streckenkarte(self):
+        """Karte der Strecke aus den Kamerabildern (Vogelperspektive entlang des Wegs)."""
+        if self.v_bild is None:
+            self._geschwindigkeit()
+        self.info.set_text("Setze die Streckenkarte zusammen ...")
+        self.aktualisiere(voll=True)
+        self.fig.canvas.flush_events()
+        k = analyse.streckenkarte(self.f, self.kamera, self.v_bild)
+        import cv2
+        pfad = os.path.join(self.ordner, "streckenkarte.png")
+        cv2.imwrite(pfad, k["bild"])
+        fig = plt.figure(figsize=(10, 7))
+        try:
+            fig.canvas.manager.set_window_title("Streckenkarte aus dem Kamerabild")
+        except Exception:
+            pass
+        ax = fig.add_axes([0.05, 0.06, 0.92, 0.88])
+        h, b = k["bild"].shape
+        mm = k["mm_px"]
+        ausdehnung = (k["x0"] / 1000, (k["x0"] + b * mm) / 1000, (k["y1"] - h * mm) / 1000, k["y1"] / 1000)
+        ax.imshow(k["bild"], cmap="gray", extent=ausdehnung, vmin=0, vmax=255)
+        x, y = k["weg"]
+        ax.plot(x / 1000, y / 1000, color="#4fc3f7", lw=0.8, label="Weg (aus dem Bild)")
+        ax.plot(x[0] / 1000, y[0] / 1000, "o", color="#3ddc84", label="Start")
+        ax.set_xlabel("m")
+        ax.set_ylabel("m")
+        ax.grid(True, lw=0.4, alpha=0.5)
+        ax.legend(loc="upper right")
+        ax.set_title("Streckenkarte (ohne Schleifenschluss: Fehler summieren sich)")
+        plt.show(block=False)
+        self.info.set_text("Streckenkarte gespeichert: " + pfad)
+        self.aktualisiere()
 
     def _neu_auswerten(self):
         par = {}

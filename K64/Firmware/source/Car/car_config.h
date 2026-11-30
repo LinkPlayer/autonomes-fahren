@@ -63,6 +63,13 @@
 #define CTRL_TUNE_WITH_POT2     1
 
 /* ================================================================== */
+/* Start-/Ziellinie (Kamera setzt Flag "Ziel", Bit 2)                  */
+/* ================================================================== */
+/* Nach einer erkannten Linie so lange keine weitere zaehlen (ms).
+   Zurzeit wird nur gezaehlt und geloggt (Rundenzeit); das Auto faehrt weiter. */
+#define ZIEL_SPERRE_MS       2000
+
+/* ================================================================== */
 /* Start / Sicherheit / Sonstiges                                      */
 /* ================================================================== */
 #define START_DELAY_MS       1000  /* Wartezeit nach Druck auf SW1, bevor das Auto losfaehrt */

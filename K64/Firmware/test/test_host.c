@@ -522,6 +522,42 @@ static void app_send(CarApp *a, uint32_t now, int seq, int flags, int off)
     }
 }
 
+/* Start-/Ziellinie: steigende Flanke zaehlen, Sperrzeit, Rundenzeit im Log */
+static void test_ziel(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t;
+    int seq = 0;
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 11.5f;
+    io.pot2 = 0.5f;
+    g_log_n = 0;
+    g_log[0] = 0;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    for (t = 10; t <= 9000; t += 10)
+    {
+        if (t % 30 == 0)
+        {
+            int f = 1;
+            if ((t >= 1000 && t < 1300) || (t >= 1600 && t < 1700) || (t >= 6000 && t < 6200))
+            {
+                f |= 4; /* Linie im Nahbereich */
+            }
+            app_send(&a, t, seq++, f, 0);
+        }
+        car_app_tick(&a, t, &io, &out);
+    }
+    /* 1000 ms: gezaehlt; 1600 ms: innerhalb der Sperrzeit -> nicht; 6000 ms: gezaehlt */
+    CHECK(a.ziel_anzahl == 2);
+    CHECK(strstr(g_log, "Start-/Ziellinie Nr. 1") != NULL);
+    /* Nachrichten kommen alle 30 ms: erste Linie bei 1020 ms, zweite bei 6000 ms */
+    CHECK(strstr(g_log, "Start-/Ziellinie Nr. 2 (seit der letzten 4.98 s)") != NULL);
+    CHECK(out.esc_us == ESC_NEUTRAL_US); /* nur zaehlen, keine Fahrt ausgeloest */
+}
+
 static void test_app(void)
 {
     CarApp a;
@@ -627,6 +663,7 @@ int main(void)
     test_button();
     test_logic();
     test_app();
+    test_ziel();
     printf("%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }
