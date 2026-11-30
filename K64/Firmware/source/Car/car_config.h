@@ -78,6 +78,9 @@
 #define LOG_PERIOD_MS         200  /* Statuszeile im RTT-Log (5 Hz) */
 #define CAR_USE_WATCHDOG        1  /* 1 = Neustart, wenn die Hauptschleife haengt */
 #define WATCHDOG_TIMEOUT_MS   200
-#define VBAT_WARN_V          10.5f /* 3S-LiPo: unter 3.5 V pro Zelle warnen */
+/* Der K64 misst die Spannung an J2. Bei uns kommt dort ein Spannungswandler an (7,3 V), nicht
+   der Akku -> warnen, wenn der Wandler einbricht. Den Akku selbst ueberwacht der K64 so NICHT
+   (Tiefentlade-Schutz im Fahrtregler einschalten oder LiPo-Warner benutzen). */
+#define VBAT_WARN_V          6.8f
 
 #endif

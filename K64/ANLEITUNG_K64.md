@@ -22,14 +22,14 @@ Was im Ordner `K64` liegt:
 
 ## 1. Sicherheit – vor dem ersten Einschalten
 
-1. **Servo-Spannung.** Laut Schaltplan liegt auf J7 und J8 am **mittleren Pin (Pin 2) die Akkuspannung von J2** (über 1 Ω). Mit dem 3S-LiPo sind das bis 12,6 V – der AGF-Servo verträgt höchstens 8,4 V.
+1. **Servo-Spannung.** Laut Schaltplan liegt auf J7 und J8 am **mittleren Pin (Pin 2) die Spannung von J2** (über 1 Ω). Bei uns hängt an J2 ein Spannungswandler mit **7,3 V** (gemessen 01.12.) → der Servo (4,8–8,4 V) kann direkt an J7. Ohne Wandler wäre es die Akkuspannung (3S bis 12,6 V) – zu viel für den Servo.
    **Messen:** Board an den Akku, Multimeter zwischen J7 Pin 1 (Masse) und Pin 2.
    Liegt dort mehr als 8,4 V, darf das rote Servokabel nicht auf Pin 2. Stattdessen:
    - Plus vom BEC des Fahrtreglers nehmen (BEC-Spannung des PULSAR B-30 in dessen Anleitung prüfen, 6–7,4 V passen),
    - oder einen eigenen BEC/Spannungsregler (6–7,4 V, ≥ 3 A) nehmen.
    An J7 kommen dann nur Signal (Pin 3) und Masse (Pin 1).
    Für Tests am Tisch geht auch ein **Labornetzteil mit 7,5 V an J2** (Strombegrenzung ca. 1 A): Dann liegen an J7 auch nur 7,5 V.
-2. **Fahrtregler an J8:** nur Signal (Pin 3) und Masse (Pin 1). Die **rote Ader nicht** anschließen. Sie ist der BEC-Ausgang des Reglers, und auf J8 Pin 2 liegt schon die Akkuspannung.
+2. **Fahrtregler an J8:** nur Signal (Pin 3) und Masse (Pin 1). Die **rote Ader nicht** anschließen. Sie ist der BEC-Ausgang des Reglers (5,15 V gemessen), und auf J8 Pin 2 liegen schon die 7,3 V des Boards. Die rote Ader kann stattdessen die Kamera versorgen (VIN).
 3. **Der PULSAR B-30 ist ein Auto-Fahrtregler mit Vor- und Rückwärts.** Stillstand ist die Mittelstellung (ca. 1500 µs), nicht 1000 µs. Die Firmware sendet nach dem Einschalten 3 s lang Neutral, damit der Regler sich „scharf“ schaltet.
 4. **Erste Motortests nur mit Rädern in der Luft** (Auto aufbocken).
 5. **DIP1 ist der Motorschalter.** Solange DIP1 aus ist, gibt die Firmware nie Gas.
