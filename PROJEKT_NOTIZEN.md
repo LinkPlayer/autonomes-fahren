@@ -155,13 +155,14 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] Vierkant-Umbau: Toleranzringe drucken → Makro → Halter drucken → montieren
 - [ ] Stufe 2 Einbaulage auf der Matte (nach dem Umbau)
 - [ ] Renn-Auflösung festlegen (QVGA/QQVGA) und Linse dafür prüfen (Pose-Fit mit Bildern in dieser Auflösung)
-- [ ] **Spannung J7 Pin 1–2 messen**; Servo-Plus ggf. vom ESC-BEC / eigenem BEC
+- [x] Spannung J7 Pin 1–2 gemessen: **7,3 V** (Dylan, 01.12.) → laut Schaltplan wäre Akkuspannung zu erwarten; noch prüfen: mit vollem 3S-Akku und bei bewegtem Servo stabil? Wenn ja: Servo direkt an J7 (4,8–8,4 V erlaubt)
+- [x] BEC des Fahrtreglers (rote Ader) gemessen: **5,15 V** → für die Kamera (VIN) vorgesehen; Elko (ca. 470 µF, ≥ 10 V) an VIN besorgen. Alternative: eigener 5-V-Wandler am Akku
 - [ ] MCUXpresso IDE + K64-SDK + J-Link Software installieren, J-Link-Test (ANLEITUNG_K64 Abschn. 2–3)
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
 - [ ] Servo kalibrieren (SERVO-KAL), ESC einrichten (MOTORTEST, Räder in der Luft)
 - [ ] Kamera: `uart_test.py` (Verbindung), dann `main.py`, `X_MITTE` einstellen, Bildrate prüfen
 - [ ] Erste Fahrt „0“ (FAHREN), Kp/Kd mit Poti 2 einstellen und in `car_config.h` übernehmen
-- [ ] Kamera-Versorgung 5 V: Das Board hat **keinen** 5-V-Ausgang (J1/J4/J5/J6 = 3,3 V, J9/J10 = geschaltete Akkuspannung → nie für die Kamera!). BEC-Spannung des Pulsar B-30 messen: Bis 5,0 V ist sie für VIN ok, 6 V ist zu viel. Sonst einen eigenen 5-V-UBEC am LiPo verwenden; GND der Kamera an J12 Pin 1.
+- [ ] Kamera-Versorgung 5 V (siehe Messung oben): Das Board hat **keinen** 5-V-Ausgang (J1/J4/J5/J6 = 3,3 V, J9/J10 = geschaltete Akkuspannung → nie für die Kamera!). BEC-Spannung des Pulsar B-30 messen: Bis 5,0 V ist sie für VIN ok, 6 V ist zu viel. Sonst einen eigenen 5-V-UBEC am LiPo verwenden; GND der Kamera an J12 Pin 1.
 - [x] Maximaler Lenkeinschlag ≈ 35° je Seite (Dylan, Geodreieck). Bei der Servo-Kalibrierung prüfen, dass der volle Einschlag erreicht wird; enge Kurven (R 0,475 m) brauchen ≈ 25°.
 - [ ] Kamera: Auswertung auf dem Boden statt in Pixeln (Tabelle aus `lens.json` + `pose.json`), sobald kalibriert; danach Kp neu bestimmen (Simulation)
 - [ ] Kamera: Aufnahme auf SD-Karte in `main.py` (Rohbilder + Nachrichten) für die Auswertung echter Fahrten
