@@ -33,14 +33,14 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; vermutlich Mitte 1520 µs, bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
 | Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **B-30 = Auto-Regler mit Vor/Rück → Stillstand ≈ 1500 µs** (nicht 1000). Rote ESC-Ader nicht an J8 Pin 2 |
 | Akku | LiPo 3S 3000 mAh, XT60 | |
-| Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Akkuspannung (über 1 Ω)** → Servo nicht direkt bei 3S! Schaltplan: gitbook-nxpcup (hardware-reference) |
+| Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4); Lenkservo an **Servo1 = J7**, Fahrtregler an **Servo2 = J8** (so verkabelt und so in der Firmware) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Akkuspannung (über 1 Ω)** → Servo nicht direkt bei 3S! Schaltplan: gitbook-nxpcup (hardware-reference) |
 | Kamera | OpenMV Cam RT1062 (NXP, regelkonform) + Ultra-Weitwinkel M12, 1,7 mm | Sichtfeld laut Quellen 100–180°, mit OV5640 grob 120° × 90° → Kalibrierung misst es |
 | Kameramast | Carbon-Vierkantrohr 8×8 / 7×7 | gemessen 8,02 / 6,92 mm, Länge 329 mm |
 | Sensorik | 2× Hall SS443R, VL53L1X ToF, IMU SEN0142, PIM453 | Hall → Geschwindigkeit (wird **erst spät montiert** → bis dahin Tempo aus dem Kamerabild); ToF → Stopp vor Hindernis |
 | auf dem Board | **Gyro U27 FXAS21002C** (I2C0, 0x20), **Beschleunigung/Kompass U5 FXOS8700CQ** (I2C0, 0x1E) | beide bestückt (Dylan, 30.11.; U5 ist auf der Platine nicht beschriftet). In der Firmware noch nicht benutzt |
 | Lenkung (gemessen) | Spiel vorn ca. 3 mm am Reifen bei stehendem Servo; **max. Einschlag ca. 35° je Seite** (70° gesamt, Geodreieck, 30.11.) | ≈ 6° Spiel gesamt; wenn der Servo dreht, folgen die Räder direkt. In der Simulation als „Nachgeben unter Last“ modelliert |
 | Bedienung | Potis, DIP, I2C-Display, NeoPixel, HC-06 | Potis → Reglerwerte an der Strecke; HC-06 nur beim Testen |
-| Sonstiges | 2× DFR0379, ruthex M3, Not-Aus | Servo braucht eigene starke Versorgung |
+| Sonstiges | 2× DFR0379, ruthex M3 | Servo braucht eigene starke Versorgung. **Kein Not-Aus-Schalter** verbaut, nur ein Kippschalter für die Versorgung (Dylan, 01.12.) |
 
 ## 3. Regeln (Rulebook 2026/27, Version 1.0, gelesen 30.11.)
 

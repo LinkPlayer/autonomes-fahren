@@ -100,7 +100,7 @@ Zwei Regeln für eigenen Code:
 
 Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1).
 
-1. Servo an J7: Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
+1. Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
 2. Einschalten → der Servo geht auf `SERVO_CENTER_US` (anfangs 1520 µs, typische Mitte bei AGF/Futaba-Servos).
 3. **SW1 = +10 µs, SW2 = −10 µs.** Gedrückt halten wiederholt den Schritt. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt.
 4. Diese drei Werte ermitteln:
@@ -114,7 +114,7 @@ Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
 
 ## 8. Fahrtregler einrichten – Betriebsart MOTORTEST (DIP2 an, DIP3 an). Räder in der Luft!
 
-1. Fahrtregler an J8: Signal an Pin 3, Masse an Pin 1, **rote Ader nicht anschließen**.
+1. Fahrtregler an J8 (= **Servo2**, im Schaltplan „Spare Servo“): Signal an Pin 3, Masse an Pin 1, **rote Ader nicht anschließen**.
 2. Einschalten → 3 s Startphase (LED1 schnell). Der Regler sollte „bereit“ melden (Pieptöne/LED, siehe seine Anleitung).
    Piept er dauerhaft, passt sein Neutralpunkt nicht. Dann den Neutralpunkt laut Anleitung einlernen oder `ESC_NEUTRAL_US` anpassen.
 3. **Poti 1 ganz zurück** → **DIP1 an** → **SW1**. LED3 blinkt 1 s, danach leuchtet LED4.
@@ -186,7 +186,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 | 3 | Motor freigegeben | schnell: Countdown | Motor gesperrt / Betriebsart ohne Motor |
 | 4 | fährt | wurde gestoppt (Grund im Log) | bereit |
 
-**Not-Stopp** (Motor sofort Neutral, bleibt aus bis zum nächsten SW1):
+**Not-Stopp in der Software** (Motor sofort Neutral, bleibt aus bis zum nächsten SW1). Einen echten Not-Aus-Schalter hat das Auto nicht; der Kippschalter der Stromversorgung ist das harte Aus:
 - SW1 oder SW2
 - DIP1 aus
 - 150 ms keine Kamera-Nachricht
