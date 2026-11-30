@@ -96,7 +96,7 @@ def algorithmus_sicht(img, par, zeilen=None, f=2):
     c[m] = BLAU
     for y in range(par["Y_ENDE"] + 1, par["Y_START"] + 1):
         if (par["Y_START"] - y) % par["SCHRITT"] == 0:
-            c[y, :, 1] = np.maximum(c[y, :, 1], 45)
+            c[y, :, 1] = np.maximum(c[y, :, 1], 28)
     c = cv2.resize(c, (img.shape[1] * f, img.shape[0] * f), interpolation=cv2.INTER_NEAREST)
     if zeilen is not None:
         for y, l, r in zeilen:
@@ -202,8 +202,11 @@ class KartenZeichner:
             if spur_farbe is None:
                 cv2.polylines(c, [pts], False, GELB, 2, cv2.LINE_AA)
             else:
-                for i in range(len(pts) - 1):
-                    cv2.line(c, tuple(pts[i]), tuple(pts[i + 1]), tuple(int(x) for x in spur_farbe[i]), 2)
+                schritt = max(1, len(pts) // 400)
+                for i in range(0, len(pts) - 1, schritt):
+                    j = min(len(pts) - 1, i + schritt)
+                    cv2.line(c, tuple(int(x) for x in pts[i]), tuple(int(x) for x in pts[j]),
+                             tuple(int(x) for x in spur_farbe[i]), 2)
         if sicht is not None and pose is not None:
             x0, y0, psi = pose
             gx, gy = sicht
@@ -228,24 +231,21 @@ class KartenZeichner:
         return c
 
 
-def sichtbereich(kamera, max_mm=1700.0):
-    """Umriss des Bodenbereichs, den die Kamera sieht (Autokoordinaten)."""
-    rand = []
-    for u in np.linspace(0, 319, 12):
-        rand.append((u, 239))
-    for v in np.linspace(239, 60, 8):
-        rand.append((319, v))
-    for u in np.linspace(319, 0, 12):
-        rand.append((u, 60))
-    for v in np.linspace(60, 239, 8):
-        rand.append((0, v))
-    uv = np.array(rand)
-    gx, gy = kamera.bild_zu_boden(uv[:, 0], uv[:, 1])
-    ok = np.isfinite(gx) & (np.hypot(gx, gy) < max_mm * 1.5)
-    gx, gy = gx[ok], gy[ok]
-    d = np.hypot(gx, gy)
-    s = np.minimum(1.0, max_mm / np.maximum(d, 1.0))
-    return gx * s, gy * s
+def sichtbereich(kamera, par=None, max_x_mm=700.0, max_y_mm=1800.0):
+    """Umriss des Bodenbereichs, den die Kamera auswertet (Zeilen Y_ENDE..Y_START), auf
+    +-max_x_mm seitlich und max_y_mm nach vorn begrenzt (das Fischauge sieht fast 180 Grad,
+    ausgewertet wird aber nur die Spur). Autokoordinaten (mm)."""
+    import cv2
+    y0 = par["Y_START"] if par else 239
+    y1 = par["Y_ENDE"] if par else 60
+    uu, vv = np.meshgrid(np.arange(0, 320, 6.0), np.arange(y1, y0 + 1, 6.0))
+    gx, gy = kamera.bild_zu_boden(uu.ravel(), vv.ravel())
+    ok = np.isfinite(gx) & (np.abs(gx) <= max_x_mm) & (gy <= max_y_mm) & (gy > 0)
+    if ok.sum() < 3:
+        return np.zeros(0), np.zeros(0)
+    pts = np.stack([gx[ok], gy[ok]], -1).astype(np.float32)
+    h = cv2.convexHull(pts).reshape(-1, 2)
+    return h[:, 0].astype(float), h[:, 1].astype(float)
 
 
 def farbe_fuer(werte, lo, hi):

@@ -9,15 +9,20 @@ Parameter wie SCHWELLE oder Y_NAH koennen pro Instanz geaendert werden, ohne mai
 aendern - so lassen sich in der Auswertung neue Einstellungen an alten Aufnahmen testen.
 """
 import importlib.util
+import inspect
 import os
 from array import array
 
 import numpy as np
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-MAIN_PY = os.path.normpath(os.path.join(HIER, "..", "..", "Kamera", "OpenMV", "main.py"))
+# Mit der Umgebungsvariablen NXPSIM_MAIN_PY kann eine andere main.py getestet werden
+# (z. B. eine alte Version zum Vergleich).
+MAIN_PY = os.environ.get("NXPSIM_MAIN_PY") or os.path.normpath(
+    os.path.join(HIER, "..", "..", "Kamera", "OpenMV", "main.py"))
 
-PARAMETER = ["X_MITTE", "Y_START", "Y_ENDE", "SCHRITT", "SCHWELLE", "KONTRAST", "MIN_BREITE",
+PARAMETER = ["X_MITTE", "Y_START", "Y_ENDE", "SCHRITT", "SCHWELLE", "KONTRAST", "MIN_BREITE", "HALB_MAX",
+             "LUECKE_MIN",
              "Y_NAH", "Y_MITTE", "Y_FERN"]
 
 _modul = None
@@ -34,7 +39,7 @@ def lade_main(pfad=MAIN_PY):
 
 def standard_parameter():
     m = lade_main()
-    return {k: getattr(m, k) for k in PARAMETER}
+    return {k: getattr(m, k) for k in PARAMETER if hasattr(m, k)}
 
 
 class KameraAlgo:
@@ -42,10 +47,13 @@ class KameraAlgo:
         self.m = lade_main()
         self.par = standard_parameter()
         if parameter:
-            self.par.update({k: v for k, v in parameter.items() if k in PARAMETER})
+            self.par.update({k: v for k, v in parameter.items() if k in self.par})
         self.out = array("H", [0] * (3 * self.m.MAX_ZEILEN))
         self.start = self.par["X_MITTE"]
         self.seq = 0
+        # neuere main.py merkt sich etwas zwischen den Bildern (gelernte Spurbreite)
+        self.mit_zustand = len(inspect.signature(self.m.verarbeite).parameters) >= 5
+        self.zustand = self.m.neuer_zustand() if self.mit_zustand else None
 
     def _setze(self):
         for k, v in self.par.items():
@@ -54,15 +62,36 @@ class KameraAlgo:
     def reset(self):
         self.start = self.par["X_MITTE"]
         self.seq = 0
+        if self.mit_zustand:
+            self.zustand = self.m.neuer_zustand()
 
-    def bild(self, img, start=None, seq_erhoehen=True):
-        """img: uint8 (240 x 320). Rueckgabe: dict mit allem, was die Kamera berechnet."""
+    def gelernte_breite(self):
+        """Gelernte Spurbreite pro ausgewerteter Zeile (Pixel, 0 = noch nicht gelernt)."""
+        if not self.mit_zustand:
+            return None
+        p = self.par
+        n = (p["Y_START"] - p["Y_ENDE"] + p["SCHRITT"] - 1) // p["SCHRITT"]
+        ys = [p["Y_START"] - i * p["SCHRITT"] for i in range(n)]
+        return ys, list(self.zustand["breite"][:n])
+
+    def bild(self, img, start=None, seq_erhoehen=True, lernen=True):
+        """img: uint8 (240 x 320). Rueckgabe: dict mit allem, was die Kamera berechnet.
+        lernen=False: das Gedaechtnis (gelernte Spurbreite) wird nicht veraendert - fuer das
+        Anzeigen einzelner Bilder in beliebiger Reihenfolge."""
         self._setze()
         m = self.m
         buf = bytearray(np.ascontiguousarray(img, dtype=np.uint8).tobytes())
         st = self.start if start is None else start
-        n, gueltig, werte, qualitaet, kreuzung, flags, start_neu = m.verarbeite(
-            buf, m.zeilen_scan_py, self.out, st)
+        if self.mit_zustand:
+            z = self.zustand
+            if not lernen:
+                from array import array as _array
+                z = {"breite": _array("f", z["breite"]), "gerade": z["gerade"]}
+            n, gueltig, werte, qualitaet, kreuzung, flags, start_neu = m.verarbeite(
+                buf, m.zeilen_scan_py, self.out, st, z)
+        else:
+            n, gueltig, werte, qualitaet, kreuzung, flags, start_neu = m.verarbeite(
+                buf, m.zeilen_scan_py, self.out, st)
         nachricht = m.nachricht_L(self.seq, flags, werte[0], werte[1], werte[2], qualitaet)
         o = np.frombuffer(self.out, dtype=np.uint16)[:3 * n].reshape(-1, 3).astype(np.int32)
         erg = {"n": n, "gueltig": bool(gueltig), "werte": list(werte), "qualitaet": qualitaet,

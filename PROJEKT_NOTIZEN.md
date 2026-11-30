@@ -1,7 +1,7 @@
 # NXP Cup – Projektnotizen (Gedächtnis für Claude & Team)
 
 > Claude liest diese Datei zu Beginn jeder Sitzung und hält sie aktuell.
-> Ordner: `C:\Users\dylan\Dropbox\Studium\Auto` · GitHub: https://github.com/LinkPlayer/autonomes-fahren · Stand: 29.11.2026 (5. Sitzung)
+> Ordner: `C:\Users\dylan\Dropbox\Studium\Auto` · GitHub: https://github.com/LinkPlayer/autonomes-fahren (Klon: `C:\Users\dylan\Auto\autonomes-fahren`, Aufnahmen: `C:\Users\dylan\Auto\Fahrten`) · Stand: 30.11.2026 (6. Sitzung)
 
 ## 0. Ordnerstruktur
 
@@ -17,7 +17,7 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | `Kamera\Schnittstelle_Kamera_K64.md` | Protokoll Kamera ↔ K64 (`$L` / `$S`), Verkabelung |
 | `K64\` | `ANLEITUNG_K64.md` (installieren, flashen, kalibrieren, fahren) + `Firmware\source` (Code) + `Firmware\test` (PC-Tests) |
 | `CAD\` | Vierkant-Makro, Toleranzringe, Schnittbild |
-| `Simulation\` | Regler-Simulation (P/PD/PID) |
+| `Simulation\` | Simulator + Auswertung (`ANLEITUNG_SIMULATION.md`), alte Mini-Simulation `sim_pid.py` |
 
 ## 1. Rahmen
 
@@ -36,7 +36,9 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Akkuspannung (über 1 Ω)** → Servo nicht direkt bei 3S! Schaltplan: gitbook-nxpcup (hardware-reference) |
 | Kamera | OpenMV Cam RT1062 (NXP, regelkonform) + Ultra-Weitwinkel M12, 1,7 mm | Sichtfeld laut Quellen 100–180°, mit OV5640 grob 120° × 90° → Kalibrierung misst es |
 | Kameramast | Carbon-Vierkantrohr 8×8 / 7×7 | gemessen 8,02 / 6,92 mm, Länge 329 mm |
-| Sensorik | 2× Hall SS443R, VL53L1X ToF, IMU SEN0142, PIM453 | Hall → Geschwindigkeit; ToF → Stopp vor Hindernis |
+| Sensorik | 2× Hall SS443R, VL53L1X ToF, IMU SEN0142, PIM453 | Hall → Geschwindigkeit (wird **erst spät montiert** → bis dahin Tempo aus dem Kamerabild); ToF → Stopp vor Hindernis |
+| auf dem Board | **Gyro U27 FXAS21002C** (I2C0, 0x20), **Beschleunigung/Kompass U5 FXOS8700CQ** (I2C0, 0x1E) | beide bestückt (Dylan, 30.11.; U5 ist auf der Platine nicht beschriftet). In der Firmware noch nicht benutzt |
+| Lenkung (gemessen) | Spiel vorn ca. 3 mm am Reifen bei stehendem Servo | ≈ 6° gesamt; wenn der Servo dreht, folgen die Räder direkt. In der Simulation als „Nachgeben unter Last“ modelliert |
 | Bedienung | Potis, DIP, I2C-Display, NeoPixel, HC-06 | Potis → Reglerwerte an der Strecke; HC-06 nur beim Testen |
 | Sonstiges | 2× DFR0379, ruthex M3, Not-Aus | Servo braucht eigene starke Versorgung |
 
@@ -86,23 +88,33 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 - Sicherheit: 3 s Neutral nach Start, Not-Stopp (Taster, DIP1, Kamera-Timeout, Linie weg, Moduswechsel), Gas-Rampe, harte Grenzen, Watchdog 200 ms.
 - Log: SEGGER RTT → „J-Link RTT Viewer“ (kein printf!).
 - Geprüft: ARM-Build (clang, 14 KB), 117 PC-Tests, Kreuztest Python↔C, Regelkreis-Simulation (Oval R 0,5–0,8 m, 1–2 m/s: max. 6 cm Abweichung). **Noch nie auf echter Hardware gelaufen.**
-- Startwerte: Servo 1520/1220/1820 µs (kalibrieren!), ESC Neutral 1500, Start +60, Max +150 µs, Kp 1,2, Kd 0,08 s.
+- Startwerte: Servo 1520/1220/1820 µs (kalibrieren!), ESC Neutral 1500, Start +60, Max +150 µs, ~~Kp 1,2~~ **Kp 2,0** (seit 30.11., aus der Simulation), Kd 0,08 s.
+- **v0.2 (30.11.):** Die ganze Fahrlogik steckt jetzt in `Car\car_app.c` (ohne Hardware: Kamera-Nachrichten, Regler, Start/Stopp, Status `$S`, Log). `car_main.c` liest nur noch Eingänge und setzt Ausgänge. So läuft dieselbe Logik in der Simulation. 148 PC-Tests, ARM-Build 14 KB.
 - Kamera v0 (`Kamera\OpenMV\main.py`): Zeilensuche von unten (viper, sonst Python), Zeilen 210/160/120 ≈ 25/42/66 cm vor der Hinterachse; mit künstlichen Fisheye-Bildern getestet (`pc_test\strecke_sim.py`). Kreuzungs-Flag nur Versuch.
 
-## 7. Simulation / Analyse-Tool – Plan
+## 7. Simulation / Analyse-Tool (gebaut 30.11.)
 
-- **Vorbild (andere Gruppe):**
-  - Videos nachträglich ansehen: Rohbild, Schwarz-Weiß, Vogelperspektive, Sobel.
-  - Die **berechnete Mittellinie** wird eingeblendet.
-1. **Wiedergabe-Tool (Python + OpenCV):**
-   - Rohbild | Binär | Sobel | Vogelperspektive nebeneinander, mit Schiebereglern.
-   - Mittellinie und Versatz eingeblendet.
-   - Vogelperspektive direkt aus `lens.json` + `pose.json`.
-2. **Fahrsimulation:**
-   - Einspurmodell (L = 0,21 m), Strecke aus Regelwerk-Elementen.
-   - Virtuelle Kamera mit echter Linse und Einbaulage, dazu Latenz und Servo-Trägheit.
-   - Derselbe Regler-Code wie auf dem Auto.
-- Prototyp: `Simulation\sim_pid.py`. Benötigt: echte Aufnahmen der OpenMV auf der Strecke.
+- **Software-in-the-Loop:** Die echte K64-Logik (`Car\*.c` + `car_config.h`) läuft als DLL, gebaut mit `Simulation\k64lib\build_k64lib.py`. Eine Quell-Prüfsumme sorgt dafür, dass sie bei Änderungen automatisch neu gebaut wird (Windows: `pip install ziglang`). Dazu läuft das echte `Kamera\OpenMV\main.py` (Python-Variante der Zeilensuche). Simuliert werden:
+  - Strecke aus Regelwerk-Teilen
+  - Fischauge-Kamera im Rapid3r-Format (Standardkamera, bis die Kalibrierung da ist)
+  - Licht: dunkel, Schatten, Glanz, Flackern, Rauschen, Unschärfe, Belichtungsautomatik
+  - Einspurmodell mit Reifenschlupf/Allrad, Lenkspiel und Servo-Geschwindigkeit
+  - Zeitablauf: 1 ms, Regler 10 ms, Servo 20 ms, Kamera 30 Hz + 35 ms Latenz, UART
+- **Programme:**
+  - `simulator.py`: Fenster mit virtuellem Board
+  - `auswertung.py`: Aufnahmen ansehen; dazu Tempo und Drehrate aus dem Kamerabild und Kamera-Parameter an alten Aufnahmen testen
+  - `strecke_bauen.py`: Strecken-Baukasten (Dylans Idee); speichert nach `Simulation\strecken\*.json`, der Simulator bietet sie an
+  - `regressionstest.py`: Tabelle vorher/nachher
+  - `selbsttest.py`
+- **Aufnahmeformat `nxp-fahrt/1`:** gleich für Simulation und echtes Auto; Rohbilder + CSV + Log. Videos und Bilderordner lassen sich importieren.
+- **Oberfläche:** matplotlib, weil in Dylans venv `opencv-contrib-python-headless` ist (kein `cv2.imshow`).
+- **Tempo ohne Hall-Sensor:** Bodenbewegung zwischen zwei Bildern in der Vogelperspektive (ECC, Verschiebung + Drehung). In der Simulation Fehler ≈ 0,02 m/s bei 0,9 m/s und ≈ 2°/s bei der Drehrate.
+- **Befunde und Änderungen (30.11.):**
+  - Kamera: falsche Kreuzungen in Kurven, Sprung von „fern“ auf die Gegenseite enger Kurven, zu kleine Werte in Kurven → `auswerten()` neu: Kanten müssen stetig sein, Ein-Kanten-Schätzung nahe der letzten guten Zeile (`HALB_MAX`), Kreuzung = Lücke ohne Kanten (`LUECKE_MIN` = 7), Bezug = auf Geraden gelernte Spurbreite. `verarbeite()` bekommt dafür einen Zustand (`neuer_zustand()`).
+  - Kp 1,2 → 2,0. Rastersuche Kp 1,6/2,0/2,5 × Kd 0,08/0,15 auf Oval/Acht/Kurs bei Gas 0,3/0,5.
+  - Ergebnis: alle Strecken und alle Licht-Vorlagen ohne Spurverlust. Einzige Ausnahme: Acht mit starker Bewegungsunschärfe. Dort verliert die Kamera an der Einmündung zur Kreuzung die Linie, und der K64 stoppt richtig.
+  - Achtung: Das passende Kp hängt davon ab, wie stark die Kamera Kurven unterschätzt (zurzeit 25–30 % in der Ferne). Die alte `sim_regelkreis.c` rechnet mit idealen Kamerawerten und bevorzugt deshalb kleinere Kp.
+  - Der Servo erreicht in 0,6-m-Kurven schon bei 0,9 m/s den Anschlag (25°).
 
 ## 8. Offene Fragen / To-dos
 
@@ -122,7 +134,13 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 - [ ] Servo kalibrieren (SERVO-KAL), ESC einrichten (MOTORTEST, Räder in der Luft)
 - [ ] Kamera: `uart_test.py` (Verbindung), dann `main.py`, `X_MITTE` einstellen, Bildrate prüfen
 - [ ] Erste Fahrt „0“ (FAHREN), Kp/Kd mit Poti 2 einstellen und in `car_config.h` übernehmen
-- [ ] Wie ist die Kamera versorgt (5 V)? BEC-Spannung des Pulsar B-30 (Anleitung)?
+- [ ] Kamera-Versorgung 5 V: Das Board hat **keinen** 5-V-Ausgang (J1/J4/J5/J6 = 3,3 V, J9/J10 = geschaltete Akkuspannung → nie für die Kamera!). BEC-Spannung des Pulsar B-30 messen: Bis 5,0 V ist sie für VIN ok, 6 V ist zu viel. Sonst einen eigenen 5-V-UBEC am LiPo verwenden; GND der Kamera an J12 Pin 1.
+- [ ] Echte Streckenteile messen (Kurvenradius, Winkel, Geradenlänge) → `Simulation\nxpsim\strecke.py` (zurzeit angenommen: R 0,6 m, 45°, Gerade 1 m)
+- [ ] Maximalen Lenkeinschlag des M210R messen (Simulation: 25°, reicht in 0,6-m-Kurven knapp)
+- [ ] Kamera: Auswertung auf dem Boden statt in Pixeln (Tabelle aus `lens.json` + `pose.json`), sobald kalibriert; danach Kp neu bestimmen (Simulation)
+- [ ] Kamera: Aufnahme auf SD-Karte in `main.py` (Rohbilder + Nachrichten) für die Auswertung echter Fahrten
+- [ ] Gyro U27 in der Firmware nutzen: beim Start WHO_AM_I prüfen, Drehrate loggen, später als innere Regelschleife gegen Lenkspiel
+- [ ] Fahrzeugmodell der Simulation mit den ersten echten Aufnahmen abgleichen (Lenkgeschwindigkeit, Gas → Tempo, Grip)
 - [ ] Später: Würfel mit Ultraschall (laut Dylan) oder VL53L1X-ToF (laut Teileliste)? HC-06 als Funk-Log beim Testen, I2C-Display für Reglerwerte an der Strecke
 - [ ] Was ist am oberen Halter schlecht?
 - [ ] Regelwerk 2026/27 lesen
@@ -135,6 +153,11 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | `CAD\Toleranztest_Vierkant_8mm.stl` | 5 Testringe |
 | `CAD\Schnittbild_Vierkant_Aufnahme.png` | Schnitt durch die neuen Aufnahmen |
 | `Simulation\sim_pid.py` | Mini-Simulation P/PD/PID |
+| `Simulation\ANLEITUNG_SIMULATION.md` | Simulator, Auswertung, Regressionstest: Bedienung, Befunde, Grenzen |
+| `Simulation\simulator.py`, `auswertung.py`, `regressionstest.py`, `selbsttest.py` | Startprogramme |
+| `Simulation\nxpsim\` | Module (Strecke, Kamera, Rendering, Fahrzeug, Ablauf, Aufnahme, Analyse, Oberfläche) |
+| `Simulation\k64lib\` | K64-Logik als DLL (`bin\carsim_win64.dll` eingecheckt) |
+| `K64\Firmware\source\Car\car_app.c` | Fahrlogik ohne Hardware (von Firmware und Simulation benutzt) |
 | `Kamera\Kalibrierung\ANLEITUNG_WINDOWS.md` | Kalibrierung Schritt für Schritt |
 | `Kamera\Kalibrierung\ANALYSE.md` | Prüfung des Werkzeugs, Testergebnisse, Befunde |
 | `Kamera\Kalibrierung\selbsttest_bilder.py` | künstliche Testbilder mit bekannter Wahrheit |
@@ -157,3 +180,4 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 - **29.11.2026 (3):** Selbsttest bei Dylan: PASS. Rapid-Cars-Repos (Rapid3, Tom-NXP2025, openmv-Fork) gelesen und analysiert; Plan für Kamera-Code; `viper_test.py` geschrieben. Frage GitLab: Claude kommt an ein Uni-GitLab nicht heran → Dropbox-Ordner oder GitHub.
 - **29.11.2026 (4):** Entscheidung: K64 regelt, Kamera liefert nur Versatz. ARC-Schaltplan + HE-ARC-Beispielcode ausgewertet (J7/J8 = Akkuspannung!, J12 = UART4, J13 = SWD). Pulsar B-30 als Auto-Regler erkannt. K64-Firmware v0.1, Protokoll v1, Kamera-Skripte `uart_test.py` + `main.py`, Anleitung K64 geschrieben und getestet (PC). GitHub-Verbindung erklärt (claude.ai → Connectors → GitHub).
 - **29.11.2026 (5):** GitHub-Repo eingerichtet: Ordnerstruktur wie Dropbox, README (Überblick, Struktur, Schnellstart, Sicherheit, Zusammenarbeit, Lizenzen), CLAUDE.md, .gitignore. Stand als Pull Request #1. Beschreibung/Themen des Repos kann Claude nicht setzen (Verbindung erlaubt keine Repo-Einstellungen) → Dylan trägt sie unter „About“ ein.
+- **30.11.2026 (6):** Simulation gebaut (Software-in-the-Loop mit echter K64-Logik als DLL und echtem `main.py`), dazu Auswertungsfenster, Regressionstest und Selbsttest. Ergänzt um Rauschen und Lichtverhältnisse (Dylans Idee), Lenkspiel (≈ 3 mm am Reifen), Reifenschlupf und einen Strecken-Baukasten (Dylans Idee). Firmware v0.2: Logik nach `car_app.c`. Die Simulation hat Schwächen der Kamera-Auswertung gefunden (Rauschen, falsche Kreuzungen in Kurven, Sprünge in engen Kurven) → `main.py` überarbeitet. Kp 1,2 → 2,0. Fragen beantwortet: 5 V für die Kamera (UBEC), Gyro/Beschleunigungssensor sind auf dem Board (U27/U5, von Dylan bestätigt), Tempo ohne Hall-Sensor aus dem Kamerabild. Branch `simulation` → Pull Request.

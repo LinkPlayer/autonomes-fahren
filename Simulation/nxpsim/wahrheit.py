@@ -71,3 +71,33 @@ def wahre_zeilen(kamera, strecke, pose, idx, zeilen, x_mitte):
             else np.nan
         erg.append((ul, ur, um, prom))
     return erg
+
+
+def breite_gerade(kamera, zeilen):
+    """Breite (Pixel) einer geraden Spur, auf der das Auto mittig steht, in jeder Bildzeile.
+    Damit wird der wahre Versatz in Promille umgerechnet (so wie die Kamera auf der Geraden)."""
+    ys = np.linspace(80.0, 6000.0, 3000)
+    erg = []
+    lin = {}
+    for name, x in (("l", -KANTE_MM), ("r", KANTE_MM)):
+        u, v = kamera.boden_zu_bild(np.full_like(ys, x), ys)
+        lin[name] = (u, v, np.arange(len(ys)))
+    for y in zeilen:
+        sl, sr = _schnitte(*lin["l"], y), _schnitte(*lin["r"], y)
+        if sl and sr:
+            erg.append(min(sr, key=lambda s: s[1])[0] - min(sl, key=lambda s: s[1])[0])
+        else:
+            erg.append(np.nan)
+    return np.array(erg)
+
+
+def wahre_mitte(kamera, strecke, pose, idx, zeilen):
+    """Bildspalte, an der die Streckenmitte die jeweilige Zeile kreuzt (erste Kreuzung vor
+    dem Auto). NaN, wenn die Mittellinie diese Zeile nicht kreuzt (z. B. hinter einer engen
+    Kurve)."""
+    p = strecke_im_bild(kamera, strecke, pose, idx)
+    erg = []
+    for y in zeilen:
+        s = _schnitte(*p["mitte"], y)
+        erg.append(min(s, key=lambda t: t[1])[0] if s else np.nan)
+    return np.array(erg)

@@ -3,7 +3,10 @@
 - Zuerst `PROJEKT_NOTIZEN.md` lesen: Entscheidungen, Hardware, offene Punkte. Neue Entscheidungen dort und im Abschnitt „Verlauf“ nachtragen.
 - Antworten und Doku auf Deutsch, Dylan duzen, einfache Sprache.
 - Einstellwerte der Firmware nur in `K64/Firmware/source/Car/car_config.h`.
-- Nach Änderungen an `car_logic.c`, `controller.c` oder `camproto.c` die PC-Tests laufen lassen (`K64/Firmware/test/LIESMICH.md`).
+- Nach Änderungen an `car_logic.c`, `controller.c`, `camproto.c` oder `car_app.c` die PC-Tests laufen lassen (`K64/Firmware/test/LIESMICH.md`).
+- Die Fahrlogik steht in `Car/car_app.c` (ohne Hardware), `car_main.c` ist nur die Anbindung. So kann die Simulation dieselbe Logik benutzen.
+- Nach Änderungen an der Firmware-Logik oder an `Kamera/OpenMV/main.py`: `python Simulation/regressionstest.py` vorher/nachher vergleichen. Nach Firmware-Änderungen die Windows-DLL neu bauen (`python Simulation/k64lib/build_k64lib.py --windows-cross`) und mit einchecken.
+- `main.py` muss auf der Kamera (MicroPython) laufen: keine PC-Bibliotheken wie numpy. Die Simulation lädt die Datei unverändert.
 - Kein `printf` in der Firmware (hängt ohne Debugger), Log über `log_line()` / RTT.
 - Protokoll Kamera ↔ K64 nur zusammen mit `Kamera/Schnittstelle_Kamera_K64.md` ändern, beide Seiten gleichzeitig.
 - Sicherheit: Fahrtregler-Neutral 1500 µs, Not-Stopp-Logik nicht abschwächen, J7/J8 führen Akkuspannung.

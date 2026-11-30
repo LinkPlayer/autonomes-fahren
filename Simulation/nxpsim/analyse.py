@@ -144,3 +144,35 @@ def lade_geschwindigkeit(fahrt):
         return None
     d = np.genfromtxt(pfad, delimiter=",", names=True)
     return {k: np.atleast_1d(d[k]) for k in d.dtype.names}
+
+
+def log_zeit(zeile):
+    """'[12.34] text' -> 12340.0 (ms), sonst None."""
+    m = _EREIGNIS.match(zeile)
+    return float(m.group(1)) * 1000.0 if m else None
+
+
+def weg_aus_bewegung(v_bild):
+    """Weg (x, y in mm) aus Geschwindigkeit und Drehrate der Kamera-Schaetzung aufsummieren.
+    Startet bei (0, 0) in Richtung +x. Fehler wachsen mit der Zeit (wie bei jeder Koppelnavigation)."""
+    t = np.asarray(v_bild["t_ms"], float) / 1000.0
+    v = glaetten(v_bild["v_mps"], 5)
+    g = glaetten(v_bild["gierrate_gps"], 3)
+    n = len(t)
+    x = np.full(n, np.nan)
+    y = np.full(n, np.nan)
+    px = py = psi = 0.0
+    t_alt = None
+    for i in range(n):
+        if not np.isfinite(t[i]):
+            continue
+        if t_alt is not None:
+            dt = t[i] - t_alt
+            vi = v[i] if np.isfinite(v[i]) else 0.0
+            gi = g[i] if np.isfinite(g[i]) else 0.0
+            psi += math.radians(gi) * dt
+            px += vi * 1000.0 * math.cos(psi) * dt
+            py += vi * 1000.0 * math.sin(psi) * dt
+        t_alt = t[i]
+        x[i], y[i] = px, py
+    return x, y

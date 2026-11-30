@@ -23,6 +23,7 @@ from .kamera_algo import KameraAlgo
 from .kamera_modell import KameraModell
 from .render import KameraRenderer, Licht
 from .strecke import SPURBREITE_MM, VORLAGEN, Strecke
+from .wahrheit import breite_gerade, wahre_mitte
 
 
 @dataclass
@@ -87,11 +88,13 @@ TAKT_SPALTEN = ["t_ms", "x_mm", "y_mm", "psi", "v", "vx", "vy", "gierrate_gps", 
 
 
 def lade_strecke(name):
-    return Strecke.vorlage(name) if name in VORLAGEN else Strecke.laden(name)
+    """Vorlage (oval, acht, ...), Name einer gespeicherten Strecke (Simulation/strecken) oder Pfad."""
+    from .streckeneditor import strecke_aus_name
+    return strecke_aus_name(name)
 
 
 class Simulation:
-    def __init__(self, e=None, aufnahme_basis=None, aufnahme_name=None):
+    def __init__(self, e=None, aufnahme_basis=None, aufnahme_name=None, verlauf_max=None):
         self.e = e = e or SimEinstellungen()
         self.rng = random.Random(e.seed)
         self.strecke = lade_strecke(e.strecke)
@@ -114,13 +117,27 @@ class Simulation:
         self.bed = Bedienung(dip=list(e.dip), pot1=e.gas, pot2=e.pot2)
         # Zeilen -> Entfernungen fuer die Sollwerte
         p = self.algo.par
-        self.zeilen_mm = self.kamera.zeilen_entfernung([p["Y_NAH"], p["Y_MITTE"], p["Y_FERN"]],
-                                                       spalte=p["X_MITTE"])
+        self.ziel_zeilen = [p["Y_NAH"], p["Y_MITTE"], p["Y_FERN"]]
+        self.x_mitte = p["X_MITTE"]
+        self.zeilen_mm = self.kamera.zeilen_entfernung(self.ziel_zeilen, spalte=p["X_MITTE"])
+        self.w0 = breite_gerade(self.kamera, self.ziel_zeilen)
+        self.verlauf_max = verlauf_max      # live: nur die letzten N Eintraege behalten
         self.schreiber = None
-        if aufnahme_basis:
-            ordner = aufzeichnung.neuer_ordner(aufnahme_basis, aufnahme_name or ("sim_" + self.strecke.name))
-            self.schreiber = aufzeichnung.Schreiber(ordner, self._meta(), BILD_SPALTEN, TAKT_SPALTEN)
         self.reset()
+        if aufnahme_basis:
+            self.aufnahme_starten(aufnahme_basis, aufnahme_name)
+
+    def aufnahme_starten(self, basis, name=None):
+        """Ab jetzt alles in einen neuen Fahrt-Ordner schreiben."""
+        self.aufnahme_beenden()
+        ordner = aufzeichnung.neuer_ordner(basis, name or ("sim_" + self.strecke.name))
+        self.schreiber = aufzeichnung.Schreiber(ordner, self._meta(), BILD_SPALTEN, TAKT_SPALTEN)
+        if self.k64_log:
+            self.schreiber.log(list(self.k64_log)[-50:])
+        return ordner
+
+    def aufnahme_beenden(self):
+        return self.schliessen()
 
     # ------------------------------------------------------------ Verwaltung
     def _meta(self):
@@ -157,10 +174,11 @@ class Simulation:
         self.letztes_bild = None
         self.letzte_erkennung = None
         self.letzter_status = ""
-        self.k64_log = []
-        self.ereignisse = []
-        self.takt = []
-        self.bilder_info = []
+        vm = self.verlauf_max
+        self.k64_log = deque(maxlen=2000) if vm else []
+        self.ereignisse = deque(maxlen=500) if vm else []
+        self.takt = deque(maxlen=vm) if vm else []
+        self.bilder_info = deque(maxlen=vm // 3 + 1) if vm else []
         self.posen = deque(maxlen=64)
         self.sw1_bis = (self.cfg["esc_arm_ms"] + 300 + 60) if e.auto_start else -1
         self.sw1_ab = (self.cfg["esc_arm_ms"] + 300) if e.auto_start else -1
@@ -286,30 +304,11 @@ class Simulation:
         self.bild_nr += 1
 
     def _wahre_versaetze(self, pose):
-        """Wo liegt die Streckenmitte wirklich in den drei Entfernungen? (Promille, + = rechts)"""
-        st = self.strecke
-        x0, y0, psi = pose
-        n = len(st.x)
-        idx = np.arange(self.idx_hint - 120, self.idx_hint + 520)
-        idx = idx % n if st.geschlossen else idx[(idx >= 0) & (idx < n)]
-        dx, dy = st.x[idx] - x0, st.y[idx] - y0
-        c, s = math.cos(psi), math.sin(psi)
-        vor = dx * c + dy * s
-        rechts = dx * s - dy * c
-        erg = []
-        for d in self.zeilen_mm:
-            f = vor - d
-            j = np.where(np.sign(f[:-1]) * np.sign(f[1:]) <= 0)[0]
-            if len(j) == 0:
-                erg.append(float("nan"))
-                continue
-            kand = []
-            for k in j:
-                a = f[k] / (f[k] - f[k + 1]) if f[k] != f[k + 1] else 0.0
-                kand.append(rechts[k] + a * (rechts[k + 1] - rechts[k]))
-            r = min(kand, key=abs)
-            erg.append(r / (SPURBREITE_MM / 2.0) * 1000.0)
-        return erg
+        """Wahrer Versatz in den drei Zeilen (Promille, + = rechts), so wie ihn eine perfekte
+        Kamera melden muesste: Bildspalte, an der die Streckenmitte die Zeile kreuzt, bezogen
+        auf die Spurbreite, die diese Zeile auf einer geraden Strecke haette."""
+        uc = wahre_mitte(self.kamera, self.strecke, pose, self.idx_hint, self.ziel_zeilen)
+        return list((uc - self.x_mitte) * 2000.0 / self.w0)
 
     def _streckenbezug(self, t):
         st = self.strecke
@@ -397,7 +396,7 @@ class Simulation:
             "bilder": self.bild_nr, "bilder_gueltig_anteil": float(np.mean(gueltig)),
             "kamera_fehler_mitte_promille": float(np.median(fehler)) if len(fehler) else None,
             "stopps": [e for e in self.ereignisse if e[2].startswith("STOPP")],
-            "ereignisse": self.ereignisse[-200:],
+            "ereignisse": list(self.ereignisse)[-200:],
             "firmware_warnung": K64_INFO.get("warnung"),
         }
 

@@ -49,7 +49,7 @@
 /* Fehler e: -1..+1 (+ = Streckenmitte liegt rechts vom Auto)          */
 /* Lenkung u: -1..+1 (+ = rechts), u = Kp*e + Kd*de/dt                 */
 /* ================================================================== */
-#define CTRL_KP              1.2f
+#define CTRL_KP              2.0f  /* Simulation 2026-11-30: 1.2 zu schwach fuer enge Kurven (R 0,6 m) */
 #define CTRL_KD              0.08f /* Sekunden */
 #define CTRL_D_FILTER_HZ     8.0f  /* Glaettung des D-Anteils */
 /* Gewichte der drei Vorausschau-Punkte der Kamera (nah / mittel / fern), Summe = 1 */
