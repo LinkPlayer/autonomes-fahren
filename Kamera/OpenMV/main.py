@@ -22,7 +22,12 @@ Y_START = 230         # unterste ausgewertete Bildzeile (darunter evtl. eigenes 
 Y_ENDE = 70           # oberste ausgewertete Bildzeile
 SCHRITT = 2           # jede 2. Zeile auswerten
 SCHWELLE = 30         # Mindest-Helligkeitsabfall weiss -> schwarz (0..255)
+KONTRAST = 70         # ... und die dunkle Seite hat hoechstens 70 % der Helligkeit der hellen
+                      # (verhindert Fehlkanten durch Rauschen, Glanzflecken und Schatten)
 MIN_BREITE = 24       # schmaler als das (Pixel) ist keine Spur
+HALB_MAX = 24         # so viele Zeilen ueber der letzten guten Zeile darf eine einzelne Kante reichen
+ZIEL_BIS = 160        # Start-/Ziellinie nur zwischen Y_START und dieser Zeile suchen (ca. 19-42 cm vor der Hinterachse)
+LUECKE_MIN = 7        # Kreuzung: so viele ausgewertete Zeilen in Folge ganz ohne Kanten (weniger: Rauschen meldet Kreuzungen)
 Y_NAH, Y_MITTE, Y_FERN = 210, 160, 120   # Zeilen fuer die drei Versatzwerte
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur fuer die IDE, kostet etwas Zeit)
 
@@ -45,7 +50,7 @@ def nachricht_L(seq, flags, nah, mitte, fern, qualitaet):
 # Referenz in normalem Python. Die schnelle Viper-Version unten macht GENAU dasselbe.
 # out bekommt pro Zeile drei Werte: y, linke Kante, rechte Kante (KEINE = nicht gefunden).
 
-def zeilen_scan_py(buf, w, y0, y1, step, thr, start, out):
+def zeilen_scan_py(buf, w, y0, y1, step, thr, kon, start, out):
     center = start
     lastw = 0
     n = 0
@@ -55,14 +60,18 @@ def zeilen_scan_py(buf, w, y0, y1, step, thr, start, out):
         left = KEINE
         x = center
         while x >= 2:
-            if buf[row + x] - buf[row + x - 2] > thr:
+            a = buf[row + x]
+            b = buf[row + x - 2]
+            if a - b > thr and b * 100 < a * kon:
                 left = x - 1
                 break
             x -= 1
         right = KEINE
         x = center
         while x < w - 2:
-            if buf[row + x] - buf[row + x + 2] > thr:
+            a = buf[row + x]
+            b = buf[row + x + 2]
+            if a - b > thr and b * 100 < a * kon:
                 right = x + 1
                 break
             x += 1
@@ -88,7 +97,7 @@ def zeilen_scan_py(buf, w, y0, y1, step, thr, start, out):
 
 _VIPER_SRC = """
 @micropython.viper
-def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, start: int, out) -> int:
+def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, kon: int, start: int, out) -> int:
     p = ptr8(buf)
     o = ptr16(out)
     center = start
@@ -100,14 +109,18 @@ def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, start: in
         left = 0xFFFF
         x = center
         while x >= 2:
-            if int(p[row + x]) - int(p[row + x - 2]) > thr:
+            a = int(p[row + x])
+            b = int(p[row + x - 2])
+            if a - b > thr and b * 100 < a * kon:
                 left = x - 1
                 break
             x -= 1
         right = 0xFFFF
         x = center
         while x < w - 2:
-            if int(p[row + x]) - int(p[row + x + 2]) > thr:
+            a = int(p[row + x])
+            b = int(p[row + x + 2])
+            if a - b > thr and b * 100 < a * kon:
                 right = x + 1
                 break
             x += 1
@@ -142,8 +155,8 @@ def baue_scanner(testbild):
         vp = g["zeilen_scan_vp"]
         o1 = array("H", [0] * (3 * MAX_ZEILEN))
         o2 = array("H", [0] * (3 * MAX_ZEILEN))
-        n1 = zeilen_scan_py(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, X_MITTE, o1)
-        n2 = vp(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, X_MITTE, o2)
+        n1 = zeilen_scan_py(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o1)
+        n2 = vp(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o2)
         if n1 == n2 and list(o1[:3 * n1]) == list(o2[:3 * n2]):
             print("Zeilensuche: Viper (schnell)")
             return vp
@@ -155,46 +168,145 @@ def baue_scanner(testbild):
 
 # ---------------------------------------------------------------- Auswertung
 
-def auswerten(out, n):
-    """-> (gueltig, [nah, mitte, fern], qualitaet, kreuzung, start_naechstes_bild)"""
-    zeilen = {}          # y -> (mitte, breite) fuer gute Zeilen
+def neuer_zustand():
+    """Was sich die Auswertung von Bild zu Bild merkt: die Spurbreite pro Zeile, gelernt auf
+    geraden Stuecken (damit werden die Versatzwerte in Kurven richtig skaliert)."""
+    from array import array
+    return {"breite": array("f", [0.0] * MAX_ZEILEN), "gerade": 0}
+
+
+def auswerten(out, n, zustand=None):
+    """-> (gueltig, [nah, mitte, fern], qualitaet, kreuzung, start_naechstes_bild)
+
+    Von unten nach oben:
+    - "Gute" Zeile: beide Kanten gefunden.
+    - "Halbe" Zeile: nur eine Kante (in engen Kurven verlaesst die Innenkante das Bild).
+      Die Mitte wird aus dieser Kante und der erwarteten Breite geschaetzt - aber nur bis
+      HALB_MAX Zeilen ueber der letzten guten Zeile (an Kreuzungen fuehrt die eine Kante
+      sonst in den falschen Abzweig).
+    - Jede Kante muss zur Zeile darunter passen (die Spur ist stetig). Eine verlorene Kante
+      zaehlt nur, wenn sie gleich wieder auftaucht - sonst wuerde in engen Kurven die
+      Gegenseite der Kurve als Spur genommen.
+    - Kreuzung: Luecke ganz ohne Kanten (mind. LUECKE_MIN Zeilen), danach geht die Spur weiter.
+    """
+    tab = zustand["breite"] if zustand is not None else None
+    zeilen = []                 # (y, mitte, breite, gut)
     gute = 0
-    luecke = 0
-    gute_unten = False
+    halbe = 0
+    start = -1
     kreuzung = False
-    start = X_MITTE
+    leer = 0
+    luecke = False
+    s0 = s1 = s2 = sb = syb = 0.0       # Ausgleichsgerade Breite(y) der guten Zeilen
+    l_alt = r_alt = -1
+    y_l = y_r = 0
+    s_l = s_r = 0.0             # Steigung der Kanten (Pixel pro Zeile), um sie weiterzufuehren
+    l_weg = r_weg = False
+    y_gut = Y_START + SCHRITT    # letzte gute Zeile
     for i in range(n):
         y = out[3 * i]
         l = out[3 * i + 1]
         r = out[3 * i + 2]
-        if l != KEINE and r != KEINE and r - l >= MIN_BREITE:
-            if gute == 0:
-                start = (l + r) >> 1    # unterste gute Zeile: Startpunkt fuers naechste Bild
-            gute += 1
-            zeilen[y] = ((l + r) * 0.5, r - l)
-            if luecke >= 3 and gute_unten:
-                kreuzung = True         # Spur unterbrochen und danach wieder da (Versuch)
-            luecke = 0
-            gute_unten = True
+        if luecke:
+            l_weg = r_weg = False   # nach einer Luecke duerfen beide Kanten neu anfangen
+        # Kante muss dort liegen, wo die Kante von unten (gerade weitergefuehrt) hinkommt.
+        # So werden z. B. die gebogenen Randlinien einer Kreuzung nicht fuer die Spur gehalten.
+        if l != KEINE and l_alt >= 0:
+            d = y_l - y
+            v = l - (l_alt + s_l * (y - y_l))
+            if v > 4 + d or -v > 4 + d or (l_weg and d > 4 * SCHRITT):
+                l = KEINE
+        if r != KEINE and r_alt >= 0:
+            d = y_r - y
+            v = r - (r_alt + s_r * (y - y_r))
+            if v > 4 + d or -v > 4 + d or (r_weg and d > 4 * SCHRITT):
+                r = KEINE
+        if l == KEINE and r == KEINE:
+            leer += 1
+            if leer >= LUECKE_MIN and (gute + halbe) > 0:
+                luecke = True
+            continue
+        leer = 0
+        # erwartete Breite: Ausgleichsgerade der guten Zeilen darunter, sonst gelernte Breite
+        if s0 >= 4:
+            dn = s0 * s2 - s1 * s1
+            if dn > 1.0:
+                bb = (s0 * syb - s1 * sb) / dn
+                b_erw = (sb - bb * s1) / s0 + bb * y
+            else:
+                b_erw = sb / s0
+        elif tab is not None and tab[i] > 0:
+            b_erw = tab[i]
+        elif s0 > 0:
+            b_erw = sb / s0
         else:
-            luecke += 1
+            b_erw = 0.0
+        if l != KEINE and r != KEINE:
+            if r - l < MIN_BREITE:
+                continue
+            m = (l + r) * 0.5
+            b = r - l
+            gut = True
+        elif b_erw >= MIN_BREITE and y_gut - y <= HALB_MAX:
+            m = l + b_erw * 0.5 if l != KEINE else r - b_erw * 0.5
+            b = b_erw
+            gut = False
+        else:
+            continue
+        if l != KEINE:
+            if l_alt >= 0 and y_l != y:
+                s_l = 0.5 * s_l + 0.5 * max(-4.0, min(4.0, (l - l_alt) / (y - y_l)))
+            l_alt = l
+            y_l = y
+            l_weg = False
+        elif l_alt >= 0:
+            l_weg = True
+        if r != KEINE:
+            if r_alt >= 0 and y_r != y:
+                s_r = 0.5 * s_r + 0.5 * max(-4.0, min(4.0, (r - r_alt) / (y - y_r)))
+            r_alt = r
+            y_r = y
+            r_weg = False
+        elif r_alt >= 0:
+            r_weg = True
+        if gut:
+            if luecke:
+                kreuzung = True
+            y_gut = y
+            gute += 1
+            s0 += 1
+            s1 += y
+            s2 += y * y
+            sb += b
+            syb += y * b
+        else:
+            halbe += 1
+        luecke = False
+        if start < 0:
+            start = int(m)          # unterste Zeile: Startpunkt fuers naechste Bild
+        zeilen.append((y, m, b, gut))
 
+    # Pro Zielzeile alle Zeilen im Fenster +-3 Schritte nehmen (gute bevorzugt), Zeilen mit
+    # unpassender Breite (Rauschen, Glanz) verwerfen und den Median der Mitten benutzen.
     werte = []
     for ziel in (Y_NAH, Y_MITTE, Y_FERN):
-        best = None
-        for d in range(0, 4 * SCHRITT + 1):
-            for y in (ziel - d, ziel + d):
-                if y in zeilen:
-                    best = zeilen[y]
-                    break
-            if best:
+        wert = None
+        for fenster in (3 * SCHRITT, 6 * SCHRITT):
+            kand = [(m, b) for (y, m, b, g) in zeilen if g and -fenster <= y - ziel <= fenster]
+            if len(kand) < 2:
+                kand = [(m, b) for (y, m, b, g) in zeilen if -fenster <= y - ziel <= fenster]
+            if kand:
+                breiten = sorted([b for _m, b in kand])
+                mb = breiten[len(breiten) // 2]
+                mitten = sorted([m for m, b in kand if abs(b - mb) <= 0.2 * mb + 2])
+                mitte = mitten[len(mitten) // 2]
+                # Promille der halben Spurbreite. Bezug: gelernte Breite auf der Geraden (in
+                # Kurven ist die gemessene Breite groesser, weil die Zeile die Spur schraeg schneidet)
+                iz = (Y_START - ziel) // SCHRITT
+                b0 = tab[iz] if tab is not None and 0 <= iz < n and tab[iz] > 0 else mb
+                wert = max(-2000, min(2000, int((mitte - X_MITTE) * 2000 / b0)))
                 break
-        if best:
-            mitte, breite = best
-            v = int((mitte - X_MITTE) * 2000 / breite)   # Promille der halben Spurbreite
-            werte.append(max(-2000, min(2000, v)))
-        else:
-            werte.append(None)
+        werte.append(wert)
 
     # fehlende Werte von weiter unten uebernehmen (fern <- mitte <- nah) und umgekehrt
     for i in (1, 2):
@@ -203,14 +315,86 @@ def auswerten(out, n):
     for i in (1, 0):
         if werte[i] is None:
             werte[i] = werte[i + 1]
-    gueltig = gute >= 5 and werte[0] is not None
+    gueltig = (gute + halbe) >= 5 and gute >= 2 and werte[0] is not None
     if not gueltig:
         werte = [0, 0, 0]
     qualitaet = (100 * gute) // n if n else 0
-    return gueltig, werte, qualitaet, kreuzung, start
+
+    # Spurbreite lernen, wenn das Bild nach gerader Spur aussieht: fast alle Zeilen gut,
+    # keine Luecke, Mitte unten/mitte/oben fast auf einer Linie
+    if zustand is not None and gute >= 0.85 * n and halbe == 0 and not kreuzung and gute >= 10:
+        mu, mm, mo = zeilen[0][1], zeilen[gute // 2][1], zeilen[-1][1]
+        bu = zeilen[0][2]
+        if abs(mo - mu) <= 0.3 * bu and abs(mm - (mu + mo) * 0.5) <= 0.04 * bu + 2:
+            k = 0.5 if zustand["gerade"] < 5 else 0.1
+            j = 0
+            for i in range(n):
+                if j < len(zeilen) and zeilen[j][0] == out[3 * i]:
+                    b = zeilen[j][2]
+                    tab[i] = b if tab[i] <= 0 else tab[i] + k * (b - tab[i])
+                    j += 1
+            zustand["gerade"] += 1
+    return gueltig, werte, qualitaet, kreuzung, (start if start >= 0 else X_MITTE)
 
 
-# ---------------------------------------------------------------- Kamera / Hauptschleife
+def ziellinie(buf, out, n):
+    """Start-/Ziellinie: dunkle Querstriche innen auf der weissen Spur, nah vor dem Auto.
+
+    In jeder Zeile des Nahbereichs werden 7 Punkte zwischen den Kanten angeschaut (Kanten aus
+    der Zeile selbst oder der letzten guten Zeile darunter). Sind mind. 3 davon dunkel
+    (unter 50 % der hellsten), ist die Zeile "quer". Die Linie ist schmal: nur 1..8 solche
+    Zeilen, und darunter und darueber muss die Spur frei sein. Ein grosser Schatten oder eine
+    Kreuzung zaehlt so nicht."""
+    l0 = -1
+    r0 = -1
+    quer = 0
+    frei_unten = False
+    frei_oben = False
+    for i in range(n):
+        y = out[3 * i]
+        if y < ZIEL_BIS:
+            break
+        l = out[3 * i + 1]
+        r = out[3 * i + 2]
+        if l != KEINE and r != KEINE and r - l >= MIN_BREITE:
+            l0 = l
+            r0 = r
+        if l0 < 0:
+            continue
+        row = y * W
+        b = r0 - l0
+        hell = 0
+        for k in range(1, 8):
+            v = buf[row + l0 + (b * k) // 8]
+            if v > hell:
+                hell = v
+        dunkel = 0
+        for k in range(1, 8):
+            if buf[row + l0 + (b * k) // 8] * 100 < hell * 50:
+                dunkel += 1
+        if dunkel >= 3:
+            if frei_oben:
+                return False            # zweites dunkles Band: keine einfache Linie
+            quer += 1
+        elif quer == 0:
+            frei_unten = True
+        else:
+            frei_oben = True
+    return 0 < quer <= 8 and frei_unten and frei_oben
+
+
+def verarbeite(buf, scanner, out, start, zustand=None):
+    """Ein Bild komplett auswerten (wird auch von der Simulation am PC benutzt).
+    -> (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
+    n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out)
+    gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand)
+    ziel = gueltig and ziellinie(buf, out, n)
+    flags = (1 if gueltig else 0) | (2 if kreuzung else 0) | (4 if ziel else 0)
+    return n, gueltig, werte, qualitaet, kreuzung, flags, (start_neu if gueltig else X_MITTE)
+
+
+# ---------------------------------------------------------------- Kamera
+
 
 def kamera_start():
     try:
@@ -271,6 +455,7 @@ def run():
 
     seq = 0
     start = X_MITTE
+    zustand = neuer_zustand()
     rx = b""
     k64_status = ""
     bilder = 0
@@ -280,11 +465,8 @@ def run():
     while True:
         img = snap()
         buf = img.bytearray()
-        n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, start, out)
-        gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n)
-        start = start_neu if gueltig else X_MITTE
+        n, gueltig, werte, qualitaet, kreuzung, flags, start = verarbeite(buf, scanner, out, start, zustand)
 
-        flags = (1 if gueltig else 0) | (2 if kreuzung else 0)
         letzte = nachricht_L(seq, flags, werte[0], werte[1], werte[2], qualitaet)
         uart.write(letzte)
         seq = (seq + 1) & 255

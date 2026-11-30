@@ -1,0 +1,6 @@
+# pip install -r requirements.txt
+numpy
+matplotlib
+opencv-contrib-python-headless   # oder opencv-python
+# nur noetig, wenn die K64-Firmware geaendert wurde und die DLL neu gebaut werden muss:
+# ziglang

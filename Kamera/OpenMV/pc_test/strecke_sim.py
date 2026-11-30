@@ -131,8 +131,8 @@ def erwartung(quer, yaw, x_auto, y_bild):
 def zum_test(img):
     buf = bytearray(img.tobytes())
     out = array("H", [0] * (3 * kam.MAX_ZEILEN))
-    n = kam.zeilen_scan_py(buf, W, kam.Y_START, kam.Y_ENDE, kam.SCHRITT, kam.SCHWELLE, kam.X_MITTE, out)
-    return out, n, kam.auswerten(out, n)
+    n = kam.zeilen_scan_py(buf, W, kam.Y_START, kam.Y_ENDE, kam.SCHRITT, kam.SCHWELLE, kam.KONTRAST, kam.X_MITTE, out)
+    return out, n, kam.auswerten(out, n, None)
 
 
 def zeichne(img, out, n, werte, titel):

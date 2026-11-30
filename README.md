@@ -3,7 +3,8 @@
 Selbstfahrendes Modellauto (Maßstab 1:10) für den **NXP Cup EMEA 2027** an der Hochschule Düsseldorf.
 Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreuzungen und hält vor einem Hindernis.
 
-> **Stand 29.11.2026:** Firmware v0.1 für den K64 und Linienerkennung v0 für die Kamera sind geschrieben und am PC getestet.
+> **Stand 30.11.2026:** Firmware v0.2 für den K64 und die Linienerkennung für die Kamera sind geschrieben und am PC getestet.
+> Neu ist ein **Simulator**: Dort fährt die echte Software auf Oval, Acht und Kurs. Dazu gibt es eine **Auswertung** für aufgenommene Fahrten ([`Simulation/ANLEITUNG_SIMULATION.md`](Simulation/ANLEITUNG_SIMULATION.md)).
 > Auf echter Hardware ist noch nichts gelaufen. Der nächste Schritt ist die Inbetriebnahme nach [`K64/ANLEITUNG_K64.md`](K64/ANLEITUNG_K64.md).
 
 ## Meilensteine
@@ -61,7 +62,14 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 │   │   └── pc_test/                main.py am PC mit künstlichen Fisheye-Bildern testen
 │   └── Kalibrierung/             Anleitung (Windows), Prüfbericht und Hilfsskripte zur Kamerakalibrierung
 ├── CAD/                        Kamerahalter für das Vierkantrohr (FreeCAD-Makro, Testringe, Schnittbild)
-├── Simulation/                 Regler-Simulation P / PD / PID
+├── Simulation/                 Simulator und Auswertung (echte K64-Logik + echtes main.py)
+│   ├── ANLEITUNG_SIMULATION.md   Bedienung, Befunde, Grenzen
+│   ├── simulator.py              Auto auf der Strecke, virtuelles Board, Licht und Störungen
+│   ├── auswertung.py             Aufnahmen ansehen: Kamera, Kanten, Vogelperspektive, Karte, Tempo aus dem Bild
+│   ├── strecke_bauen.py          Strecken-Baukasten (Teile anklicken, speichern, fahren)
+│   ├── regressionstest.py        viele Fahrten ohne Fenster → Tabelle
+│   ├── nxpsim/                   die Module dazu
+│   └── k64lib/                   K64-Logik als DLL (wird aus den Firmware-Quellen gebaut)
 └── PROJEKT_NOTIZEN.md          Projektgedächtnis: Entscheidungen, Hardware, Regeln, To-dos, Verlauf
 ```
 
@@ -77,11 +85,19 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 **Tests am PC** (gcc und Python mit numpy und OpenCV):
 ```
 cd K64/Firmware/test
-gcc -std=c99 -Wall -I../source -o test_host test_host.c ../source/Car/camproto.c ../source/Car/controller.c ../source/Car/car_logic.c ../source/Car/car_fmt.c -lm
-./test_host                                  # 117 Pruefungen ok, 0 Fehler
+gcc -std=c99 -Wall -I../source -o test_host test_host.c ../source/Car/camproto.c ../source/Car/controller.c ../source/Car/car_logic.c ../source/Car/car_fmt.c ../source/Car/car_app.c -lm
+./test_host                                  # 152 Pruefungen ok, 0 Fehler
 python ../../../Kamera/OpenMV/pc_test/strecke_sim.py
 ```
 Weitere Tests: [`K64/Firmware/test/LIESMICH.md`](K64/Firmware/test/LIESMICH.md).
+
+**Simulation** (Python mit numpy, OpenCV und matplotlib), im Ordner `Simulation`:
+```
+python selbsttest.py        # prüft die Installation
+python simulator.py         # Auto fährt, Board-Bedienung im Fenster
+python auswertung.py        # Aufnahmen ansehen
+python strecke_bauen.py     # eigene Strecke aus Teilen bauen
+```
 
 **Kamerakalibrierung:** [`Kamera/Kalibrierung/ANLEITUNG_WINDOWS.md`](Kamera/Kalibrierung/ANLEITUNG_WINDOWS.md).
 Das Kalibrierwerkzeug „Rapid3r“ stammt von einem anderen Team und ist **nicht** in diesem Repo; es liegt im Team-Dropbox-Ordner.
@@ -97,8 +113,8 @@ Das Kalibrierwerkzeug „Rapid3r“ stammt von einem anderen Team und ist **nich
 
 - **Repo nicht in den Dropbox-Ordner klonen**, sondern z. B. nach `C:\Users\<name>\Projekte\autonomes-fahren`. Am einfachsten geht das mit [GitHub Desktop](https://desktop.github.com/). Dropbox und Git stören sich gegenseitig.
 - Pro Thema ein eigener Branch (z. B. `kamera-kreuzung`, `k64-ultraschall`), dann ein Pull Request auf `main`.
-- Große Dateien wie Videos, Kalibrierbilder und Aufzeichnungen gehören nicht ins Repo, sondern in die Dropbox. Die Ergebnisse der Kalibrierung (`lens.json`, `pose.json`) kommen ins Repo.
-- Wer an der Firmware etwas ändert, lässt danach `test_host` laufen.
+- Große Dateien wie Videos, Kalibrierbilder und Aufzeichnungen gehören nicht ins Repo, sondern in die Dropbox. Der Simulator speichert Fahrten deshalb im Ordner `Fahrten` **neben** dem Repo. Die Ergebnisse der Kalibrierung (`lens.json`, `pose.json`) kommen ins Repo.
+- Wer an der Firmware oder an `main.py` etwas ändert, lässt danach `test_host` und `python Simulation/regressionstest.py` laufen und vergleicht die Tabelle mit vorher.
 
 ## Fremdcode und Lizenzen
 

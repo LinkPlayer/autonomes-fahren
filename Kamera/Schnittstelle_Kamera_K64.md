@@ -28,9 +28,13 @@ $L,<seq>,<flags>,<nah>,<mitte>,<fern>,<qualitaet>*<CS>\n
 | Feld | Bereich | Bedeutung |
 |---|---|---|
 | `seq` | 0..255 | zählt pro Bild hoch. Lücken = verlorene Nachrichten, der K64 zählt sie |
-| `flags` | 0..255 | Bit 0 (1) = Linie gültig · Bit 1 (2) = Kreuzung erkannt · Bit 2 (4) = Ziel (später) |
-| `nah`, `mitte`, `fern` | −2000..2000 | Versatz der **Streckenmitte** in drei Bildzeilen, in **Promille der halben Spurbreite**. **+ = Mitte liegt rechts** vom Auto. 1000 = Fahrzeugmitte steht genau über dem Rand |
+| `flags` | 0..255 | Bit 0 (1) = Linie gültig · Bit 1 (2) = Kreuzung erkannt · Bit 2 (4) = Start-/Ziellinie im Nahbereich (ca. 19–42 cm vor der Hinterachse) |
+| `nah`, `mitte`, `fern` | −2000..2000 | Versatz der **Streckenmitte** in drei Bildzeilen, in **Promille der halben Spurbreite**. **+ = Mitte liegt rechts** vom Auto. 1000 = Fahrzeugmitte steht genau über dem Rand. Bezug ist die Breite, die die Spur in dieser Zeile auf einer **Geraden** hat. Die Kamera lernt sie auf geraden Stücken, vorher nimmt sie die gemessene Breite. |
 | `qualitaet` | 0..100 | Anteil der Bildzeilen, in denen beide Ränder gefunden wurden |
+
+Kreuzung (Bit 1): Mindestens `LUECKE_MIN` (= 7) ausgewertete Zeilen in Folge haben gar keine Kante, und darüber geht die Spur passend weiter. In Kurven fehlt dagegen nur eine Kante; das zählt nicht als Kreuzung.
+
+Start-/Ziellinie (Bit 2): In den Zeilen `Y_START` bis `ZIEL_BIS` ist ein schmales Band quer über der Spur innen dunkel (mindestens 3 von 7 Messpunkten unter 50 % von Weiß, 1–8 Zeilen hoch, darunter und darüber frei). Der K64 zählt jede steigende Flanke einmal (danach `ZIEL_SPERRE_MS` Pause) und loggt `Start-/Ziellinie Nr. n (seit der letzten x s)`. Er fährt dabei weiter; Anhalten vor dem Würfel kommt später.
 | `CS` | 2 Hex-Ziffern | XOR aller Zeichen **zwischen** `$` und `*` |
 
 Beispiel: `$L,17,1,-120,-80,40,93*4E`
@@ -83,7 +87,8 @@ C (K64): `camproto_checksum()` in `Car/camproto.c`.
 
 ## Tests
 
-- `K64/Firmware/test/test_host.c`: 117 Prüfungen des Parsers, der Logik und des Reglers.
+- `K64/Firmware/test/test_host.c`: 148 Prüfungen des Parsers, der Logik, des Reglers und von `car_app.c`.
+- `Simulation/`: Simulator mit echtem `main.py` und echter K64-Logik (siehe `Simulation/ANLEITUNG_SIMULATION.md`).
 - `K64/Firmware/test/kreuztest.py`: 5000 Nachrichten mit dem Python-Code der Kamera bauen und mit dem C-Parser lesen. Ergebnis gleich.
 - Am Auto: `uart_test.py` (Kamera sendet einen Sinus, der Servo pendelt).
 

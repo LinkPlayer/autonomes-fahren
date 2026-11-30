@@ -229,7 +229,9 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 
 **Geprüft am 29.11.:**
 - Alles übersetzt ohne Warnungen für Cortex-M4 (clang, strenge Warnungen) und linkt (14 KB Flash, 3,5 KB RAM).
-- 117 PC-Tests für Logik, Protokoll und Regler bestanden.
+- 152 PC-Tests für Logik, Protokoll, Regler und Ablauf (`car_app.c`, auch Start-/Ziellinie) bestanden.
+- In der Simulation (`Simulation/`) fährt dieselbe Logik mit dem echten Kamera-Code die Beispielstrecke aus dem Regelwerk, Oval und Kurs ohne Spurverlust (Kp 2,0).
+- Neu im Log: `Start-/Ziellinie Nr. n (seit der letzten x s)`, sobald die Kamera die Linie meldet (Flag-Bit 2). Das ist die Rundenzeit.
 - Kreuztest mit 5000 Nachrichten: Python-Code der Kamera ↔ C-Parser gleich.
 - Regelkreis-Simulation siehe Abschnitt 10.
 - **Noch nicht auf echter Hardware gelaufen.** Morgen also Schritt für Schritt nach Abschnitt 6–10 vorgehen.
