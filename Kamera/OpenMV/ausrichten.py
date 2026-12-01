@@ -28,7 +28,9 @@ Y_MITTE = 160
 Y_FERN = 120
 BILD_DREHEN = False   # True, wenn die Kamera auf dem Kopf montiert ist (wie in main.py)
 
-# Farben als Tupel: die Firmware 5.x nimmt fuer draw_* keine einzelne Zahl mehr
+# Firmware 5.x: Positionen immer als Tupel, z. B. draw_string((x, y), text) und
+# draw_line((x0, y0, x1, y1)). Getrennte Zahlen gehen nicht mehr (TypeError ... isn't a tuple
+# or list). Die Farbe darf eine Zahl oder ein Tupel sein.
 WEISS = (255, 255, 255)
 
 
@@ -65,13 +67,13 @@ while True:
     # Auswertebereich
     img.draw_line((0, Y_START, w - 1, Y_START), color=WEISS, thickness=1)
     img.draw_line((0, Y_ENDE, w - 1, Y_ENDE), color=WEISS, thickness=1)
-    img.draw_string(2, Y_START - 10, "Y_START", color=WEISS)
-    img.draw_string(2, Y_ENDE + 2, "Y_ENDE", color=WEISS)
+    img.draw_string((2, Y_START - 10), "Y_START", color=WEISS)
+    img.draw_string((2, Y_ENDE + 2), "Y_ENDE", color=WEISS)
     # Messzeilen
     for y, name in ((Y_NAH, "nah"), (Y_MITTE, "mitte"), (Y_FERN, "fern")):
         img.draw_line((0, y, 25, y), color=WEISS, thickness=2)
         img.draw_line((w - 26, y, w - 1, y), color=WEISS, thickness=2)
-        img.draw_string(28, y - 4, name, color=WEISS)
+        img.draw_string((28, y - 4), name, color=WEISS)
     # Mitte
     img.draw_line((X_MITTE, 0, X_MITTE, img.height() - 1), color=WEISS, thickness=1)
-    img.draw_string(w - 60, 2, "%.0f fps" % uhr.fps(), color=WEISS)
+    img.draw_string((w - 60, 2), "%.0f fps" % uhr.fps(), color=WEISS)
