@@ -33,7 +33,7 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; vermutlich Mitte 1520 µs, bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
 | Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **B-30 = Auto-Regler mit Vor/Rück → Stillstand ≈ 1500 µs** (nicht 1000). Rote ESC-Ader nicht an J8 Pin 2 |
 | Akku | LiPo 3S 3000 mAh, XT60 | |
-| Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4); Lenkservo an **Servo1 = J7**, Fahrtregler an **Servo2 = J8** (so verkabelt und so in der Firmware) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Akkuspannung (über 1 Ω)** → Servo nicht direkt bei 3S! Schaltplan: gitbook-nxpcup (hardware-reference) |
+| Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4); Lenkservo an **Servo1 = J7**, Fahrtregler an **Servo2 = J8** (so verkabelt und so in der Firmware) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Spannung von J2 (über 1 Ω)**; bei uns Wandler 7,3 V → Servo direkt an J7 ok (ohne Wandler wäre es die Akkuspannung!) Schaltplan: gitbook-nxpcup (hardware-reference) |
 | Kamera | OpenMV Cam RT1062 (NXP, regelkonform) + Ultra-Weitwinkel M12, 1,7 mm | Sichtfeld laut Quellen 100–180°, mit OV5640 grob 120° × 90° → Kalibrierung misst es |
 | Kameramast | Carbon-Vierkantrohr 8×8 / 7×7 | gemessen 8,02 / 6,92 mm, Länge 329 mm |
 | Sensorik | 2× Hall SS443R, VL53L1X ToF, IMU SEN0142, PIM453 | Hall → Geschwindigkeit (wird **erst spät montiert** → bis dahin Tempo aus dem Kamerabild); ToF → Stopp vor Hindernis |
@@ -156,7 +156,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] Stufe 2 Einbaulage auf der Matte (nach dem Umbau)
 - [ ] Renn-Auflösung festlegen (QVGA/QQVGA) und Linse dafür prüfen (Pose-Fit mit Bildern in dieser Auflösung)
 - [x] Spannung J7 Pin 1–2 gemessen: **7,3 V** (Dylan, 01.12.). Grund: **Spannungswandler zwischen Akku und Board** (Board will 7,3 V). → Servo direkt an J7 (4,8–8,4 V erlaubt). Folge: Der K64 misst an J2 nur die Wandler-Spannung, nicht den Akku → `VBAT_WARN_V` = 6,8 V; Akku über Fahrtregler-Tiefentladeschutz/LiPo-Warner überwachen
-- [ ] Prüfen: Tiefentladeschutz (LiPo-Cutoff) im Pulsar B-30 eingeschaltet?
+- [x] Akku-Überwachung: Der Spannungswandler zeigt Ein- und Ausgangsspannung an → Akkuspannung ablesen (3S nicht unter ca. 9 V). Zusätzlich sinnvoll: Tiefentladeschutz im Pulsar B-30 prüfen
 - [ ] BEC-Spannung (5,15 V) beim Anfahren messen (Dylan)
 - [x] BEC des Fahrtreglers (rote Ader) gemessen: **5,15 V** → für die Kamera (VIN) vorgesehen; Elko (ca. 470 µF, ≥ 10 V) an VIN besorgen. Alternative: eigener 5-V-Wandler am Akku
 - [ ] MCUXpresso IDE + K64-SDK + J-Link Software installieren, J-Link-Test (ANLEITUNG_K64 Abschn. 2–3)
