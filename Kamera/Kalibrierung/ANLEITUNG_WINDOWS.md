@@ -56,9 +56,13 @@ Erwartung: zweimal **PASS**, Pose ungefähr `x=2 d=95 z=365 mm pitch=32 yaw=0.8 
 
 ## Vorbereitung am Auto
 
+- **Objektiv scharf stellen:** `Kamera\OpenMV\scharfstellen.py` in der OpenMV IDE starten. Es zeigt das Live-Bild mit einem Kasten in der Mitte und einem Schärfewert.
+  1. Ein bedrucktes Blatt (Zeitung, Text) ca. 50 cm vor die Kamera legen, so dass es den Kasten füllt. Ist die Kamera schon am Auto, kommt das Blatt etwa 50 cm vor dem Auto auf den Boden.
+  2. Die Madenschraube am Objektivhalter etwas lösen.
+  3. Das Objektiv langsam drehen, bis „jetzt“ am höchsten ist und der Balken voll ist. Nach dem Maximum fällt der Wert wieder, dann ein Stück zurückdrehen.
+  4. Die Schraube vorsichtig festziehen und den Wert noch einmal prüfen.
+- **Danach das Objektiv nicht mehr drehen.** Jede Drehung macht Stufe 1 ungültig. Mach einen Strich mit Lackstift über Objektiv und Halter, dann siehst du sofort, ob es sich verdreht hat.
 - **Kamera ausrichten:** `Kamera\OpenMV\ausrichten.py` in der OpenMV IDE starten (Live-Bild mit Hilfslinien). Auto mittig auf eine Gerade stellen, Räder gerade. Neigen, bis die Fahrzeugfront gerade unter der Linie `Y_START` verschwindet und die Spur über `Y_ENDE` hinausreicht. Die Spurmitte muss auf der senkrechten Linie liegen. Dann festziehen.
-
-- **Objektiv scharf stellen und danach nicht mehr drehen.** Klemmschraube am Objektivhalter festziehen oder einen Tropfen Lack setzen. Jede Drehung am Objektiv macht Stufe 1 ungültig.
 - SD-Karte in die Kamera stecken.
 - Für Stufe 2: **Räder geradeaus** (Servo in Mittelstellung bzw. Räder von Hand gerade ausrichten).
 

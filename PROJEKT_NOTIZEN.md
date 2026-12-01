@@ -105,6 +105,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - **Entscheidung Kamera-Code:** keine eigene Firmware; Standard-Firmware + MicroPython-viper (prüfen mit `Kamera\OpenMV\viper_test.py`); Tom's Zeilenverfolgung als Idee; Ergebnis in mm über Kalibrier-Tabelle.
 - **Kamera-Anschlüsse (RT1062):** UART1 TX = P4, RX = P5; SPI1 P0–P3; PWM auf P0, P2, P4, P5, P7–P10.
 - **Notfall-Wiederherstellung (RT1062, hat keinen DFU-Bootloader):** IDE schließen, Kamera abziehen, Jumper SBL ↔ 3,3 V stecken, erst dann einstecken, in der IDE verbinden → „RT1062 SBL“. Vorher alle Kabel zum Auto abziehen. Sonst kann das K64-Board die Kamera über P4/P5 mitversorgen, und sie wird beim Abstecken nie ganz stromlos. Wenn es hakt: mehrmals neu anstecken und andere Datenkabel probieren (so ging es am 01.12. wieder, Tipp einer anderen Gruppe).
+- **Scharfstellen:** auf ca. 50 cm. Das ist die Mitte des genutzten Bereichs (ca. 0,3–1,5 m vor der Kamera), beides ist dann ausreichend scharf. Werkzeug: `scharfstellen.py`. Danach nicht mehr am Objektiv drehen, sonst ist die Linsen-Kalibrierung ungültig.
 - **Firmware 5.x, Zeichenbefehle:** Positionen immer als Tupel: `draw_line((x0, y0, x1, y1))`, `draw_string((x, y), text)`, `set_pixel((x, y), farbe)`. Getrennte Zahlen ergeben `TypeError: object 'int' isn't a tuple or list`. Die Farbe darf eine Zahl oder ein Tupel sein (geprüft im Quelltext `modules/py_image.c`, v5.0.1).
 
 ## 6b. K64-Firmware v0.1 (29.11.)
@@ -153,6 +154,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [x] Kamera ↔ K64: UART, K64 regelt (entschieden 29.11.)
 - [x] Versionsverwaltung: GitHub-Repo `LinkPlayer/autonomes-fahren` (29.11.), Claude hat Schreibzugriff. Repo ist öffentlich → ggf. auf privat stellen. GitLab der Uni später ggf. spiegeln.
 - [ ] Repo bei allen klonen (außerhalb der Dropbox, z. B. GitHub Desktop); nach dem Anlegen das komplette MCUXpresso-Projekt ins Repo (`K64/`) übernehmen
+- [ ] Objektiv scharf stellen mit `scharfstellen.py` (Blatt in ca. 50 cm), Schraube fest, Lackstrich
 - [ ] Stufe 1 Linse (Monitor) – Objektiv vorher scharf stellen und fixieren
 - [ ] Vierkant-Umbau: Toleranzringe drucken → Makro → Halter drucken → montieren
 - [ ] Stufe 2 Einbaulage auf der Matte (nach dem Umbau)
@@ -200,6 +202,8 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 | `Kamera\Alter_Code_Analyse.md` | Analyse Rapid3 / Tom-NXP2025 + Plan Kamera-Code |
 | `Kamera\OpenMV\viper_test.py` | Kamera-Check: Firmware, viper, Zeit pro Bild |
 | `Kamera\OpenMV\uart_test.py` | Verbindungstest: schickt Sinus-Versatz an den K64, zeigt dessen Status |
+| `Kamera\OpenMV\ausrichten.py` | Live-Bild mit Hilfslinien zum Einstellen des Kamerawinkels |
+| `Kamera\OpenMV\scharfstellen.py` | Live-Bild mit Schärfewert zum Scharfstellen des Objektivs |
 | `Kamera\OpenMV\main.py` | Linienerkennung v0 → `$L` an K64 |
 | `Kamera\OpenMV\pc_test\strecke_sim.py` | künstliche Fisheye-Streckenbilder, prüft `main.py` am PC (+ `strecke_sim.png`) |
 | `Kamera\Schnittstelle_Kamera_K64.md` | Protokoll und Verkabelung |
@@ -221,3 +225,4 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - **01.12.2026 (3):** Kamera läuft an der OpenMV IDE (erst Ladekabel ohne Daten erwischt). Firmware **OpenMV 5.0.1** (MicroPython 1.28), Sensor OV5640. In 5.x gehen die Zeichenbefehle nicht mehr mit getrennten Zahlen für die Position → in `main.py` und `ausrichten.py` Koordinaten (und Farben) als Tupel. (Anfangs für ein Farbproblem gehalten, siehe (5).)
 - **01.12.2026 (4):** Kamera nach einem fehlgeschlagenen Update in der IDE 5.1.1 nicht mehr startfähig. Zuerst schlug `flash-erase-region 0x60001000` mit 20106 „Command Failure“ fehl, danach brach jede Wiederherstellung mit 20107 „SFDP Not Found“ ab. Eigene Tests mit dem spsdk der IDE (nur lesen): ROM-Modus und das Ladeprogramm im RAM (K2.8.0) laufen, aber der Flash-Chip antwortet weder bei 30 noch bei 80 oder 133 MHz („SFDP Not Found“, Lesen → „Memory Not Configured“). Die Abfrage über 4 oder 2 Leitungen lehnt das Ladeprogramm ab („Invalid Argument“). Verdacht: Defekt am Flash-Chip. Nächste Schritte: alle Kabel zum Auto ab, Wiederherstellung einmal wiederholen, sonst an OpenMV (Forum/E-Mail, englischer Text mit Messwerten liegt bei Dylan).
 - **01.12.2026 (5):** Kamera läuft wieder (Firmware 5.0.1), nachdem Dylan sie auf Tipp einer anderen Gruppe mehrmals neu angesteckt und andere Kabel probiert hat. Die Ursache ist unklar, ein Defekt war es nicht. Dann `TypeError` in `ausrichten.py` bei `draw_string`. Im Quelltext der Firmware 5.0.1 nachgesehen: Die **Position** muss ein Tupel sein, die Farbe darf Zahl oder Tupel sein (Abschnitt 6). Korrigiert: `draw_string` in `ausrichten.py` und `set_pixel` in `main.py` (hätte beim ersten Start mit `DEBUG_ZEICHNEN` ebenfalls abgebrochen). Beide Skripte am PC mit einem Ersatz-Bild geprüft, das die Argumente wie die Firmware prüft (alte Fassung → derselbe Fehler, neue → läuft). Regressionstest vorher/nachher identisch.
+- **02.12.2026:** Andere Gruppe arbeitet wegen USB-Problemen nur noch mit der SD-Karte. Besprochen: am PC weiter über USB (Live-Bild zum Ausrichten, Scharfstellen und Kalibrieren), im Auto mit SD-Karte. Das Fahrprogramm kommt nur auf die Karte. Die SD-Aufnahme in `main.py` ist angeboten. Neues Werkzeug `scharfstellen.py`: VGA-Live-Bild mit Schärfewert im Kasten in der Bildmitte, Bestwert und Balken. Das Maß sind die quadrierten Helligkeitssprünge geteilt durch die mittlere Helligkeit zum Quadrat. Es fällt mit Unschärfe stetig und hängt nicht von der Belichtung ab. Die erste Idee (Beträge, geteilt durch die Streuung) stieg bei Unschärfe sogar an und wurde verworfen. Geprüft mit Testbildern (Schachbrett, Text, mit/ohne Rauschen) und am Firmware-Ersatz. Fokus auf ca. 50 cm.
