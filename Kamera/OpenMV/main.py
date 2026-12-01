@@ -29,7 +29,7 @@ HALB_MAX = 24         # so viele Zeilen ueber der letzten guten Zeile darf eine 
 ZIEL_BIS = 160        # Start-/Ziellinie nur zwischen Y_START und dieser Zeile suchen (ca. 19-42 cm vor der Hinterachse)
 LUECKE_MIN = 7        # Kreuzung: so viele ausgewertete Zeilen in Folge ganz ohne Kanten (weniger: Rauschen meldet Kreuzungen)
 Y_NAH, Y_MITTE, Y_FERN = 210, 160, 120   # Zeilen fuer die drei Versatzwerte
-DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur fuer die IDE, kostet etwas Zeit)
+DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur fuer die IDE, kostet etwas Zeit; Farben als Tupel fuer Firmware 5.x)
 
 KEINE = 0xFFFF        # "keine Kante gefunden"
 MAX_ZEILEN = 200
@@ -486,14 +486,14 @@ def run():
                 l = out[3 * i + 1]
                 r = out[3 * i + 2]
                 if l != KEINE:
-                    img.set_pixel(l, y, 255)
+                    img.set_pixel(l, y, (255, 255, 255))
                 if r != KEINE:
-                    img.set_pixel(r, y, 255)
+                    img.set_pixel(r, y, (255, 255, 255))
                 if l != KEINE and r != KEINE:
-                    img.set_pixel((l + r) >> 1, y, 0)
+                    img.set_pixel((l + r) >> 1, y, (0, 0, 0))
             for y, v in ((Y_NAH, werte[0]), (Y_MITTE, werte[1]), (Y_FERN, werte[2])):
-                img.draw_line(X_MITTE, y, X_MITTE + v * 40 // 1000, y, color=255, thickness=2)
-            img.draw_line(X_MITTE, Y_START, X_MITTE, Y_ENDE, color=128)
+                img.draw_line((X_MITTE, y, X_MITTE + v * 40 // 1000, y), color=(255, 255, 255), thickness=2)
+            img.draw_line((X_MITTE, Y_START, X_MITTE, Y_ENDE), color=(128, 128, 128))
 
         # Status vom K64 mitlesen (nur zur Anzeige)
         k = uart.any()
