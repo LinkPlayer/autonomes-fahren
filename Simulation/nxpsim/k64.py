@@ -67,7 +67,7 @@ class Bedienung:
     sw2: bool = False
     pot1: float = 0.0   # 0..1 (Gas)
     pot2: float = 0.5   # 0..1 (Kp/Kd-Faktor, Mitte = 1.0)
-    vbat: float = 11.8  # Volt
+    vbat: float = 7.3   # Volt an J2 (bei uns Spannungswandler zwischen Akku und Board)
 
 
 _lib = None

@@ -567,7 +567,7 @@ static void test_app(void)
     int seq = 0, n_status = 0, i;
 
     memset(&io, 0, sizeof io);
-    io.vbat = 11.5f;
+    io.vbat = 7.3f; /* Wandler-Spannung an J2 */
     io.pot2 = 0.5f;
     g_log_n = 0;
     g_log[0] = 0;
