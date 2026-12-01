@@ -56,6 +56,8 @@ Erwartung: zweimal **PASS**, Pose ungefähr `x=2 d=95 z=365 mm pitch=32 yaw=0.8 
 
 ## Vorbereitung am Auto
 
+- **Kamera ausrichten:** `Kamera\OpenMV\ausrichten.py` in der OpenMV IDE starten (Live-Bild mit Hilfslinien). Auto mittig auf eine Gerade stellen, Räder gerade. Neigen, bis die Fahrzeugfront gerade unter der Linie `Y_START` verschwindet und die Spur über `Y_ENDE` hinausreicht. Die Spurmitte muss auf der senkrechten Linie liegen. Dann festziehen.
+
 - **Objektiv scharf stellen und danach nicht mehr drehen.** Klemmschraube am Objektivhalter festziehen oder einen Tropfen Lack setzen. Jede Drehung am Objektiv macht Stufe 1 ungültig.
 - SD-Karte in die Kamera stecken.
 - Für Stufe 2: **Räder geradeaus** (Servo in Mittelstellung bzw. Räder von Hand gerade ausrichten).
