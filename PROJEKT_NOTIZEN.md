@@ -33,14 +33,14 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; vermutlich Mitte 1520 µs, bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
 | Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **B-30 = Auto-Regler mit Vor/Rück → Stillstand ≈ 1500 µs** (nicht 1000). Rote ESC-Ader nicht an J8 Pin 2 |
 | Akku | LiPo 3S 3000 mAh, XT60 | |
-| Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Akkuspannung (über 1 Ω)** → Servo nicht direkt bei 3S! Schaltplan: gitbook-nxpcup (hardware-reference) |
+| Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4); Lenkservo an **Servo1 = J7**, Fahrtregler an **Servo2 = J8** (so verkabelt und so in der Firmware) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Akkuspannung (über 1 Ω)** → Servo nicht direkt bei 3S! Schaltplan: gitbook-nxpcup (hardware-reference) |
 | Kamera | OpenMV Cam RT1062 (NXP, regelkonform) + Ultra-Weitwinkel M12, 1,7 mm | Sichtfeld laut Quellen 100–180°, mit OV5640 grob 120° × 90° → Kalibrierung misst es |
 | Kameramast | Carbon-Vierkantrohr 8×8 / 7×7 | gemessen 8,02 / 6,92 mm, Länge 329 mm |
 | Sensorik | 2× Hall SS443R, VL53L1X ToF, IMU SEN0142, PIM453 | Hall → Geschwindigkeit (wird **erst spät montiert** → bis dahin Tempo aus dem Kamerabild); ToF → Stopp vor Hindernis |
 | auf dem Board | **Gyro U27 FXAS21002C** (I2C0, 0x20), **Beschleunigung/Kompass U5 FXOS8700CQ** (I2C0, 0x1E) | beide bestückt (Dylan, 30.11.; U5 ist auf der Platine nicht beschriftet). In der Firmware noch nicht benutzt |
 | Lenkung (gemessen) | Spiel vorn ca. 3 mm am Reifen bei stehendem Servo; **max. Einschlag ca. 35° je Seite** (70° gesamt, Geodreieck, 30.11.) | ≈ 6° Spiel gesamt; wenn der Servo dreht, folgen die Räder direkt. In der Simulation als „Nachgeben unter Last“ modelliert |
 | Bedienung | Potis, DIP, I2C-Display, NeoPixel, HC-06 | Potis → Reglerwerte an der Strecke; HC-06 nur beim Testen |
-| Sonstiges | 2× DFR0379, ruthex M3, Not-Aus | Servo braucht eigene starke Versorgung |
+| Sonstiges | 2× DFR0379, ruthex M3 | Servo braucht eigene starke Versorgung. **Kein Not-Aus-Schalter** verbaut, nur ein Kippschalter für die Versorgung (Dylan, 01.12.) |
 
 ## 3. Regeln (Rulebook 2026/27, Version 1.0, gelesen 30.11.)
 
@@ -155,13 +155,16 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] Vierkant-Umbau: Toleranzringe drucken → Makro → Halter drucken → montieren
 - [ ] Stufe 2 Einbaulage auf der Matte (nach dem Umbau)
 - [ ] Renn-Auflösung festlegen (QVGA/QQVGA) und Linse dafür prüfen (Pose-Fit mit Bildern in dieser Auflösung)
-- [ ] **Spannung J7 Pin 1–2 messen**; Servo-Plus ggf. vom ESC-BEC / eigenem BEC
+- [x] Spannung J7 Pin 1–2 gemessen: **7,3 V** (Dylan, 01.12.). Grund: **Spannungswandler zwischen Akku und Board** (Board will 7,3 V). → Servo direkt an J7 (4,8–8,4 V erlaubt). Folge: Der K64 misst an J2 nur die Wandler-Spannung, nicht den Akku → `VBAT_WARN_V` = 6,8 V; Akku über Fahrtregler-Tiefentladeschutz/LiPo-Warner überwachen
+- [ ] Prüfen: Tiefentladeschutz (LiPo-Cutoff) im Pulsar B-30 eingeschaltet?
+- [ ] BEC-Spannung (5,15 V) beim Anfahren messen (Dylan)
+- [x] BEC des Fahrtreglers (rote Ader) gemessen: **5,15 V** → für die Kamera (VIN) vorgesehen; Elko (ca. 470 µF, ≥ 10 V) an VIN besorgen. Alternative: eigener 5-V-Wandler am Akku
 - [ ] MCUXpresso IDE + K64-SDK + J-Link Software installieren, J-Link-Test (ANLEITUNG_K64 Abschn. 2–3)
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
 - [ ] Servo kalibrieren (SERVO-KAL), ESC einrichten (MOTORTEST, Räder in der Luft)
 - [ ] Kamera: `uart_test.py` (Verbindung), dann `main.py`, `X_MITTE` einstellen, Bildrate prüfen
 - [ ] Erste Fahrt „0“ (FAHREN), Kp/Kd mit Poti 2 einstellen und in `car_config.h` übernehmen
-- [ ] Kamera-Versorgung 5 V: Das Board hat **keinen** 5-V-Ausgang (J1/J4/J5/J6 = 3,3 V, J9/J10 = geschaltete Akkuspannung → nie für die Kamera!). BEC-Spannung des Pulsar B-30 messen: Bis 5,0 V ist sie für VIN ok, 6 V ist zu viel. Sonst einen eigenen 5-V-UBEC am LiPo verwenden; GND der Kamera an J12 Pin 1.
+- [ ] Kamera-Versorgung 5 V (siehe Messung oben): Das Board hat **keinen** 5-V-Ausgang (J1/J4/J5/J6 = 3,3 V, J9/J10 = geschaltete Akkuspannung → nie für die Kamera!). BEC-Spannung des Pulsar B-30 messen: Bis 5,0 V ist sie für VIN ok, 6 V ist zu viel. Sonst einen eigenen 5-V-UBEC am LiPo verwenden; GND der Kamera an J12 Pin 1.
 - [x] Maximaler Lenkeinschlag ≈ 35° je Seite (Dylan, Geodreieck). Bei der Servo-Kalibrierung prüfen, dass der volle Einschlag erreicht wird; enge Kurven (R 0,475 m) brauchen ≈ 25°.
 - [ ] Kamera: Auswertung auf dem Boden statt in Pixeln (Tabelle aus `lens.json` + `pose.json`), sobald kalibriert; danach Kp neu bestimmen (Simulation)
 - [ ] Kamera: Aufnahme auf SD-Karte in `main.py` (Rohbilder + Nachrichten) für die Auswertung echter Fahrten
@@ -210,3 +213,4 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - **29.11.2026 (5):** GitHub-Repo eingerichtet: Ordnerstruktur wie Dropbox, README (Überblick, Struktur, Schnellstart, Sicherheit, Zusammenarbeit, Lizenzen), CLAUDE.md, .gitignore. Stand als Pull Request #1. Beschreibung/Themen des Repos kann Claude nicht setzen (Verbindung erlaubt keine Repo-Einstellungen) → Dylan trägt sie unter „About“ ein.
 - **30.11.2026 (6):** Simulation gebaut (Software-in-the-Loop mit echter K64-Logik als DLL und echtem `main.py`), dazu Auswertungsfenster, Regressionstest und Selbsttest. Ergänzt um Rauschen und Lichtverhältnisse (Dylans Idee), Lenkspiel (≈ 3 mm am Reifen), Reifenschlupf und einen Strecken-Baukasten (Dylans Idee). Firmware v0.2: Logik nach `car_app.c`. Die Simulation hat Schwächen der Kamera-Auswertung gefunden (Rauschen, falsche Kreuzungen in Kurven, Sprünge in engen Kurven) → `main.py` überarbeitet. Kp 1,2 → 2,0. Fragen beantwortet: 5 V für die Kamera (UBEC), Gyro/Beschleunigungssensor sind auf dem Board (U27/U5, von Dylan bestätigt), Tempo ohne Hall-Sensor aus dem Kamerabild. Branch `simulation` → Pull Request.
 - **30.11.2026 (6b):** Regelwerk 2026/27 als PDF von Dylan. Beispielstrecke ausgemessen (Gerade 0,75 m, Kurve R 0,475 m) und als Vorlage `beispiel` nachgebaut, mit Welle und gestrichelter Start-/Ziellinie. Start-/Ziellinie: Erkennung in `main.py` (Flag-Bit 2), der K64 zählt sie und loggt die Rundenzeit (`ZIEL_SPERRE_MS`). Kreuzungsfehler gefunden und behoben (Kanten mit Steigung vorhersagen). Lenkeinschlag 35° (Dylan) im Modell. Strecken-Rekonstruktion aus Aufnahmen besprochen: nützlich zum Prüfen von Kalibrierung und Odometrie und zum Ausmessen der Teile, fürs Rennen (1 Runde, unbekannte Strecke) kaum.
+- **01.12.2026:** Anschlüsse geklärt: Servo1 = J7 = Lenkservo, Servo2 = J8 = Fahrtregler (passt zur Firmware). Kein Not-Aus, nur Kippschalter. Spannungswandler Akku → Board 7,3 V → Servo direkt an J7; Akku-Warnung im K64 auf 6,8 V (misst nur den Wandler). Kamera über den BEC des Fahrtreglers (5,15 V); eigener 5-V-Wandler + Elko als spätere, sauberere Lösung.

@@ -9,5 +9,5 @@
 - `main.py` muss auf der Kamera (MicroPython) laufen: keine PC-Bibliotheken wie numpy. Die Simulation lädt die Datei unverändert.
 - Kein `printf` in der Firmware (hängt ohne Debugger), Log über `log_line()` / RTT.
 - Protokoll Kamera ↔ K64 nur zusammen mit `Kamera/Schnittstelle_Kamera_K64.md` ändern, beide Seiten gleichzeitig.
-- Sicherheit: Fahrtregler-Neutral 1500 µs, Not-Stopp-Logik nicht abschwächen, J7/J8 führen Akkuspannung.
+- Sicherheit: Fahrtregler-Neutral 1500 µs, Not-Stopp-Logik nicht abschwächen, J7/J8 Pin 2 führen die Spannung von J2 (bei uns 7,3 V vom Wandler, ohne Wandler die volle Akkuspannung).
 - Das Kalibrierwerkzeug „Rapid3r“ gehört einem anderen Team und kommt nicht ins Repo.

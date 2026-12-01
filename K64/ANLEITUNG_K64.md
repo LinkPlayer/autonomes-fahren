@@ -22,14 +22,14 @@ Was im Ordner `K64` liegt:
 
 ## 1. Sicherheit – vor dem ersten Einschalten
 
-1. **Servo-Spannung.** Laut Schaltplan liegt auf J7 und J8 am **mittleren Pin (Pin 2) die Akkuspannung von J2** (über 1 Ω). Mit dem 3S-LiPo sind das bis 12,6 V – der AGF-Servo verträgt höchstens 8,4 V.
+1. **Servo-Spannung.** Laut Schaltplan liegt auf J7 und J8 am **mittleren Pin (Pin 2) die Spannung von J2** (über 1 Ω). Bei uns hängt an J2 ein Spannungswandler mit **7,3 V** (gemessen 01.12.) → der Servo (4,8–8,4 V) kann direkt an J7. Ohne Wandler wäre es die Akkuspannung (3S bis 12,6 V) – zu viel für den Servo.
    **Messen:** Board an den Akku, Multimeter zwischen J7 Pin 1 (Masse) und Pin 2.
    Liegt dort mehr als 8,4 V, darf das rote Servokabel nicht auf Pin 2. Stattdessen:
    - Plus vom BEC des Fahrtreglers nehmen (BEC-Spannung des PULSAR B-30 in dessen Anleitung prüfen, 6–7,4 V passen),
    - oder einen eigenen BEC/Spannungsregler (6–7,4 V, ≥ 3 A) nehmen.
    An J7 kommen dann nur Signal (Pin 3) und Masse (Pin 1).
    Für Tests am Tisch geht auch ein **Labornetzteil mit 7,5 V an J2** (Strombegrenzung ca. 1 A): Dann liegen an J7 auch nur 7,5 V.
-2. **Fahrtregler an J8:** nur Signal (Pin 3) und Masse (Pin 1). Die **rote Ader nicht** anschließen. Sie ist der BEC-Ausgang des Reglers, und auf J8 Pin 2 liegt schon die Akkuspannung.
+2. **Fahrtregler an J8:** nur Signal (Pin 3) und Masse (Pin 1). Die **rote Ader nicht** anschließen. Sie ist der BEC-Ausgang des Reglers (5,15 V gemessen), und auf J8 Pin 2 liegen schon die 7,3 V des Boards. Die rote Ader kann stattdessen die Kamera versorgen (VIN).
 3. **Der PULSAR B-30 ist ein Auto-Fahrtregler mit Vor- und Rückwärts.** Stillstand ist die Mittelstellung (ca. 1500 µs), nicht 1000 µs. Die Firmware sendet nach dem Einschalten 3 s lang Neutral, damit der Regler sich „scharf“ schaltet.
 4. **Erste Motortests nur mit Rädern in der Luft** (Auto aufbocken).
 5. **DIP1 ist der Motorschalter.** Solange DIP1 aus ist, gibt die Firmware nie Gas.
@@ -100,7 +100,7 @@ Zwei Regeln für eigenen Code:
 
 Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1).
 
-1. Servo an J7: Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
+1. Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
 2. Einschalten → der Servo geht auf `SERVO_CENTER_US` (anfangs 1520 µs, typische Mitte bei AGF/Futaba-Servos).
 3. **SW1 = +10 µs, SW2 = −10 µs.** Gedrückt halten wiederholt den Schritt. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt.
 4. Diese drei Werte ermitteln:
@@ -114,7 +114,7 @@ Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
 
 ## 8. Fahrtregler einrichten – Betriebsart MOTORTEST (DIP2 an, DIP3 an). Räder in der Luft!
 
-1. Fahrtregler an J8: Signal an Pin 3, Masse an Pin 1, **rote Ader nicht anschließen**.
+1. Fahrtregler an J8 (= **Servo2**, im Schaltplan „Spare Servo“): Signal an Pin 3, Masse an Pin 1, **rote Ader nicht anschließen**.
 2. Einschalten → 3 s Startphase (LED1 schnell). Der Regler sollte „bereit“ melden (Pieptöne/LED, siehe seine Anleitung).
    Piept er dauerhaft, passt sein Neutralpunkt nicht. Dann den Neutralpunkt laut Anleitung einlernen oder `ESC_NEUTRAL_US` anpassen.
 3. **Poti 1 ganz zurück** → **DIP1 an** → **SW1**. LED3 blinkt 1 s, danach leuchtet LED4.
@@ -186,7 +186,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 | 3 | Motor freigegeben | schnell: Countdown | Motor gesperrt / Betriebsart ohne Motor |
 | 4 | fährt | wurde gestoppt (Grund im Log) | bereit |
 
-**Not-Stopp** (Motor sofort Neutral, bleibt aus bis zum nächsten SW1):
+**Not-Stopp in der Software** (Motor sofort Neutral, bleibt aus bis zum nächsten SW1). Einen echten Not-Aus-Schalter hat das Auto nicht; der Kippschalter der Stromversorgung ist das harte Aus:
 - SW1 oder SW2
 - DIP1 aus
 - 150 ms keine Kamera-Nachricht

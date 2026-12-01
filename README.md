@@ -104,7 +104,8 @@ Das Kalibrierwerkzeug „Rapid3r“ stammt von einem anderen Team und ist **nich
 
 ## Sicherheit
 
-- Auf den Servosteckern **J7/J8 liegt am mittleren Pin die Akkuspannung**. Mit 3S sind das bis 12,6 V, zu viel für den Servo (max. 8,4 V). Vorher messen und den Servo separat versorgen.
+- Auf den Servosteckern **J7/J8 liegt am mittleren Pin die Spannung von J2**. Bei uns sitzt ein Spannungswandler zwischen Akku und Board (7,3 V), damit passt das für den Servo (4,8–8,4 V). **Ohne Wandler** wäre es die Akkuspannung (3S: bis 12,6 V) – dann Servo separat versorgen.
+- Der K64 sieht nur die 7,3 V des Wandlers, **nicht den Akku**. Den LiPo über den Tiefentladeschutz des Fahrtreglers oder einen LiPo-Warner überwachen.
 - Die rote Ader des Fahrtreglers **nicht** an J8 anschließen.
 - Der PULSAR B-30 steht bei **ca. 1500 µs** still, nicht bei 1000 µs.
 - Erste Motortests nur mit **Rädern in der Luft**. **DIP1** ist der Motorschalter.
