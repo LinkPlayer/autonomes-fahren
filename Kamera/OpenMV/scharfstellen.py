@@ -22,6 +22,9 @@
 #      Ohne Ring: ein Tropfen Nagellack aussen auf die Stelle, wo Objektiv und Halter
 #      zusammenkommen (nicht aufs Glas). Danach den Wert noch einmal pruefen.
 # Wurde das Blatt verschoben: Skript stoppen und neu starten (setzt "best" zurueck).
+# Der Vergleich mit "best" stimmt nur, wenn sich Kamera und Bildinhalt nicht bewegen. Kamera
+# beim Drehen festhalten oder fest montieren. Ein unruhiges Motiv (Schreibtisch mit Gegenstaenden)
+# aendert den Wert schon bei kleinsten Bewegungen. Ein halber Balken heisst dann nicht "unscharf".
 #
 # Aufloesung VGA (640 x 480): kleine Unschaerfe ist hier besser zu sehen als in QVGA (main.py).
 # Was in VGA scharf ist, ist es in QVGA erst recht.
