@@ -144,6 +144,7 @@ Hat euer bisheriges Testprogramm schon funktionierende Werte, übernehmt die.
 
 Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert keinen Strom für die Kamera; sie braucht ihre eigene Versorgung (USB oder VIN, nie beides gleichzeitig).
 
+- **Pins an der Kamera:** Die Beschriftung (P4, P5, GND …) steht **neben** dem Pin, nicht direkt daran. Man verrutscht leicht um einen Pin. Mit dem Pinout-Bild von OpenMV vergleichen, P4/P5 liegen dort ganz außen (so am 02.12. verwechselt). Kamera-GND kann auch an jede andere Masse des Boards, z. B. J7 Pin 1.
 - **Pin 1 von J12 finden:** Durchgangsprüfer zwischen den Pins von J12 und Masse (z. B. J7 Pin 1). Der Pin mit Durchgang ist Pin 1 (GND), von dort weiterzählen.
   Gegenprobe bei eingeschaltetem Board und laufender Firmware: Spannung jedes J12-Pins gegen Masse messen. Von Pin 1 aus ergibt das 0 V (GND) – nichts – nichts – **3,3 V** – **3,3 V** – nichts. Pin 4 (K64 empfängt, Pull-up) ist der 3,3-V-Pin näher an GND, Pin 5 (K64 sendet) der andere. Zeigt kein Pin 3,3 V, stimmt am Board oder an der Firmware etwas nicht.
 - **Reihenfolge:** Erst die Kamera einschalten (USB), dann den K64. Ausschalten umgekehrt: erst den K64, dann die Kamera abziehen. Sonst versorgt der K64 die ausgeschaltete Kamera über die Datenleitung mit.

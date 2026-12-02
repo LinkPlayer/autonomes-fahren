@@ -9,6 +9,7 @@
 #   "10 gesendet, 10 richtig zurueck, 0 falsch  -> ok"
 #   NICHTS zurueck -> Kabel steckt nicht auf P4/P5 oder hat keinen Kontakt
 #   falsch > 0     -> Wackelkontakt oder Stoerung
+#   "vom K64" > 0   -> die Kamera haengt am K64 statt an der Bruecke (dann uart_test.py nehmen)
 # Danach das Kabel abziehen und mit uart_test.py die Verbindung zum K64 pruefen.
 
 import time
@@ -27,6 +28,7 @@ nr = 0
 gesendet = 0
 richtig = 0
 falsch = 0
+vom_k64 = 0
 rx = b""
 t_print = time.ticks_ms()
 while True:
@@ -45,6 +47,8 @@ while True:
         zeile, rx = rx.split(b"\n", 1)
         if zeile == erwartet.encode():
             richtig += 1
+        elif zeile.startswith(b"$S"):
+            vom_k64 += 1          # Statuszeile des K64: Kamera haengt am Board
         else:
             falsch += 1
     if len(rx) > 200:          # Muell ohne Zeilenende
@@ -53,13 +57,17 @@ while True:
 
     if time.ticks_diff(time.ticks_ms(), t_print) >= 1000:
         t_print = time.ticks_ms()
-        if richtig == 0 and falsch == 0:
+        if vom_k64 > 0 and richtig == 0:
+            urteil = "Statuszeilen vom K64 kommen an: Kamera haengt am K64. Dafuer uart_test.py nehmen"
+        elif richtig == 0 and falsch == 0:
             urteil = "NICHTS zurueck: Kabel P4-P5 pruefen"
         elif falsch == 0 and richtig == gesendet:
             urteil = "ok"
         else:
             urteil = "Fehler: Wackelkontakt oder Stoerung?"
-        print("%d gesendet, %d richtig zurueck, %d falsch  -> %s" % (gesendet, richtig, falsch, urteil))
+        print("%d gesendet, %d richtig zurueck, %d falsch, %d vom K64  -> %s" % (
+            gesendet, richtig, falsch, vom_k64, urteil))
         gesendet = 0
         richtig = 0
         falsch = 0
+        vom_k64 = 0
