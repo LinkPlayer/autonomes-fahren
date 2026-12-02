@@ -134,13 +134,19 @@ Hat euer bisheriges Testprogramm schon funktionierende Werte, übernehmt die.
 | P5 (UART1 RX) | Pin 5 (TX, PTC15) |
 | GND | Pin 1 (GND) |
 
-Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert keinen Strom für die Kamera; sie braucht ihre eigene Versorgung (USB oder VIN).
+Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert keinen Strom für die Kamera; sie braucht ihre eigene Versorgung (USB oder VIN, nie beides gleichzeitig).
 
-1. **Verbindungstest:** `Kamera/OpenMV/uart_test.py` in der OpenMV IDE starten, den K64 auf **LENKTEST** (DIP3 an). Erwartet:
-   - Der Servo pendelt.
-   - LED2 leuchtet.
+- **Pin 1 von J12 finden:** Durchgangsprüfer zwischen den Pins von J12 und Masse (z. B. J7 Pin 1). Der Pin mit Durchgang ist Pin 1 (GND), von dort weiterzählen.
+- **Reihenfolge:** Erst die Kamera einschalten (USB), dann den K64. Ausschalten umgekehrt: erst den K64, dann die Kamera abziehen. Sonst versorgt der K64 die ausgeschaltete Kamera über die Datenleitung mit.
+- **Servo** erst nach dem Kalibrieren (Abschnitt 7) anstecken. Vorher lenkt der Test bis an die ungeprüften Anschläge. Ob die Verbindung steht, zeigen auch ohne Servo LED2, das RTT-Log und die `$S`-Zeilen.
+
+0. **Kamera allein:** Nur P4 und P5 der Kamera mit einem Kabel verbinden, `Kamera/OpenMV/uart_schleife.py` starten. Im Terminal muss jede Sekunde `-> ok` stehen. Dann das Kabel wieder abziehen.
+1. **Verbindungstest:** Kamera an J12 anschließen, `Kamera/OpenMV/uart_test.py` in der OpenMV IDE starten, den K64 auf **LENKTEST** (DIP2 aus, DIP3 an, DIP1 aus). Erwartet:
+   - LED2 leuchtet. Alle 10 s meldet der Test 2 s lang „keine Linie“, dann blinkt LED2.
    - Das RTT-Log zeigt `Kamera 30Hz Linie …`.
-   - Im OpenMV-Terminal stehen die `$S,…`-Zeilen vom K64.
+   - Im OpenMV-Terminal stehen die `$S,…`-Zeilen vom K64 (statt `(nichts empfangen)`).
+   - Mit angestecktem, kalibriertem Servo: Der Servo pendelt.
+   - LED2 bleibt aus: Richtung Kamera → K64 fehlt (P4 → J12 Pin 4, GND, Baudrate). LED2 an, aber `(nichts empfangen)`: Richtung K64 → Kamera fehlt (J12 Pin 5 → P5).
 2. **Linienerkennung:** `Kamera/OpenMV/main.py` starten und das Auto in LENKTEST von Hand über die Strecke schieben. Die Räder müssen in die Kurve lenken.
    Lenken sie **falsch herum**, liegt es an einem von zwei Dingen:
    - Die Kamera hängt kopfüber → in `main.py` `BILD_DREHEN = True` setzen.

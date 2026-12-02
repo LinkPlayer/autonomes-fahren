@@ -90,6 +90,7 @@ C (K64): `camproto_checksum()` in `Car/camproto.c`.
 - `K64/Firmware/test/test_host.c`: 148 Prüfungen des Parsers, der Logik, des Reglers und von `car_app.c`.
 - `Simulation/`: Simulator mit echtem `main.py` und echter K64-Logik (siehe `Simulation/ANLEITUNG_SIMULATION.md`).
 - `K64/Firmware/test/kreuztest.py`: 5000 Nachrichten mit dem Python-Code der Kamera bauen und mit dem C-Parser lesen. Ergebnis gleich.
+- Kamera allein: `uart_schleife.py` (P4 und P5 verbunden, die Kamera liest ihre eigenen Zeilen zurück).
 - Am Auto: `uart_test.py` (Kamera sendet einen Sinus, der Servo pendelt).
 
 ## Später (Version 2)
