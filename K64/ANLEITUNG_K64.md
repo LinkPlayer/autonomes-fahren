@@ -250,7 +250,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 - Neu im Log: `Start-/Ziellinie Nr. n (seit der letzten x s)`, sobald die Kamera die Linie meldet (Flag-Bit 2). Das ist die Rundenzeit.
 - Kreuztest mit 5000 Nachrichten: Python-Code der Kamera ↔ C-Parser gleich.
 - Regelkreis-Simulation siehe Abschnitt 10.
-- **Noch nicht auf echter Hardware gelaufen.** Morgen also Schritt für Schritt nach Abschnitt 6–10 vorgehen.
+- **Auf echter Hardware (02.12.):** Die Firmware läuft auf dem Board. Die UART zur Kamera ist fehlerfrei (30 Nachrichten/s, 0 Fehler, 0 Lücken). Im LENKTEST folgt der Servo dem Testsignal von `uart_test.py`. Noch offen: Servo kalibrieren, DIP-Schalter prüfen, Fahrtregler (Betriebsart klären).
 
 ## 14. Nächste Schritte
 
