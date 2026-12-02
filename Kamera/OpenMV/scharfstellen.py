@@ -6,14 +6,21 @@
 #   Balken = jetzt im Vergleich zu best (voll = so scharf wie am besten Punkt)
 #
 # So geht's:
-#   1. Ein bedrucktes Blatt (Zeitung, Text, Schachbrett) so hinlegen, dass es den Kasten fuellt,
-#      ca. 50 cm vor der Kamera. Ist die Kamera schon am Auto: Blatt etwa 50 cm vor das Auto auf
+#   1. Etwas Bedrucktes ca. 50 cm vor die Kamera legen, so dass es moeglichst den ganzen Kasten
+#      fuellt. Mit dem Weitwinkel-Objektiv reicht ein A4-Blatt dafuer nicht: aufgeschlagene Zeitung
+#      oder 2-3 Blaetter nebeneinander. Ist die Kamera schon am Auto: etwa 50 cm vor dem Auto auf
 #      den Boden legen, so dass es im Kasten liegt. Licht und Blatt dabei nicht mehr bewegen.
-#   2. Madenschraube am Objektivhalter etwas loesen (kleiner Schraubendreher).
+#   2. Sicherung loesen. Neuere OpenMV-Kameras haben keine Madenschraube mehr, sondern einen
+#      duennen Konterring auf dem Gewinde des Objektivs, direkt vor dem Halter: diesen ein paar
+#      Umdrehungen nach vorn drehen. (Aeltere Kameras: Madenschraube seitlich am Halter.)
+#      Gibt es beides nicht, haelt das Objektiv nur durch Reibung im Gewinde.
 #   3. Objektiv langsam in eine Richtung drehen. Der Wert steigt, erreicht ein Maximum und faellt
 #      wieder. Dann langsam zurueckdrehen, bis der Balken wieder (fast) voll ist.
-#      (Von vorn gesehen im Uhrzeigersinn = Objektiv geht rein = weiter Entferntes wird scharf.)
-#   4. Madenschraube vorsichtig festziehen (nicht zu fest) und den Wert noch einmal pruefen.
+#      (Von vorn gesehen im Uhrzeigersinn = Objektiv geht rein = weiter Entferntes wird scharf.
+#      Am Ende des Gewindes nichts mit Gewalt drehen.)
+#   4. Sichern: Objektiv festhalten und den Konterring wieder handfest gegen den Halter drehen.
+#      Ohne Ring: ein Tropfen Nagellack aussen auf die Stelle, wo Objektiv und Halter
+#      zusammenkommen (nicht aufs Glas). Danach den Wert noch einmal pruefen.
 # Wurde das Blatt verschoben: Skript stoppen und neu starten (setzt "best" zurueck).
 #
 # Aufloesung VGA (640 x 480): kleine Unschaerfe ist hier besser zu sehen als in QVGA (main.py).

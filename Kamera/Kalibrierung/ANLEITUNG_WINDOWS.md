@@ -57,10 +57,10 @@ Erwartung: zweimal **PASS**, Pose ungefähr `x=2 d=95 z=365 mm pitch=32 yaw=0.8 
 ## Vorbereitung am Auto
 
 - **Objektiv scharf stellen:** `Kamera\OpenMV\scharfstellen.py` in der OpenMV IDE starten. Es zeigt das Live-Bild mit einem Kasten in der Mitte und einem Schärfewert.
-  1. Ein bedrucktes Blatt (Zeitung, Text) ca. 50 cm vor die Kamera legen, so dass es den Kasten füllt. Ist die Kamera schon am Auto, kommt das Blatt etwa 50 cm vor dem Auto auf den Boden.
-  2. Die Madenschraube am Objektivhalter etwas lösen.
-  3. Das Objektiv langsam drehen, bis „jetzt“ am höchsten ist und der Balken voll ist. Nach dem Maximum fällt der Wert wieder, dann ein Stück zurückdrehen.
-  4. Die Schraube vorsichtig festziehen und den Wert noch einmal prüfen.
+  1. Etwas Bedrucktes ca. 50 cm vor die Kamera legen, so dass es möglichst den ganzen Kasten füllt. Mit dem Weitwinkel-Objektiv reicht ein A4-Blatt nicht, besser eine aufgeschlagene Zeitung oder 2–3 Blätter nebeneinander. Ist die Kamera schon am Auto, kommt es etwa 50 cm vor dem Auto auf den Boden.
+  2. Die Sicherung lösen. Neuere OpenMV-Kameras haben keine Madenschraube mehr, sondern einen dünnen Konterring auf dem Gewinde des Objektivs, direkt vor dem Halter. Den ein paar Umdrehungen nach vorn drehen. Ältere Kameras haben eine Madenschraube seitlich am Halter. Gibt es beides nicht, hält das Objektiv nur durch Reibung im Gewinde.
+  3. Das Objektiv langsam drehen, bis „jetzt“ am höchsten ist und der Balken voll ist. Nach dem Maximum fällt der Wert wieder, dann ein Stück zurückdrehen. Am Ende des Gewindes nichts mit Gewalt drehen.
+  4. Sichern: Objektiv festhalten und den Konterring handfest gegen den Halter drehen. Ohne Ring einen Tropfen Nagellack außen auf die Stelle geben, wo Objektiv und Halter zusammenkommen (nicht aufs Glas). Oder einen Konterring M12 × 0,5 besorgen, das ist ein Feingewinde, eine normale M12-Mutter passt nicht. Danach den Wert noch einmal prüfen.
 - **Danach das Objektiv nicht mehr drehen.** Jede Drehung macht Stufe 1 ungültig. Mach einen Strich mit Lackstift über Objektiv und Halter, dann siehst du sofort, ob es sich verdreht hat.
 - **Kamera ausrichten:** `Kamera\OpenMV\ausrichten.py` in der OpenMV IDE starten (Live-Bild mit Hilfslinien). Auto mittig auf eine Gerade stellen, Räder gerade. Neigen, bis die Fahrzeugfront gerade unter der Linie `Y_START` verschwindet und die Spur über `Y_ENDE` hinausreicht. Die Spurmitte muss auf der senkrechten Linie liegen. Dann festziehen.
 - SD-Karte in die Kamera stecken.
