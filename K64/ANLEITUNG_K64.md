@@ -63,6 +63,7 @@ Was im Ordner `K64` liegt:
    ```
    Erwartet wird `Found SW-DP with ID 0x2BA01477` und `Cortex-M4 identified`. Dann `exit`.
    - Bei `VTref = 0.000V` hat das Board keinen Strom, oder das Kabel steckt falsch herum.
+   - Bei `VTref` um 2,8 V und `Communication error while accessing MDM-AP` steckt das Kabel verdreht, oft am J-Link selbst. Dort sieht man die Richtung nicht (so am 02.12.). Ist die richtige Richtung gefunden, Stecker und Buchse mit Edding markieren.
    - Bei „Device is secured … unlock?“ mit Ja bestätigen. Das löscht den Flash, ist aber unkritisch.
 
 ## 4. Projekt anlegen (ca. 10 min)
@@ -211,7 +212,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 
 | Problem | Ursache / Abhilfe |
 |---|---|
-| J-Link findet nichts | Board ohne Strom, Kabel verdreht, falsches Gerät gewählt (`MK64FN1M0XXX12`) |
+| J-Link findet nichts | Board ohne Strom, Kabel verdreht (VTref ≈ 2,8 V + „Communication error … MDM-AP“: Stecker am J-Link umdrehen), falsches Gerät gewählt (`MK64FN1M0XXX12`) |
 | Debug startet, aber „No source available“ | Nur angehalten: *Resume* drücken |
 | Läuft mit Debugger, ohne aber nicht | `printf` im Code? (hängt ohne Debugger) → durch `log_line()` ersetzen |
 | LED1 blinkt dauernd schnell / Log: „Neustart kam vom Watchdog“ | Hauptschleife hängt (z. B. Endlosschleife im eigenen Code) |
