@@ -191,7 +191,7 @@ class K64:
 
 
 # Falls die Bibliothek fehlt: nur damit Oberflaechen etwas anzeigen koennen
-ERSATZ_CONFIG = {"servo_center": 1520, "servo_left": 1220, "servo_right": 1820,
+ERSATZ_CONFIG = {"servo_center": 1350, "servo_left": 1160, "servo_right": 1540,
                  "servo_abs_min": 800, "servo_abs_max": 2200, "esc_neutral": 1500,
                  "esc_fwd_sign": 1, "esc_fwd_start": 60, "esc_fwd_max": 150, "esc_arm_ms": 3000,
                  "esc_ramp_per_s": 0.8, "pwm_freq_hz": 50, "cam_baud": 115200,

@@ -30,7 +30,12 @@ Was im Ordner `K64` liegt:
    An J7 kommen dann nur Signal (Pin 3) und Masse (Pin 1).
    Für Tests am Tisch geht auch ein **Labornetzteil mit 7,5 V an J2** (Strombegrenzung ca. 1 A): Dann liegen an J7 auch nur 7,5 V.
 2. **Fahrtregler an J8:** nur Signal (Pin 3) und Masse (Pin 1). Die **rote Ader nicht** anschließen. Sie ist der BEC-Ausgang des Reglers (5,15 V gemessen), und auf J8 Pin 2 liegen schon die 7,3 V des Boards. Die rote Ader kann stattdessen die Kamera versorgen (VIN).
-3. **Der PULSAR B-30 ist ein Auto-Fahrtregler mit Vor- und Rückwärts.** Stillstand ist die Mittelstellung (ca. 1500 µs), nicht 1000 µs. Die Firmware sendet nach dem Einschalten 3 s lang Neutral, damit der Regler sich „scharf“ schaltet.
+3. **Betriebsart des Fahrtreglers (offen seit 02.12.).** Der PULSAR B-30 kennt zwei Betriebsarten. Umgeschaltet wird durch Kalibrieren.
+   - **Flugmodus (ab Werk):** 1000 µs = aus, nur vorwärts. Er wird nur scharf, wenn er beim Einschalten 1000 µs sieht. So lief der erste Teamtest (`Antrieb.c`).
+   - **4D-Modus (vor/zurück):** 1500 µs = Stillstand, 1000 µs = voll rückwärts.
+
+   Diese Firmware rechnet mit dem 4D-Modus. Sie sendet nach dem Einschalten 3 s lang 1500 µs. **Passt die Betriebsart nicht, läuft der Motor los:** Ein im Flugmodus schon scharfer Regler macht aus 1500 µs halbes Gas. Ein Programm mit 1000 µs fährt im 4D-Modus voll rückwärts.
+   **Bis das geklärt ist, bleibt der Fahrtregler von J8 ab.** Auch beim Flashen gilt: Fahrtregler ab oder dessen Akku aus. Sonst ist der Regler vom alten Programm noch scharf, wenn das neue startet.
 4. **Erste Motortests nur mit Rädern in der Luft** (Auto aufbocken).
 5. **DIP1 ist der Motorschalter.** Solange DIP1 aus ist, gibt die Firmware nie Gas.
 
@@ -88,7 +93,7 @@ Zwei Regeln für eigenen Code:
 - **Live-Log:** *J-Link RTT Viewer* starten → USB, Gerät `MK64FN1M0XXX12`, SWD, 4000 kHz, RTT Control Block *Auto Detection* → OK. Das geht auch, während das Auto ohne Debugger läuft. Im Log steht z. B.:
   ```
   [3.00] Startphase vorbei, Fahrtregler bereit
-  [3.20] FAHREN BEREIT | Kamera fehlt | e=0.000 u=0.000 | Servo 1520 ESC 1500 | P1=0.00 P2=0.50 Kp=1.20 Kd=0.080 | Ub=11.8V
+  [3.20] FAHREN BEREIT | Kamera fehlt | e=0.000 u=0.000 | Servo 1350 ESC 1500 | P1=0.00 P2=0.50 Kp=2.00 Kd=0.080 | Ub=7.3V
   ```
 - Jetzt die Bedienelemente durchprobieren:
   - **DIP-Schalter** umlegen → im Log erscheint `Betriebsart: …`.
@@ -101,7 +106,7 @@ Zwei Regeln für eigenen Code:
 Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1).
 
 1. Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
-2. Einschalten → der Servo geht auf `SERVO_CENTER_US` (anfangs 1520 µs, typische Mitte bei AGF/Futaba-Servos).
+2. Einschalten → der Servo geht auf `SERVO_CENTER_US` (anfangs 1350 µs aus dem ersten Teamtest; Grenzen 1160/1540 µs = Mitte ± 190 µs).
 3. **SW1 = +10 µs, SW2 = −10 µs.** Gedrückt halten wiederholt den Schritt. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt.
 4. Diese drei Werte ermitteln:
    - Räder **genau geradeaus** → `SERVO_CENTER_US`.
@@ -113,6 +118,8 @@ Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1).
 Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
 
 ## 8. Fahrtregler einrichten – Betriebsart MOTORTEST (DIP2 an, DIP3 an). Räder in der Luft!
+
+**Vorher die Betriebsart des Reglers klären (Abschnitt 1, Punkt 3).** Diese Firmware braucht den 4D-Modus (1500 µs = Stillstand).
 
 1. Fahrtregler an J8 (= **Servo2**, im Schaltplan „Spare Servo“): Signal an Pin 3, Masse an Pin 1, **rote Ader nicht anschließen**.
 2. Einschalten → 3 s Startphase (LED1 schnell). Der Regler sollte „bereit“ melden (Pieptöne/LED, siehe seine Anleitung).
