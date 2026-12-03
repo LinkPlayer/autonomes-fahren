@@ -138,6 +138,9 @@ class Fahrt:
         else:
             fps = float(self.meta.get("fps", 30.0))
             self.bild_t = np.arange(len(self.bilder)) * 1000.0 / fps
+        # Echtes Auto: kein takt.csv, aber die $S-Zeilen des K64 stehen pro Bild in bilder.csv
+        if not self.t and isinstance(self.b.get("k64_status"), list):
+            self.t = takt_aus_k64_status(self.b["k64_status"][:self.n], self.bild_t, self.b)
 
     @property
     def n(self):
@@ -229,6 +232,42 @@ def _lies_kamera_log(pfad):
                           "qualitaet": q})
             zeilen.append(w)
     return zeilen
+
+
+_S_ZEILE = re.compile(r"\$S,(\d+),(\d+),(\d+),(\d+),(-?\d+),(\d+),(\d+),(\d+)\*")
+
+
+def takt_aus_k64_status(status, zeiten, b=None):
+    """$S-Zeilen (eine pro Bild) -> Spalten wie in takt.csv: Zustand, Lenkbefehl, Servo, ESC.
+    Dazu der Regelfehler e aus den Kamerawerten (Gewichte aus car_config.h). Fehlt der
+    Status, steht 255/0/0 bzw. NaN da (die Anzeige wandelt mode/run/stop in Zahlen um)."""
+    n = min(len(status), len(zeiten))
+    spalten = {k: [] for k in ("t_ms", "mode", "run", "stop", "steer", "servo_us", "esc_us", "ubat")}
+    treffer = 0
+    for i in range(n):
+        m = _S_ZEILE.match(status[i] or "")
+        spalten["t_ms"].append(float(zeiten[i]))
+        if m:
+            _seq, mo, ru, st, le, se, es, ub = (int(x) for x in m.groups())
+            werte = (mo, ru, st, le / 1000.0, se, es, ub / 100.0)
+            treffer += 1
+        else:
+            werte = (255, 0, 0, np.nan, np.nan, np.nan, np.nan)
+        for k, v in zip(("mode", "run", "stop", "steer", "servo_us", "esc_us", "ubat"), werte):
+            spalten[k].append(v)
+    if not treffer:
+        return {}
+    t = {k: np.asarray(v, float) for k, v in spalten.items()}
+    if b is not None and all(k in b for k in ("nah", "mitte", "fern", "gueltig")):
+        try:
+            from .k64 import firmware_config
+            c = firmware_config()
+            e = (c["w_near"] * np.asarray(b["nah"][:n], float) + c["w_mid"] * np.asarray(b["mitte"][:n], float) +
+                 c["w_far"] * np.asarray(b["fern"][:n], float)) * c["err_scale"]
+            t["err"] = np.where(np.asarray(b["gueltig"][:n], float) > 0, np.clip(e, -2.0, 2.0), np.nan)
+        except Exception:
+            pass
+    return t
 
 
 def finde_fahrten(basis):

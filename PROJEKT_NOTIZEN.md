@@ -13,7 +13,7 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | `Rapid3r-Kamera-Kalibrierung\` | Kalibrierwerkzeug der anderen Gruppe – **nicht verändern** (nur `out\`, `aufnahmen\`, `selbsttest\` entstehen darin beim Benutzen) |
 | `Kamera\Kalibrierung\` | unsere Anleitung (Windows), Analyse, Selbsttest-Skript, Umbenenn-Skript, später `Ergebnisse\` |
 | `Kamera\Alter_Code_Analyse.md` | Analyse des Codes der alten Gruppen (Rapid-Cars) + Plan für unseren Kamera-Code |
-| `Kamera\OpenMV\` | Skripte für die Kamera: `viper_test.py`, `uart_test.py`, `main.py` (Linienerkennung v0), `pc_test\` |
+| `Kamera\OpenMV\` | Skripte für die Kamera: `viper_test.py`, `uart_test.py`, `main.py` (Linienerkennung v0, Aufnahme auf SD-Karte), `pc_test\` |
 | `Kamera\Schnittstelle_Kamera_K64.md` | Protokoll Kamera ↔ K64 (`$L` / `$S`), Verkabelung |
 | `Kamera\Teststrecke\` | gerade Teststrecke zum Ausdrucken (A4), Erzeuger-Skript, Prüfung mit der Simulation |
 | `K64\` | `ANLEITUNG_K64.md` (installieren, flashen, kalibrieren, fahren) + `Firmware\source` (Code) + `Firmware\test` (PC-Tests) |
@@ -170,7 +170,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] **Betriebsart des Fahrtreglers klären** (Flug- oder 4D-Modus, Teammitglied fragen) und Firmware/Regler angleichen. Bis dahin Regler nicht an J8, beim Flashen Regler ab
 - [x] Servo kalibriert (03.12.): 1355/1740/980 µs, größere Pulse = links, Schwenk-Test ohne Brummen
 - [x] Richtung bestätigt (03.12.): Im LENKTEST auf der Papierstrecke lenkt das Auto in beiden Videos zurück zur Mitte (ganze Kette Kamera → K64 → Servo)
-- [ ] **Zucken beim Geradestehen** klären: Screenshot vom Bildspeicher der OpenMV IDE (zeigt die erkannten Kanten) und einige Sekunden `$L`-Zeilen, Auto mittig auf der Papierstrecke. Auf der echten Strecke prüfen, ob es dort auch auftritt
+- [ ] **Zucken beim Geradestehen** klären: Aufnahme im LENKTEST auf der Papierstrecke (SD-Karte, `auto_NNN`) in `auswertung.py` ansehen: In welchen Bildern springen die Werte, welche Kanten findet `main.py` dort? Auf der echten Strecke prüfen, ob es dort auch auftritt
 - [ ] **Lenkspiel finden und verringern** (Rad bei stehendem Servo bewegen, Kette Rad → Servo absuchen; Gegenprobe ohne Servo). Vorher/nachher an der Reifenkante messen, Ziel < 1 mm. Danach `lenkungsspiel_grad` in der Simulation anpassen
 - [ ] Lenkwinkel an den Grenzen 1740/980 mit dem Geodreieck messen → `servo_us_pro_grad` in der Simulation
 - [ ] ESC einrichten (MOTORTEST, Räder in der Luft), erst nach der Klärung der Betriebsart
@@ -274,3 +274,11 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Verdacht: Nähte des Papiers. Die Mittelnaht liegt genau am Startpunkt der Zeilensuche, eine Schattennaht dort gibt eine falsche Kante auf einer Seite, also einseitige Zucker. Im zweiten Video hängt außerdem ein schwarzes Kabel vor dem Auto im Kamerabild. Die Linien sind grau statt schwarz gedruckt (im Handyvideo ca. 50 % der Papierhelligkeit; reicht für `KONTRAST` 70 %).
   - Simulation: Schwache Nähte (−18 bzw. −60 Helligkeit) sind unkritisch. Dunkle Schattennähte (−100, 2 mm) werden als Kante genommen, dann springen die Werte um bis zu ±1000 ‰.
   - Getestet und **nicht übernommen:** Median aus 3 Kamerawerten im K64. Er kostet ein Bild Verzögerung, im Regressionstest verlässt das Auto dann auf der Acht bei 0,35 und 0,45 die Spur (vorher nie). Erst die Ursache im Bild finden.
+- **03.12.2026 (5):** Die Kamera läuft jetzt ohne USB vom Board aus, mit SD-Karte. **Aufnahme in `main.py` eingebaut** (Dylans Wunsch, um das Zucken zu finden).
+  - Gespeichert wird im Format `nxp-fahrt/1`: Rohbilder `bilder.u8`, `bilder.csv` mit Zeit, Werten, `$L`, letzter `$S`-Zeile, Rechen- und Schreibzeit, dazu `meta.json` mit den Kamera-Parametern. Ziel: SD-Karte `/sdcard/fahrten/auto_NNN` (Firmware 5: SD unter `/sdcard`, interner Speicher `/flash`, nachgesehen in `_boot.py` von v5.0.1).
+  - Aufgenommen wird nur im LENKTEST und beim Fahren (Countdown/Fahrt + 2 s), erkannt an den `$S`-Zeilen. `AUFNAHME = 2` nimmt immer auf, `0` nie. Blaue LED = Aufnahme läuft.
+  - Nicht mit IDE (`omv.debug_mode()`), weil die Karte dann auch am PC hängt. Der Ordner entsteht erst, wenn sich der K64 meldet, sonst würde schon beim Kopieren über USB geschrieben. Leere Ordner früherer Starts werden aufgeräumt.
+  - Gesichert wird alle 2 s und am Ende jeder Aufnahmephase. Ein Schreibfehler schaltet nur die Aufnahme ab, nie die Erkennung. Das Bild wird nach dem Senden von `$L` gespeichert, und Zeichnen nur noch mit IDE.
+  - Auswertung: `Fahrt` rechnet bei echten Aufnahmen die `$S`-Zeilen in Lenkbefehl, Servo und Zustand um, dazu `e` aus den Kamerawerten. Der Betrachter zeigt das. Kp/Kd stehen nicht in `$S` und werden dann nicht angezeigt.
+  - Am PC getestet mit Ersatz-Modulen und gerenderten Papierstrecken-Bildern (200 Bilder): Ordner, Größen, CSV, Nachrichten, Pausen und Nachlauf stimmen. Ebenso getestet: IDE verbunden, keine Karte, jedes 2. Bild, Schreibfehler, leere Ordner. Nachgerechnet sind 132 von 146 Bildern gleich, der Rest weicht um wenige Promille ab (vorher gelernte Spurbreite). Regressionstest unverändert, Selbsttest ok.
+  - Offen: Schreibgeschwindigkeit der echten Karte. Falls die Bildrate einbricht: `AUFNAHME_JEDES = 2`.

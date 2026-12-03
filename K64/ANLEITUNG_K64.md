@@ -186,6 +186,12 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 3. **Mitte einstellen:** Auto genau mittig und gerade auf ein gerades Stück stellen. Im OpenMV-Terminal die drei Zahlen der `$L`-Zeile ansehen. Weichen sie deutlich von 0 ab (mehr als ±50), `X_MITTE` in `main.py` anpassen: ein Pixel ändert die Werte um etwa 10.
 4. **Bildrate prüfen:** Das Terminal zeigt `Bilder/s`. Unter 20 Bildern/s `SCHRITT = 4` setzen. Steht beim Start „Viper nicht verfuegbar“, läuft die langsame Python-Version; das sagt auch `viper_test.py`.
 5. Wenn alles passt, `main.py` als `main.py` auf das Laufwerk der Kamera kopieren. Dann startet sie ohne PC.
+6. **Aufnahme auf die SD-Karte (seit 03.12.):** Mit SD-Karte in der Kamera und `AUFNAHME = 1` speichert `main.py` jedes Kamerabild mit allen Werten, und zwar im LENKTEST und beim Fahren (Countdown, Fahrt, 2 s danach). Die blaue LED der Kamera leuchtet dabei.
+   - Nur ohne USB: Ist die IDE verbunden, nimmt die Kamera nicht auf, weil die Karte dann auch am PC hängt.
+   - Pro Einschalten ein Ordner auf der Karte: `fahrten/auto_001`, `auto_002` … Etwa 2,3 MB pro Sekunde, 1 Minute ≈ 140 MB.
+   - Ausschalten: nach dem Stopp bzw. nach dem Verlassen von LENKTEST 3 s warten. Die Kamera sichert alle 2 s; was danach kam, geht beim Abschalten verloren.
+   - Auslesen: Karte in den Kartenleser, den Ordner auf den PC kopieren, `python Simulation/auswertung.py <Ordner>`.
+   - Bremst die Karte, fällt die Bildrate (RTT-Log `Kamera …Hz` unter ca. 25), oder der K64 stoppt mit „keine Nachrichten von der Kamera“. Dann `AUFNAHME_JEDES = 2` (jedes 2. Bild) oder `AUFNAHME = 0`.
 
 ## 10. Erste Fahrt („eine 0“)
 
