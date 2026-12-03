@@ -30,7 +30,12 @@ Was im Ordner `K64` liegt:
    An J7 kommen dann nur Signal (Pin 3) und Masse (Pin 1).
    Für Tests am Tisch geht auch ein **Labornetzteil mit 7,5 V an J2** (Strombegrenzung ca. 1 A): Dann liegen an J7 auch nur 7,5 V.
 2. **Fahrtregler an J8:** nur Signal (Pin 3) und Masse (Pin 1). Die **rote Ader nicht** anschließen. Sie ist der BEC-Ausgang des Reglers (5,15 V gemessen), und auf J8 Pin 2 liegen schon die 7,3 V des Boards. Die rote Ader kann stattdessen die Kamera versorgen (VIN).
-3. **Der PULSAR B-30 ist ein Auto-Fahrtregler mit Vor- und Rückwärts.** Stillstand ist die Mittelstellung (ca. 1500 µs), nicht 1000 µs. Die Firmware sendet nach dem Einschalten 3 s lang Neutral, damit der Regler sich „scharf“ schaltet.
+3. **Betriebsart des Fahrtreglers (offen seit 02.12.).** Der PULSAR B-30 kennt zwei Betriebsarten. Umgeschaltet wird durch Kalibrieren.
+   - **Flugmodus (ab Werk):** 1000 µs = aus, nur vorwärts. Er wird nur scharf, wenn er beim Einschalten 1000 µs sieht. So lief der erste Teamtest (`Antrieb.c`).
+   - **4D-Modus (vor/zurück):** 1500 µs = Stillstand, 1000 µs = voll rückwärts.
+
+   Diese Firmware rechnet mit dem 4D-Modus. Sie sendet nach dem Einschalten 3 s lang 1500 µs. **Passt die Betriebsart nicht, läuft der Motor los:** Ein im Flugmodus schon scharfer Regler macht aus 1500 µs halbes Gas. Ein Programm mit 1000 µs fährt im 4D-Modus voll rückwärts.
+   **Bis das geklärt ist, bleibt der Fahrtregler von J8 ab.** Auch beim Flashen gilt: Fahrtregler ab oder dessen Akku aus. Sonst ist der Regler vom alten Programm noch scharf, wenn das neue startet.
 4. **Erste Motortests nur mit Rädern in der Luft** (Auto aufbocken).
 5. **DIP1 ist der Motorschalter.** Solange DIP1 aus ist, gibt die Firmware nie Gas.
 
@@ -58,6 +63,7 @@ Was im Ordner `K64` liegt:
    ```
    Erwartet wird `Found SW-DP with ID 0x2BA01477` und `Cortex-M4 identified`. Dann `exit`.
    - Bei `VTref = 0.000V` hat das Board keinen Strom, oder das Kabel steckt falsch herum.
+   - Bei `VTref` um 2,8 V und `Communication error while accessing MDM-AP` steckt das Kabel verdreht, oft am J-Link selbst. Dort sieht man die Richtung nicht (so am 02.12.). Ist die richtige Richtung gefunden, Stecker und Buchse mit Edding markieren.
    - Bei „Device is secured … unlock?“ mit Ja bestätigen. Das löscht den Flash, ist aber unkritisch.
 
 ## 4. Projekt anlegen (ca. 10 min)
@@ -88,7 +94,7 @@ Zwei Regeln für eigenen Code:
 - **Live-Log:** *J-Link RTT Viewer* starten → USB, Gerät `MK64FN1M0XXX12`, SWD, 4000 kHz, RTT Control Block *Auto Detection* → OK. Das geht auch, während das Auto ohne Debugger läuft. Im Log steht z. B.:
   ```
   [3.00] Startphase vorbei, Fahrtregler bereit
-  [3.20] FAHREN BEREIT | Kamera fehlt | e=0.000 u=0.000 | Servo 1520 ESC 1500 | P1=0.00 P2=0.50 Kp=1.20 Kd=0.080 | Ub=11.8V
+  [3.20] FAHREN BEREIT | Kamera fehlt | e=0.000 u=0.000 | Servo 1350 ESC 1500 | P1=0.00 P2=0.50 Kp=2.00 Kd=0.080 | Ub=7.3V
   ```
 - Jetzt die Bedienelemente durchprobieren:
   - **DIP-Schalter** umlegen → im Log erscheint `Betriebsart: …`.
@@ -98,21 +104,42 @@ Zwei Regeln für eigenen Code:
 
 ## 7. Servo kalibrieren – Betriebsart SERVO-KAL (DIP2 an, DIP3 aus)
 
-Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1).
+Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht man keine Strecke und keine Kamera, nur RTT Viewer, ein Lineal und ein Geodreieck.
 
-1. Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
-2. Einschalten → der Servo geht auf `SERVO_CENTER_US` (anfangs 1520 µs, typische Mitte bei AGF/Futaba-Servos).
-3. **SW1 = +10 µs, SW2 = −10 µs.** Gedrückt halten wiederholt den Schritt. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt.
-4. Diese drei Werte ermitteln:
-   - Räder **genau geradeaus** → `SERVO_CENTER_US`.
-   - Langsam nach links bis **knapp vor den Anschlag** → `SERVO_LEFT_US`. Der Servo darf dort nicht brummen.
-   - Genauso nach rechts → `SERVO_RIGHT_US`.
-5. Werte in `Car/car_config.h` eintragen, neu bauen und flashen.
-6. Prüfen: **DIP4 an** → Schwenk-Test links – Mitte – rechts – Mitte (je 1,5 s).
+**Vorbereitung**
+- Fahrtregler-Stecker von J8 abziehen, solange seine Betriebsart offen ist (Abschnitt 1, Punkt 3).
+- Auto auf eine Kiste stellen, sodass die Räder frei hängen. Finger weg vom Lenkgestänge, der Servo ist stark und schnell.
+- Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
+- DIP-Schalter **vor dem Einschalten**: DIP1 aus, DIP2 an, DIP3 aus, **DIP4 aus**. Beim Einschalten geht der Servo auf `SERVO_CENTER_US` (Startwert 1350 µs aus dem ersten Teamtest).
+- **SW1 = +10 µs, SW2 = −10 µs.** Festhalten wiederholt den Schritt: nach 0,5 s 10 Schritte pro Sekunde. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt. Ein Wechsel der Betriebsart setzt den Wert auf `SERVO_CENTER_US` zurück.
+
+**Ablauf.** Immer von **hinten** schauen, mit Blick in Fahrtrichtung.
+1. **Richtung:** SW2 ein paarmal tippen. Lenken die Räder nach links, gilt „kleinere Zahl = links“. Sonst ist es umgekehrt.
+2. **Anschläge:**
+   - Weiter tippen, bis sich das Rad nicht mehr bewegt oder der Servo laut brummt.
+   - Dann 2 Schritte (20 µs) zurück. Der Servo muss jetzt ruhig sein, leises Fiepen ist normal.
+   - Mit SW1 genauso zur anderen Seite.
+   - Nie lange am Anschlag brummen lassen: Der Servo zieht dann viel Strom und wird heiß.
+   - Optional den Lenkwinkel an beiden Enden mit dem Geodreieck messen. Es sollten mindestens 25° sein, so viel brauchen die engen Kurven.
+3. **Mitte:**
+   - Ein Lineal außen flach an Hinter- und Vorderrad derselben Seite legen.
+   - Sind die Abstände zur vorderen und zur hinteren Felgenkante des Vorderrads gleich, steht das Rad gerade.
+   - Wegen des Lenkspiels einmal von links (Wert A) und einmal von rechts (Wert B) herantippen. Mitte = (A + B) / 2.
+   - 10 µs genau reicht. Das macht auf der Geraden knapp 1 cm Versatz (bei Kp 2).
+4. **Gleich starke Ausschläge:** Für beide Seiten den kleineren Abstand zur Mitte nehmen. Beispiel: Mitte 1350, links 1165, rechts 1545 → je 185 µs → links 1165, rechts 1535.
+5. **Eintragen:** Werte in `Car/car_config.h` eintragen, neu bauen und flashen. Gilt „größere Zahl = links“, kommt die größere Zahl zu `SERVO_LEFT_US`.
+6. **Schwenk-Test:**
+   - Erst DIP4 an, dann DIP2 an. War DIP2 schon an: aus und wieder an.
+   - Dann beginnt der Schwenk immer links: links – Mitte – rechts – Mitte, je 1,5 s.
+   - Die Räder müssen zuerst nach **links** gehen. Sonst `SERVO_LEFT_US` und `SERVO_RIGHT_US` tauschen und neu flashen.
+   - An den Enden darf nichts brummen. Danach DIP4 wieder aus.
+   - **Nur mit kalibrierten Werten.** Ungeprüfte Grenzen fahren den Servo gegen den Anschlag, z. B. der alte Stand 1220/1820.
 
 Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
 
 ## 8. Fahrtregler einrichten – Betriebsart MOTORTEST (DIP2 an, DIP3 an). Räder in der Luft!
+
+**Vorher die Betriebsart des Reglers klären (Abschnitt 1, Punkt 3).** Diese Firmware braucht den 4D-Modus (1500 µs = Stillstand).
 
 1. Fahrtregler an J8 (= **Servo2**, im Schaltplan „Spare Servo“): Signal an Pin 3, Masse an Pin 1, **rote Ader nicht anschließen**.
 2. Einschalten → 3 s Startphase (LED1 schnell). Der Regler sollte „bereit“ melden (Pieptöne/LED, siehe seine Anleitung).
@@ -134,14 +161,23 @@ Hat euer bisheriges Testprogramm schon funktionierende Werte, übernehmt die.
 | P5 (UART1 RX) | Pin 5 (TX, PTC15) |
 | GND | Pin 1 (GND) |
 
-Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert keinen Strom für die Kamera; sie braucht ihre eigene Versorgung (USB oder VIN).
+Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert keinen Strom für die Kamera; sie braucht ihre eigene Versorgung (USB oder VIN, nie beides gleichzeitig).
 
-1. **Verbindungstest:** `Kamera/OpenMV/uart_test.py` in der OpenMV IDE starten, den K64 auf **LENKTEST** (DIP3 an). Erwartet:
-   - Der Servo pendelt.
-   - LED2 leuchtet.
+- **Pins an der Kamera:** Die Beschriftung (P4, P5, GND …) steht **neben** dem Pin, nicht direkt daran. Man verrutscht leicht um einen Pin. Mit dem Pinout-Bild von OpenMV vergleichen, P4/P5 liegen dort ganz außen (so am 02.12. verwechselt). Kamera-GND kann auch an jede andere Masse des Boards, z. B. J7 Pin 1.
+- **Pin 1 von J12 finden:** Durchgangsprüfer zwischen den Pins von J12 und Masse (z. B. J7 Pin 1). Der Pin mit Durchgang ist Pin 1 (GND), von dort weiterzählen.
+  Gegenprobe bei eingeschaltetem Board und laufender Firmware: Spannung jedes J12-Pins gegen Masse messen. Von Pin 1 aus ergibt das 0 V (GND) – nichts – nichts – **3,3 V** – **3,3 V** – nichts. Pin 4 (K64 empfängt, Pull-up) ist der 3,3-V-Pin näher an GND, Pin 5 (K64 sendet) der andere. Zeigt kein Pin 3,3 V, stimmt am Board oder an der Firmware etwas nicht.
+- **Reihenfolge:** Erst die Kamera einschalten (USB), dann den K64. Ausschalten umgekehrt: erst den K64, dann die Kamera abziehen. Sonst versorgt der K64 die ausgeschaltete Kamera über die Datenleitung mit.
+- **Servo** erst nach dem Kalibrieren (Abschnitt 7) anstecken. Vorher lenkt der Test bis an die ungeprüften Anschläge. Ob die Verbindung steht, zeigen auch ohne Servo LED2, das RTT-Log und die `$S`-Zeilen.
+
+0. **Kamera allein:** Nur P4 und P5 der Kamera mit einem Kabel verbinden, `Kamera/OpenMV/uart_schleife.py` starten. Im Terminal muss jede Sekunde `-> ok` stehen. Dann das Kabel wieder abziehen.
+1. **Verbindungstest:** Kamera an J12 anschließen, `Kamera/OpenMV/uart_test.py` in der OpenMV IDE starten, den K64 auf **LENKTEST** (DIP2 aus, DIP3 an, DIP1 aus). Erwartet:
+   - LED2 leuchtet. Alle 10 s meldet der Test 2 s lang „keine Linie“, dann blinkt LED2.
    - Das RTT-Log zeigt `Kamera 30Hz Linie …`.
-   - Im OpenMV-Terminal stehen die `$S,…`-Zeilen vom K64.
+   - Im OpenMV-Terminal stehen die `$S,…`-Zeilen vom K64 (statt `(nichts empfangen)`).
+   - Mit angestecktem, kalibriertem Servo: Der Servo pendelt.
+   - LED2 bleibt aus: Richtung Kamera → K64 fehlt (P4 → J12 Pin 4, GND, Baudrate). LED2 an, aber `(nichts empfangen)`: Richtung K64 → Kamera fehlt (J12 Pin 5 → P5).
 2. **Linienerkennung:** `Kamera/OpenMV/main.py` starten und das Auto in LENKTEST von Hand über die Strecke schieben. Die Räder müssen in die Kurve lenken.
+   Ohne Strecke geht es auch mit zwei Streifen schwarzem Klebeband auf hellem Boden oder weißem Papier, außen gemessen ca. 55 cm auseinander. Das Auto mittig dazwischen stellen und dann zur rechten Linie schieben oder nach rechts drehen. Die Räder müssen nach links lenken, also zurück zur Mitte.
    Lenken sie **falsch herum**, liegt es an einem von zwei Dingen:
    - Die Kamera hängt kopfüber → in `main.py` `BILD_DREHEN = True` setzen.
    - Links und rechts sind am Servo vertauscht → Schwenk-Test (Abschnitt 7).
@@ -198,7 +234,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 
 | Problem | Ursache / Abhilfe |
 |---|---|
-| J-Link findet nichts | Board ohne Strom, Kabel verdreht, falsches Gerät gewählt (`MK64FN1M0XXX12`) |
+| J-Link findet nichts | Board ohne Strom, Kabel verdreht (VTref ≈ 2,8 V + „Communication error … MDM-AP“: Stecker am J-Link umdrehen), falsches Gerät gewählt (`MK64FN1M0XXX12`) |
 | Debug startet, aber „No source available“ | Nur angehalten: *Resume* drücken |
 | Läuft mit Debugger, ohne aber nicht | `printf` im Code? (hängt ohne Debugger) → durch `log_line()` ersetzen |
 | LED1 blinkt dauernd schnell / Log: „Neustart kam vom Watchdog“ | Hauptschleife hängt (z. B. Endlosschleife im eigenen Code) |
@@ -234,7 +270,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 - Neu im Log: `Start-/Ziellinie Nr. n (seit der letzten x s)`, sobald die Kamera die Linie meldet (Flag-Bit 2). Das ist die Rundenzeit.
 - Kreuztest mit 5000 Nachrichten: Python-Code der Kamera ↔ C-Parser gleich.
 - Regelkreis-Simulation siehe Abschnitt 10.
-- **Noch nicht auf echter Hardware gelaufen.** Morgen also Schritt für Schritt nach Abschnitt 6–10 vorgehen.
+- **Auf echter Hardware (02.12.):** Die Firmware läuft auf dem Board. Die UART zur Kamera ist fehlerfrei (30 Nachrichten/s, 0 Fehler, 0 Lücken). Im LENKTEST folgt der Servo dem Testsignal von `uart_test.py`. Noch offen: Servo kalibrieren, DIP-Schalter prüfen, Fahrtregler (Betriebsart klären).
 
 ## 14. Nächste Schritte
 

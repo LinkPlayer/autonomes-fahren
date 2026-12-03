@@ -12,6 +12,11 @@
 # links/rechts, LED2 am Board leuchtet. Alle 10 s meldet der Test 2 s lang "keine Linie"
 # -> LED2 blinkt, der Servo bleibt stehen.
 # Im OpenMV-Terminal erscheinen die Statuszeilen des K64 ($S,...).
+#
+# Servo erst nach dem Kalibrieren (SERVO-KAL) anstecken, der Test lenkt bis an die Anschlaege.
+# Ohne Servo zeigen LED2, das RTT-Log und die $S-Zeilen, ob die Verbindung steht.
+# Erst die Kamera einschalten, dann den K64. Aus: erst K64, dann Kamera.
+# Vorher die Kamera allein pruefen: uart_schleife.py (P4 und P5 verbunden).
 
 import time
 from machine import UART

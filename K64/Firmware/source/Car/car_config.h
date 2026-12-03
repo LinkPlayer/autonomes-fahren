@@ -11,9 +11,12 @@
 /* ================================================================== */
 /* Lenkservo an J7 (FTM2 Kanal 0, Pin PTB18)                          */
 /* ================================================================== */
-#define SERVO_CENTER_US      1520  /* Raeder gerade  -> im Modus SERVO-KAL ermitteln   */
-#define SERVO_LEFT_US        1220  /* voll links, knapp VOR dem mechanischen Anschlag  */
-#define SERVO_RIGHT_US       1820  /* voll rechts, knapp VOR dem mechanischen Anschlag */
+/* Startwerte aus dem ersten Teamtest (Antrieb.c, 02.12.): Mitte 1350 us (1300 und 1400 lenken
+   sichtbar in entgegengesetzte Richtungen), +-190 us "recht weit, aber noch nicht am Anschlag".
+   Im Modus SERVO-KAL nachmessen; die Richtung mit dem Schwenk-Test (DIP4) von hinten pruefen. */
+#define SERVO_CENTER_US      1350  /* Raeder gerade  -> im Modus SERVO-KAL ermitteln   */
+#define SERVO_LEFT_US        1160  /* voll links, knapp VOR dem mechanischen Anschlag  */
+#define SERVO_RIGHT_US       1540  /* voll rechts, knapp VOR dem mechanischen Anschlag */
 /* Ob "links" kleinere oder groessere Werte braucht, haengt vom Einbau ab.
    LEFT darf also auch groesser als RIGHT sein. */
 #define SERVO_ABS_MIN_US      800  /* absolute Grenzen, auch im Kalibriermodus */
@@ -22,8 +25,14 @@
 
 /* ================================================================== */
 /* Fahrtregler (ESC) an J8 (FTM2 Kanal 1, Pin PTB19)                   */
-/* Der PULSAR B-30 ist ein Auto-Fahrtregler mit Vor-/Rueckwaerts:     */
-/* Stillstand = Mittelstellung (ca. 1500 us), nicht 1000 us!          */
+/* ACHTUNG, offen seit 02.12.: Der PULSAR B-30 kennt zwei Betriebsarten */
+/*  - Flugmodus (ab Werk): 1000 us = aus, nur vorwaerts. Er wird nur    */
+/*    scharf, wenn er beim Einschalten 1000 us sieht.                   */
+/*  - 4D-Modus (vor/zurueck): 1500 us = Stillstand, 1000 us = voll      */
+/*    rueckwaerts.                                                       */
+/* Diese Firmware rechnet mit dem 4D-Modus (Neutral 1500 us). Ist der   */
+/* Regler im Flugmodus schon scharf, sind 1500 us HALBES GAS. Bis das   */
+/* geklaert ist: Fahrtregler nicht an J8 (ANLEITUNG_K64, Abschnitt 1).  */
 /* ACHTUNG: rote Ader des ESC-Steckers NICHT auf J8 Pin 2 stecken.    */
 /* ================================================================== */
 #define ESC_NEUTRAL_US       1500  /* Stillstand. Muss der Regler beim Einschalten sehen. */
