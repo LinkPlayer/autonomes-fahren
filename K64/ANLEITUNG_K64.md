@@ -179,7 +179,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    - Mit angestecktem, kalibriertem Servo: Der Servo pendelt.
    - LED2 bleibt aus: Richtung Kamera → K64 fehlt (P4 → J12 Pin 4, GND, Baudrate). LED2 an, aber `(nichts empfangen)`: Richtung K64 → Kamera fehlt (J12 Pin 5 → P5).
 2. **Linienerkennung:** `Kamera/OpenMV/main.py` starten und das Auto in LENKTEST von Hand über die Strecke schieben. Die Räder müssen in die Kurve lenken.
-   Ohne Strecke geht es auch mit zwei Streifen schwarzem Klebeband auf hellem Boden oder weißem Papier, außen gemessen ca. 55 cm auseinander. Das Auto mittig dazwischen stellen und dann zur rechten Linie schieben oder nach rechts drehen. Die Räder müssen nach links lenken, also zurück zur Mitte.
+   Ohne Strecke geht es auch mit zwei Streifen schwarzem Klebeband auf hellem Boden oder weißem Papier, außen gemessen ca. 55 cm auseinander. Oder mit der **Teststrecke zum Ausdrucken**: `Kamera/Teststrecke/Teststrecke_A4.pdf` (10 Blätter A4 quer, ca. 1 m gerade Strecke, Anleitung auf Seite 1). Die Hinterräder stehen dabei schon auf dem Papier. Das Auto mittig stellen und dann zur rechten Linie schieben oder nach rechts drehen. Die Räder müssen nach links lenken, also zurück zur Mitte.
    Lenken sie **falsch herum**, liegt es an einem von zwei Dingen:
    - Die Kamera hängt kopfüber → in `main.py` `BILD_DREHEN = True` setzen.
    - Links und rechts sind am Servo vertauscht → Schwenk-Test (Abschnitt 7).

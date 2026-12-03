@@ -15,6 +15,7 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | `Kamera\Alter_Code_Analyse.md` | Analyse des Codes der alten Gruppen (Rapid-Cars) + Plan für unseren Kamera-Code |
 | `Kamera\OpenMV\` | Skripte für die Kamera: `viper_test.py`, `uart_test.py`, `main.py` (Linienerkennung v0), `pc_test\` |
 | `Kamera\Schnittstelle_Kamera_K64.md` | Protokoll Kamera ↔ K64 (`$L` / `$S`), Verkabelung |
+| `Kamera\Teststrecke\` | gerade Teststrecke zum Ausdrucken (A4), Erzeuger-Skript, Prüfung mit der Simulation |
 | `K64\` | `ANLEITUNG_K64.md` (installieren, flashen, kalibrieren, fahren) + `Firmware\source` (Code) + `Firmware\test` (PC-Tests) |
 | `CAD\` | Vierkant-Makro, Toleranzringe, Schnittbild |
 | `Simulation\` | Simulator + Auswertung (`ANLEITUNG_SIMULATION.md`), alte Mini-Simulation `sim_pid.py` |
@@ -202,6 +203,8 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 | `K64\Firmware\source\Car\car_app.c` | Fahrlogik ohne Hardware (von Firmware und Simulation benutzt) |
 | `Kamera\Kalibrierung\ANLEITUNG_WINDOWS.md` | Kalibrierung Schritt für Schritt |
 | `Kamera\Kalibrierung\ANALYSE.md` | Prüfung des Werkzeugs, Testergebnisse, Befunde |
+| `Kamera\Teststrecke\Teststrecke_A4.pdf` | 1 m gerade Strecke aus 10 Blättern A4 quer (55 cm, Linien 2 cm), Seite 1 = Anleitung + Legeplan |
+| `Kamera\Teststrecke\teststrecke_a4.py`, `pruefe_mit_simulation.py` | erzeugt das PDF (reportlab); prüft mit dem Kameramodell, ob `main.py` die Papierstrecke erkennt |
 | `Kamera\Kalibrierung\selbsttest_bilder.py` | künstliche Testbilder mit bekannter Wahrheit |
 | `Kamera\Kalibrierung\umbenennen.py` | Matten-Bilder 0000.bmp → a1.bmp … |
 | `Kamera\Kalibrierung\beispiel_pose_preview.jpg` | so sieht ein gutes Pose-Ergebnis aus |
@@ -258,3 +261,9 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Schwenk-Video ausgewertet: 1,5-s-Takt sauber, in der Tonspur kein Dauerbrummen an den Enden, Einschlag im Bild grob 30–35°. Die Richtung ist im Video nicht prüfbar (von vorne gefilmt, Schwenk lief schon) → Dylan prüft von hinten. Spiel: Die Mitte nach links/rechts unterscheidet sich um ≈ 3–4°. Das zweite Video (Rad von Hand bewegt) ist zu unscharf, um die Stelle zu finden.
   - Geändert: `car_config.h` 1355/1740/980. In `test_host.c` hingen zwei Prüfungen von „rechts = größere Pulse“ und von der Rundung ab, sie sind jetzt richtungsunabhängig (152/152). Simulation: wahre Mitte 1355, 850 µs für 70°, `servo_richtung = -1`. Außerdem `ERSATZ_CONFIG` (auch Kp 2,0) und `batch.py --lenkung` (nimmt den Ausschlag aus der Firmware statt fest 300 µs). DLL und Linux-Bibliothek neu gebaut.
   - Regressionstest vorher/nachher: nirgends mehr Spur verlassen (acht 0,45 vorher 1×). Oval im Mittel 36–46 statt 42–56 mm, acht 35–39 statt 36–52 mm, kurs und beispiel ±2 mm gleich.
+- **03.12.2026 (3):** Das Lenkspiel wird erst nach der Fahrt am 04.12. angegangen. Dylan hat kein schwarzes Klebeband, deshalb gibt es jetzt eine Teststrecke zum Ausdrucken (`Kamera\Teststrecke\`).
+  - Aufbau: 5 Reihen aus je 2 Blättern A4 quer, ca. 1 m. Die Blätter überlappen 1 cm in der Mitte und 1 cm zwischen den Reihen. Linien 2 cm, 17 mm vom Außenrand, außen 55 cm.
+  - Am PC nachgemessen: Linien bei 17,0–37,0 mm, Kontrollbalken 100,0 mm.
+  - Mit dem Kameramodell gerendert (Holzboden, Nähte, 5–12 mm Lücken in den Linien an den Blatträndern): `main.py` erkennt die Spur immer, ohne Kreuzung, mit den richtigen Vorzeichen (Auto 10 cm rechts → ca. −340 ‰).
+  - Wichtig: Das Papier muss schon unter dem Auto anfangen (Hinterräder auf Reihe 1). Beginnt es erst an der Vorderachse, sehen die unteren Bildzeilen den Boden, und manchmal kommt „keine Linie“.
+  - Damit lassen sich daheim prüfen: die Lenkrichtung im LENKTEST, `X_MITTE` (mittig: nah/mitte/fern zwischen −50 und +50) und ob die Kamera verdreht ist (Werte nach fern hin größer).
