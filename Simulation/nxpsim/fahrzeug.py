@@ -47,7 +47,8 @@ class FahrzeugParameter:
     hinten_grip_faktor: float = 1.1       #   (typische Abstimmung bei RC-Tourenwagen)
     laengs_steif: float = 8.0             # Laengssteifigkeit (Kraft/Gewicht pro Schlupf)
     # Antrieb (ESC + Motor)
-    esc_neutral_us: float = 1500.0        # WAHRE Neutralstellung
+    esc_neutral_us: float = 1000.0        # WAHRE Nullstellung: Pulsar B-30 ist ein Flugregler (1000 = aus)
+    esc_mit_bremse: bool = False          # Flugregler: kuerzere Pulse = aus (keine Bremse, kein Rueckwaerts)
     esc_richtung: int = 1                 # +1: vorwaerts = laengere Pulse
     esc_totzone_us: float = 30.0          # Totzone des Reglers um Neutral
     esc_voll_us: float = 500.0            # Abstand zu Neutral fuer Vollgas
@@ -124,7 +125,7 @@ class Fahrzeug:
         """ESC-Puls -> Gas 0..1 (vorwaerts) bzw. -1..0 (Bremse)."""
         P = self.p
         d = (self.esc_us - P.esc_neutral_us) * P.esc_richtung
-        if abs(d) <= P.esc_totzone_us:
+        if abs(d) <= P.esc_totzone_us or (d < 0 and not P.esc_mit_bremse):
             return 0.0
         g = (abs(d) - P.esc_totzone_us) / max(1.0, P.esc_voll_us - P.esc_totzone_us)
         return math.copysign(min(1.0, g), d)

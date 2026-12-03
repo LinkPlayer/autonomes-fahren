@@ -31,19 +31,20 @@
 
 /* ================================================================== */
 /* Fahrtregler (ESC) an J8 (FTM2 Kanal 1, Pin PTB19)                   */
-/* ACHTUNG, offen seit 02.12.: Der PULSAR B-30 kennt zwei Betriebsarten */
-/*  - Flugmodus (ab Werk): 1000 us = aus, nur vorwaerts. Er wird nur    */
-/*    scharf, wenn er beim Einschalten 1000 us sieht.                   */
-/*  - 4D-Modus (vor/zurueck): 1500 us = Stillstand, 1000 us = voll      */
-/*    rueckwaerts.                                                       */
-/* Diese Firmware rechnet mit dem 4D-Modus (Neutral 1500 us). Ist der   */
-/* Regler im Flugmodus schon scharf, sind 1500 us HALBES GAS. Bis das   */
-/* geklaert ist: Fahrtregler nicht an J8 (ANLEITUNG_K64, Abschnitt 1).  */
+/* Der PULSAR B-30 ist ein FLUGREGLER (Anleitung Pulsar B, 03.12.):     */
+/*  - Minimum (1000 us) = Motor aus. Nur wenn er das beim Einschalten   */
+/*    sieht, wird er scharf (Zellen-Pieptoene, dann "Beep--Beep").      */
+/*    Sieht er mehr, piept er immer weiter ("Gas nicht auf 0") und      */
+/*    bleibt aus. So war es am 03.12. mit 1500 us.                       */
+/*  - Laengere Pulse = mehr Gas, nur vorwaerts. Kein Rueckwaerts, keine */
+/*    Bremse: Beim Stopp rollt das Auto aus.                             */
+/*  - Wird er einmal auf einen anderen Gasweg kalibriert, hier anpassen.*/
 /* ACHTUNG: rote Ader des ESC-Steckers NICHT auf J8 Pin 2 stecken.    */
 /* ================================================================== */
-#define ESC_NEUTRAL_US       1500  /* Stillstand. Muss der Regler beim Einschalten sehen. */
-#define ESC_FWD_SIGN          (+1) /* +1: vorwaerts = laengere Pulse, -1: kuerzere Pulse */
-#define ESC_FWD_START_US       60  /* Abstand zu NEUTRAL, ab dem der Motor dreht (Totzone) */
+#define ESC_NEUTRAL_US       1000  /* Motor aus (Gas-Minimum). Muss der Regler beim Einschalten sehen. */
+#define ESC_FWD_SIGN          (+1) /* +1 lassen: beim Flugregler sind kuerzere Pulse nur "aus".
+                                      Dreht der Motor falsch herum: zwei Motorkabel tauschen. */
+#define ESC_FWD_START_US       60  /* Abstand zu NEUTRAL, ab dem das Auto faehrt (Teamtest: 60-70) */
 #define ESC_FWD_MAX_US        150  /* hoechster Abstand zu NEUTRAL = Vollgas fuer uns.
                                       Fuer die ersten Tests klein lassen! (max. 500) */
 #define ESC_ARM_MS           3000  /* nach dem Einschalten so lange nur NEUTRAL senden */

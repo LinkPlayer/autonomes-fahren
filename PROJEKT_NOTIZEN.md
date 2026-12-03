@@ -32,7 +32,7 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 |---|---|---|
 | Chassis | Carten M210R (NBA101), 1:10 M-Chassis 4WD | laut `footprint.json`: Radstand 210 mm, Spur vorn 145 / hinten 141 mm (Radmitte), Rad 53 × 25 mm |
 | Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; **kalibriert 03.12. (Dylan):** Anschläge 1780 µs (links) / 930 µs (rechts), **größere Pulse = links**, Mitte 1355 µs (Mitte der Anschläge, Augenmaß ≈ 1350), Grenzen 1740/980 µs (dort ruhig); ≈ 12 µs/° (Annahme Anschlag = 35°) → Grenzen ≈ 31°. Die ±190 µs aus dem Teamtest wären nur ≈ 15° gewesen. Bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
-| Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **Betriebsart offen (02.12.):** ab Werk Flugmodus (1000 µs = aus, nur vorwärts), umkalibrierbar auf 4D-Modus (1500 µs = Stillstand, 1000 µs = voll rückwärts). Die Firmware rechnet mit 4D → bis zur Klärung Regler nicht an J8. Teamtest im Flugmodus: fährt ab ca. +60–70 µs, +150 und +200 µs schon deutlich verschieden. Rote ESC-Ader nicht an J8 Pin 2 |
+| Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **Flugregler (geklärt 03.12.):** 1000 µs = aus, längere Pulse = vorwärts, kein Rückwärts, keine Bremse. Wird nur scharf, wenn er beim Einschalten 1000 µs sieht; mit 1500 µs piept er rhythmisch weiter. Die Firmware sendet seit 03.12. 1000 µs als „aus“. Teamtest: fährt ab ca. +60–70 µs, +150 und +200 µs schon deutlich verschieden. Rote ESC-Ader nicht an J8 Pin 2 |
 | Akku | LiPo 3S 3000 mAh, XT60 | |
 | Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4); Lenkservo an **Servo1 = J7**, Fahrtregler an **Servo2 = J8** (so verkabelt und so in der Firmware) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Spannung von J2 (über 1 Ω)**; bei uns Wandler 7,3 V → Servo direkt an J7 ok (ohne Wandler wäre es die Akkuspannung!) Schaltplan: gitbook-nxpcup (hardware-reference) |
 | Kamera | OpenMV Cam RT1062 (NXP, regelkonform) + Ultra-Weitwinkel M12, 1,7 mm | Sichtfeld laut Quellen 100–180°, mit OV5640 grob 120° × 90° → Kalibrierung misst es |
@@ -116,7 +116,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - Sicherheit: 3 s Neutral nach Start, Not-Stopp (Taster, DIP1, Kamera-Timeout, Linie weg, Moduswechsel), Gas-Rampe, harte Grenzen, Watchdog 200 ms.
 - Log: SEGGER RTT → „J-Link RTT Viewer“ (kein printf!).
 - Geprüft: ARM-Build (clang, 14 KB), 117 PC-Tests, Kreuztest Python↔C, Regelkreis-Simulation (Oval R 0,5–0,8 m, 1–2 m/s: max. 6 cm Abweichung). **Noch nie auf echter Hardware gelaufen.**
-- Startwerte: Servo **1355/1740/980 µs** (Mitte/links/rechts, kalibriert 03.12.; vorher 1350/1160/1540 aus dem Teamtest), ESC Neutral 1500 (nur im 4D-Modus richtig, siehe 02.12.), Start +60, Max +150 µs, ~~Kp 1,2~~ **Kp 2,0** (seit 30.11., aus der Simulation), Kd 0,08 s.
+- Startwerte: Servo **1355/1740/980 µs** (Mitte/links/rechts, kalibriert 03.12.; vorher 1350/1160/1540 aus dem Teamtest), ESC aus = 1000 µs (Flugregler, seit 03.12.; vorher 1500), Start +60, Max +150 µs, ~~Kp 1,2~~ **Kp 2,0** (seit 30.11., aus der Simulation), Kd 0,08 s.
 - **v0.2 (30.11.):** Die ganze Fahrlogik steckt jetzt in `Car\car_app.c` (ohne Hardware: Kamera-Nachrichten, Regler, Start/Stopp, Status `$S`, Log). `car_main.c` liest nur noch Eingänge und setzt Ausgänge. So läuft dieselbe Logik in der Simulation. 148 PC-Tests, ARM-Build 14 KB.
 - Kamera v0 (`Kamera\OpenMV\main.py`): Zeilensuche von unten (viper, sonst Python), Zeilen 210/160/120 ≈ 25/42/66 cm vor der Hinterachse; mit künstlichen Fisheye-Bildern getestet (`pc_test\strecke_sim.py`). Kreuzungs-Flag nur Versuch.
 
@@ -167,7 +167,8 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [x] J-Link-Test bestanden (02.12.): SW-DP 0x2BA01477, Cortex-M4 erkannt
 - [ ] MCUXpresso-Projekt anlegen, Firmware flashen, erster Test (ANLEITUNG_K64 Abschn. 4–6)
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
-- [ ] **Betriebsart des Fahrtreglers klären** (Flug- oder 4D-Modus, Teammitglied fragen) und Firmware/Regler angleichen. Bis dahin Regler nicht an J8, beim Flashen Regler ab
+- [x] **Betriebsart des Fahrtreglers geklärt (03.12.):** Flugregler, Firmware auf 1000 µs = aus umgestellt. Beim Flashen weiterhin Regler ab (ein anderes Programm mit 1500 µs wäre halbes Gas).
+- [ ] Motortest mit der neuen Firmware: wird der Regler scharf? Ab welchem Wert dreht das Rad (`ESC_FWD_START_US`)? Richtung prüfen.
 - [x] Servo kalibriert (03.12.): 1355/1740/980 µs, größere Pulse = links, Schwenk-Test ohne Brummen
 - [x] Richtung bestätigt (03.12.): Im LENKTEST auf der Papierstrecke lenkt das Auto in beiden Videos zurück zur Mitte (ganze Kette Kamera → K64 → Servo)
 - [ ] **Zucken beim Geradestehen** klären: Aufnahme im LENKTEST auf der Papierstrecke (SD-Karte, `auto_NNN`) in `auswertung.py` ansehen: In welchen Bildern springen die Werte, welche Kanten findet `main.py` dort? Auf der echten Strecke prüfen, ob es dort auch auftritt
@@ -298,3 +299,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - **Nach dem Einschalten war das Auto längere Zeit „tot“, und es wurde nichts aufgenommen.** Wahrscheinlich hielt die SD-Karte die Kamera auf: `os.statvfs` zählt bei FAT32 unter Umständen die ganze Zuordnungstabelle durch (Sekunden bei 16–32 GB). Oder Ordner und Dateien ließen sich auf der vermutlich beschädigten Karte erst nach Fehlversuchen anlegen. In der Zeit schickt die Kamera nichts.
   - Geändert: `AUFNAHME = 0` ist jetzt Standard, nur zur Fehlersuche einschalten (mit frisch formatierter oder neuer Karte). Kein `statvfs` mehr; die Anlegezeit wird ausgegeben. Aufgenommen wird jetzt in FAHREN (auch stehend) und LENKTEST, also immer, wenn die Kamera lenkt. Vorher nur in LENKTEST/Countdown/Fahrt; in FAHREN BEREIT kam deshalb keine Aufnahme zustande.
   - Am Ersatz getestet: aus, an, keine Karte, Schreibfehler. Regressionstest unverändert.
+- **03.12.2026 (9):** Motortest: Die Räder drehen bei keiner Poti-Stellung, der Fahrtregler piept rhythmisch (ca. 2× pro Sekunde). Die Anleitung des Pulsar B ist eine für Flugmodelle: Dauerndes Piepen heißt dort „Gashebel nicht auf 0“, das Umkehrkabel dient nur zum Bremsen nach der Landung, einen Vor/Rück-Modus mit Neutral in der Mitte gibt es nicht. Zusammen mit dem Teamtest vom 02.12. (scharf mit 1000 µs, dreht ab +60–70 µs) ist die Betriebsart damit geklärt: **Flugregler, 1000 µs = aus.** Der „4D-Modus“ aus den Notizen vom 02.12. war vermutlich das Umkehrkabel. Unsere Firmware schickte 1500 µs, deshalb wurde der Regler nie scharf (sicher, aber ohne Antrieb).
+  - Geändert: `ESC_NEUTRAL_US` 1000 (vorher 1500), Kommentare in `car_config.h`, Simulation (Fahrzeug: Nullpunkt 1000, kürzere Pulse = aus statt Bremse), ANLEITUNG_K64 (Abschnitt 1, 8, Fehlertabelle), README, CLAUDE.md.
+  - PC-Tests 152/152. Regressionstest unverändert (das Gas wird relativ zum Nullpunkt gerechnet). DLL neu gebaut.
+  - Weiter gilt: beim Flashen Fahrtregler ab. Ist er scharf und startet ein Programm mit 1500 µs, läuft der Motor mit halbem Gas.

@@ -48,7 +48,7 @@ def k64():
     k = k64.K64(0)
     aus = k.tick(10, k64.Bedienung())
     k.close()
-    if aus["servo_us"] < 1000 or aus["esc_us"] != 1500:
+    if aus["servo_us"] < 800 or aus["esc_us"] != k64.firmware_config()["esc_neutral"]:
         raise RuntimeError("unerwartete Ausgaben: %s" % aus)
     i = k64.INFO
     if i.get("warnung"):
