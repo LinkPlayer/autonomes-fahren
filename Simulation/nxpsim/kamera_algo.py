@@ -22,7 +22,7 @@ MAIN_PY = os.environ.get("NXPSIM_MAIN_PY") or os.path.normpath(
     os.path.join(HIER, "..", "..", "Kamera", "OpenMV", "main.py"))
 
 PARAMETER = ["X_MITTE", "Y_START", "Y_ENDE", "SCHRITT", "SCHWELLE", "KONTRAST", "MIN_BREITE", "HALB_MAX",
-             "LUECKE_MIN", "ZIEL_BIS",
+             "LUECKE_MIN", "ZIEL_BIS", "NEUSTART_TOL", "NEUSTART_BREITE",
              "Y_NAH", "Y_MITTE", "Y_FERN"]
 
 # X_MITTE in main.py gilt fuer das echte Auto (gemessene Einbaulage der Kamera). Die Kamera der
