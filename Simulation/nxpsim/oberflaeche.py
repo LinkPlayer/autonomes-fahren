@@ -932,7 +932,8 @@ class Betrachter(Armaturenbrett):
                                               if g("stop", 0) else ""),
                   "         Servo %4.0f us   Fahrtregler %4.0f us   LEDs %s" % (
                       g("servo_us"), g("esc_us"), _leds(int(g("leds", 0)))),
-                  "         e=%+.3f  u=%+.3f  Kp=%.2f Kd=%.3f" % (g("err"), g("steer"), g("kp"), g("kd"))]
+                  "         e=%+.3f  u=%+.3f" % (g("err"), g("steer")) +
+                  ("  Kp=%.2f Kd=%.3f" % (g("kp"), g("kd")) if np.isfinite(g("kp")) else "")]
             if "v" in f.t:
                 z += ["", "Auto     v %.2f m/s  Raeder %.2f m/s  Schlupf %3.0f %%  quer %.2f g" % (
                     g("v"), g("v_rad"), 100 * g("schlupf"), g("quer_g")),

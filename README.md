@@ -37,7 +37,7 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 | Steuerung | NXP Cup MainBoard V2.0 HE-ARC (RDDRONE-CUPK64, MK64FN1M0VLL12), J-Link EDU mini |
 | Kamera | OpenMV Cam RT1062 + Ultra-Weitwinkel-Objektiv, auf Carbon-Vierkantrohr 8 × 8 mm |
 | Lenkung | AGF-RC B45BHL V2 (digital, 4,8–8,4 V) |
-| Antrieb | Pichler Boost 18S + Pichler PULSAR B-30 (Auto-Fahrtregler mit Vor/Rück) |
+| Antrieb | Pichler Boost 18S + Pichler PULSAR B-30 (Flugregler: 1000 µs = aus, nur vorwärts) |
 | Akku | LiPo 3S |
 
 ## Ordnerstruktur
@@ -107,7 +107,7 @@ Das Kalibrierwerkzeug „Rapid3r“ stammt von einem anderen Team und ist **nich
 - Auf den Servosteckern **J7/J8 liegt am mittleren Pin die Spannung von J2**. Bei uns sitzt ein Spannungswandler zwischen Akku und Board (7,3 V), damit passt das für den Servo (4,8–8,4 V). **Ohne Wandler** wäre es die Akkuspannung (3S: bis 12,6 V) – dann Servo separat versorgen.
 - Der K64 sieht nur die 7,3 V des Wandlers, **nicht den Akku**. Den LiPo über den Tiefentladeschutz des Fahrtreglers oder einen LiPo-Warner überwachen.
 - Die rote Ader des Fahrtreglers **nicht** an J8 anschließen.
-- Der PULSAR B-30 steht bei **ca. 1500 µs** still, nicht bei 1000 µs.
+- Der PULSAR B-30 ist ein Flugregler: **1000 µs = Motor aus**, längere Pulse = vorwärts. 1500 µs wären schon halbes Gas. Kein Rückwärts, keine Bremse.
 - Erste Motortests nur mit **Rädern in der Luft**. **DIP1** ist der Motorschalter.
 
 ## Zusammenarbeit

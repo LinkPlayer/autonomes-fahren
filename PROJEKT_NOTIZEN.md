@@ -13,8 +13,9 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | `Rapid3r-Kamera-Kalibrierung\` | Kalibrierwerkzeug der anderen Gruppe – **nicht verändern** (nur `out\`, `aufnahmen\`, `selbsttest\` entstehen darin beim Benutzen) |
 | `Kamera\Kalibrierung\` | unsere Anleitung (Windows), Analyse, Selbsttest-Skript, Umbenenn-Skript, später `Ergebnisse\` |
 | `Kamera\Alter_Code_Analyse.md` | Analyse des Codes der alten Gruppen (Rapid-Cars) + Plan für unseren Kamera-Code |
-| `Kamera\OpenMV\` | Skripte für die Kamera: `viper_test.py`, `uart_test.py`, `main.py` (Linienerkennung v0), `pc_test\` |
+| `Kamera\OpenMV\` | Skripte für die Kamera: `viper_test.py`, `uart_test.py`, `main.py` (Linienerkennung v0, Aufnahme auf SD-Karte), `pc_test\` |
 | `Kamera\Schnittstelle_Kamera_K64.md` | Protokoll Kamera ↔ K64 (`$L` / `$S`), Verkabelung |
+| `Kamera\Teststrecke\` | gerade Teststrecke zum Ausdrucken (A4), Erzeuger-Skript, Prüfung mit der Simulation |
 | `K64\` | `ANLEITUNG_K64.md` (installieren, flashen, kalibrieren, fahren) + `Firmware\source` (Code) + `Firmware\test` (PC-Tests) |
 | `CAD\` | Vierkant-Makro, Toleranzringe, Schnittbild |
 | `Simulation\` | Simulator + Auswertung (`ANLEITUNG_SIMULATION.md`), alte Mini-Simulation `sim_pid.py` |
@@ -30,15 +31,15 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | Bereich | Teil | Notizen |
 |---|---|---|
 | Chassis | Carten M210R (NBA101), 1:10 M-Chassis 4WD | laut `footprint.json`: Radstand 210 mm, Spur vorn 145 / hinten 141 mm (Radmitte), Rad 53 × 25 mm |
-| Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; Mitte ≈ 1350 µs, ±190 µs lenkt „recht weit, nicht am Anschlag“ (Teamtest 02.12., 100 Hz); bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
-| Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **Betriebsart offen (02.12.):** ab Werk Flugmodus (1000 µs = aus, nur vorwärts), umkalibrierbar auf 4D-Modus (1500 µs = Stillstand, 1000 µs = voll rückwärts). Die Firmware rechnet mit 4D → bis zur Klärung Regler nicht an J8. Teamtest im Flugmodus: fährt ab ca. +60–70 µs, +150 und +200 µs schon deutlich verschieden. Rote ESC-Ader nicht an J8 Pin 2 |
+| Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; **kalibriert 03.12. (Dylan):** Anschläge 1780 µs (links) / 930 µs (rechts), **größere Pulse = links**, Mitte 1355 µs (Mitte der Anschläge, Augenmaß ≈ 1350), Grenzen 1740/980 µs (dort ruhig); ≈ 12 µs/° (Annahme Anschlag = 35°) → Grenzen ≈ 31°. Die ±190 µs aus dem Teamtest wären nur ≈ 15° gewesen. Bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
+| Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **Flugregler (geklärt 03.12.):** 1000 µs = aus, längere Pulse = vorwärts, kein Rückwärts, keine Bremse. Wird nur scharf, wenn er beim Einschalten 1000 µs sieht; mit 1500 µs piept er rhythmisch weiter. Die Firmware sendet seit 03.12. 1000 µs als „aus“. Teamtest: fährt ab ca. +60–70 µs, +150 und +200 µs schon deutlich verschieden. Rote ESC-Ader nicht an J8 Pin 2 |
 | Akku | LiPo 3S 3000 mAh, XT60 | |
 | Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4); Lenkservo an **Servo1 = J7**, Fahrtregler an **Servo2 = J8** (so verkabelt und so in der Firmware) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Spannung von J2 (über 1 Ω)**; bei uns Wandler 7,3 V → Servo direkt an J7 ok (ohne Wandler wäre es die Akkuspannung!) Schaltplan: gitbook-nxpcup (hardware-reference) |
 | Kamera | OpenMV Cam RT1062 (NXP, regelkonform) + Ultra-Weitwinkel M12, 1,7 mm | Sichtfeld laut Quellen 100–180°, mit OV5640 grob 120° × 90° → Kalibrierung misst es |
 | Kameramast | Carbon-Vierkantrohr 8×8 / 7×7 | gemessen 8,02 / 6,92 mm, Länge 329 mm |
 | Sensorik | 2× Hall SS443R, VL53L1X ToF, IMU SEN0142, PIM453 | Hall → Geschwindigkeit (wird **erst spät montiert** → bis dahin Tempo aus dem Kamerabild); ToF → Stopp vor Hindernis |
 | auf dem Board | **Gyro U27 FXAS21002C** (I2C0, 0x20), **Beschleunigung/Kompass U5 FXOS8700CQ** (I2C0, 0x1E) | beide bestückt (Dylan, 30.11.; U5 ist auf der Platine nicht beschriftet). In der Firmware noch nicht benutzt |
-| Lenkung (gemessen) | Spiel vorn ca. 3 mm am Reifen bei stehendem Servo; **max. Einschlag ca. 35° je Seite** (70° gesamt, Geodreieck, 30.11.) | ≈ 6° Spiel gesamt; wenn der Servo dreht, folgen die Räder direkt. In der Simulation als „Nachgeben unter Last“ modelliert |
+| Lenkung (gemessen) | Spiel vorn ca. 3 mm am Reifen bei stehendem Servo; **max. Einschlag ca. 35° je Seite** (70° gesamt, Geodreieck, 30.11.) | ≈ 6° Spiel gesamt; wenn der Servo dreht, folgen die Räder direkt. In der Simulation als „Nachgeben unter Last“ modelliert. **03.12.:** Dylan findet die Lenkung „sehr locker“. Im Schwenk-Video liegt die Mitte nach einem Schwenk von links ca. 3–4° anders als nach einem von rechts. Wo das Spiel sitzt, ist noch offen (Video zu unscharf) |
 | Bedienung | Potis, DIP, I2C-Display, NeoPixel, HC-06 | Potis → Reglerwerte an der Strecke; HC-06 nur beim Testen |
 | Sonstiges | 2× DFR0379, ruthex M3 | Servo braucht eigene starke Versorgung. **Kein Not-Aus-Schalter** verbaut, nur ein Kippschalter für die Versorgung (Dylan, 01.12.) |
 
@@ -115,7 +116,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - Sicherheit: 3 s Neutral nach Start, Not-Stopp (Taster, DIP1, Kamera-Timeout, Linie weg, Moduswechsel), Gas-Rampe, harte Grenzen, Watchdog 200 ms.
 - Log: SEGGER RTT → „J-Link RTT Viewer“ (kein printf!).
 - Geprüft: ARM-Build (clang, 14 KB), 117 PC-Tests, Kreuztest Python↔C, Regelkreis-Simulation (Oval R 0,5–0,8 m, 1–2 m/s: max. 6 cm Abweichung). **Noch nie auf echter Hardware gelaufen.**
-- Startwerte: Servo 1350/1160/1540 µs (aus dem Teamtest, kalibrieren!), ESC Neutral 1500 (nur im 4D-Modus richtig, siehe 02.12.), Start +60, Max +150 µs, ~~Kp 1,2~~ **Kp 2,0** (seit 30.11., aus der Simulation), Kd 0,08 s.
+- Startwerte: Servo **1355/1740/980 µs** (Mitte/links/rechts, kalibriert 03.12.; vorher 1350/1160/1540 aus dem Teamtest), ESC aus = 1000 µs (Flugregler, seit 03.12.; vorher 1500), Start +60, Max +150 µs, ~~Kp 1,2~~ **Kp 2,0** (seit 30.11., aus der Simulation), Kd 0,08 s.
 - **v0.2 (30.11.):** Die ganze Fahrlogik steckt jetzt in `Car\car_app.c` (ohne Hardware: Kamera-Nachrichten, Regler, Start/Stopp, Status `$S`, Log). `car_main.c` liest nur noch Eingänge und setzt Ausgänge. So läuft dieselbe Logik in der Simulation. 148 PC-Tests, ARM-Build 14 KB.
 - Kamera v0 (`Kamera\OpenMV\main.py`): Zeilensuche von unten (viper, sonst Python), Zeilen 210/160/120 ≈ 25/42/66 cm vor der Hinterachse; mit künstlichen Fisheye-Bildern getestet (`pc_test\strecke_sim.py`). Kreuzungs-Flag nur Versuch.
 
@@ -166,8 +167,15 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [x] J-Link-Test bestanden (02.12.): SW-DP 0x2BA01477, Cortex-M4 erkannt
 - [ ] MCUXpresso-Projekt anlegen, Firmware flashen, erster Test (ANLEITUNG_K64 Abschn. 4–6)
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
-- [ ] **Betriebsart des Fahrtreglers klären** (Flug- oder 4D-Modus, Teammitglied fragen) und Firmware/Regler angleichen. Bis dahin Regler nicht an J8, beim Flashen Regler ab
-- [ ] Servo kalibrieren (SERVO-KAL), Richtung mit Schwenk-Test von hinten prüfen, ESC einrichten (MOTORTEST, Räder in der Luft)
+- [x] **Betriebsart des Fahrtreglers geklärt (03.12.):** Flugregler, Firmware auf 1000 µs = aus umgestellt. Beim Flashen weiterhin Regler ab (ein anderes Programm mit 1500 µs wäre halbes Gas).
+- [ ] Motortest mit der neuen Firmware: wird der Regler scharf? Ab welchem Wert dreht das Rad (`ESC_FWD_START_US`)? Richtung prüfen.
+- [ ] Stetigkeitsprüfung in `auswerten` (main.py): Die Toleranz 4 + d wächst mit der Lücke. Nach großen Lücken begrenzen, damit Kanten aus der Umgebung nicht als Spur gelten (Screenshot 03.12., siehe Verlauf). Mit Regressionstest prüfen.
+- [x] Servo kalibriert (03.12.): 1355/1740/980 µs, größere Pulse = links, Schwenk-Test ohne Brummen
+- [x] Richtung bestätigt (03.12.): Im LENKTEST auf der Papierstrecke lenkt das Auto in beiden Videos zurück zur Mitte (ganze Kette Kamera → K64 → Servo)
+- [ ] **Zucken beim Geradestehen** klären: Aufnahme im LENKTEST auf der Papierstrecke (SD-Karte, `auto_NNN`) in `auswertung.py` ansehen: In welchen Bildern springen die Werte, welche Kanten findet `main.py` dort? Auf der echten Strecke prüfen, ob es dort auch auftritt
+- [ ] **Lenkspiel finden und verringern** (Rad bei stehendem Servo bewegen, Kette Rad → Servo absuchen; Gegenprobe ohne Servo). Vorher/nachher an der Reifenkante messen, Ziel < 1 mm. Danach `lenkungsspiel_grad` in der Simulation anpassen
+- [ ] Lenkwinkel an den Grenzen 1740/980 mit dem Geodreieck messen → `servo_us_pro_grad` in der Simulation
+- [ ] ESC einrichten (MOTORTEST, Räder in der Luft), erst nach der Klärung der Betriebsart
 - [x] Kamera RT1062 startete nach einem fehlgeschlagenen Update nicht mehr (01.12.) → läuft wieder nach mehrmaligem Neu-Anstecken mit anderen Kabeln (siehe Verlauf 01.12. (4) und (5))
 - [ ] Kamera: `uart_test.py` (Verbindung), dann `main.py`, `X_MITTE` einstellen, Bildrate prüfen
 - [ ] Erste Fahrt „0“ (FAHREN), Kp/Kd mit Poti 2 einstellen und in `car_config.h` übernehmen
@@ -198,6 +206,8 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 | `K64\Firmware\source\Car\car_app.c` | Fahrlogik ohne Hardware (von Firmware und Simulation benutzt) |
 | `Kamera\Kalibrierung\ANLEITUNG_WINDOWS.md` | Kalibrierung Schritt für Schritt |
 | `Kamera\Kalibrierung\ANALYSE.md` | Prüfung des Werkzeugs, Testergebnisse, Befunde |
+| `Kamera\Teststrecke\Teststrecke_A4.pdf` | 1 m gerade Strecke aus 10 Blättern A4 quer (55 cm, Linien 2 cm), Seite 1 = Anleitung + Legeplan |
+| `Kamera\Teststrecke\teststrecke_a4.py`, `pruefe_mit_simulation.py` | erzeugt das PDF (reportlab); prüft mit dem Kameramodell, ob `main.py` die Papierstrecke erkennt |
 | `Kamera\Kalibrierung\selbsttest_bilder.py` | künstliche Testbilder mit bekannter Wahrheit |
 | `Kamera\Kalibrierung\umbenennen.py` | Matten-Bilder 0000.bmp → a1.bmp … |
 | `Kamera\Kalibrierung\beispiel_pose_preview.jpg` | so sieht ein gutes Pose-Ergebnis aus |
@@ -247,3 +257,56 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Schwenk-Test: Erst DIP4, dann DIP2. So beginnt er immer links (am PC mit `car_logic.c` geprüft).
   - Richtungstest mit Kamera ohne Strecke: zwei Klebestreifen (Abschnitt 9).
   - Nebenbei: Dylans alte microSD aus einem Raspberry Pi ließ sich am eigenen PC nicht formatieren (auch nicht mit SD Card Formatter). Gerade wird sie an einem anderen Rechner formatiert.
+- **03.12.2026 (2):** Dylan hat den Servo kalibriert (SERVO-KAL).
+  - Anschläge 1780 µs (links) und 930 µs (rechts). Größere Pulse lenken also nach **links**, anders als bisher angenommen. Das passt zum Kommentar im Teamtest („1300 zu weit rechts, 1400 zu weit links“).
+  - Grenzen 1740/980 µs, dort ist der Servo ruhig. Die Mitte ist wegen des Spiels nur grob zu sehen (≈ 1350). Deshalb nehmen wir die Mitte der Anschläge: 1355. Das Spiel hebt sich an den Anschlägen auf.
+  - **Erkenntnis:** Der Lenkbereich ist etwa doppelt so groß wie die ±190 µs aus dem Teamtest. Mit ±190 µs hätte Otto nur ≈ 15° eingeschlagen, die engen Kurven (R 0,475 m) brauchen ≈ 24°. Jetzt sind es ≈ 31° (≈ 12 µs/°, Annahme Anschlag = 35°). Das ist pro Reglerbefehl etwa so viel wie bisher in der Simulation (30°). Kp 2,0 bleibt der Startwert.
+  - Schwenk-Video ausgewertet: 1,5-s-Takt sauber, in der Tonspur kein Dauerbrummen an den Enden, Einschlag im Bild grob 30–35°. Die Richtung ist im Video nicht prüfbar (von vorne gefilmt, Schwenk lief schon) → Dylan prüft von hinten. Spiel: Die Mitte nach links/rechts unterscheidet sich um ≈ 3–4°. Das zweite Video (Rad von Hand bewegt) ist zu unscharf, um die Stelle zu finden.
+  - Geändert: `car_config.h` 1355/1740/980. In `test_host.c` hingen zwei Prüfungen von „rechts = größere Pulse“ und von der Rundung ab, sie sind jetzt richtungsunabhängig (152/152). Simulation: wahre Mitte 1355, 850 µs für 70°, `servo_richtung = -1`. Außerdem `ERSATZ_CONFIG` (auch Kp 2,0) und `batch.py --lenkung` (nimmt den Ausschlag aus der Firmware statt fest 300 µs). DLL und Linux-Bibliothek neu gebaut.
+  - Regressionstest vorher/nachher: nirgends mehr Spur verlassen (acht 0,45 vorher 1×). Oval im Mittel 36–46 statt 42–56 mm, acht 35–39 statt 36–52 mm, kurs und beispiel ±2 mm gleich.
+- **03.12.2026 (3):** Das Lenkspiel wird erst nach der Fahrt am 04.12. angegangen. Dylan hat kein schwarzes Klebeband, deshalb gibt es jetzt eine Teststrecke zum Ausdrucken (`Kamera\Teststrecke\`).
+  - Aufbau: 5 Reihen aus je 2 Blättern A4 quer, ca. 1 m. Die Blätter überlappen 1 cm in der Mitte und 1 cm zwischen den Reihen. Linien 2 cm, 17 mm vom Außenrand, außen 55 cm.
+  - Am PC nachgemessen: Linien bei 17,0–37,0 mm, Kontrollbalken 100,0 mm.
+  - Mit dem Kameramodell gerendert (Holzboden, Nähte, 5–12 mm Lücken in den Linien an den Blatträndern): `main.py` erkennt die Spur immer, ohne Kreuzung, mit den richtigen Vorzeichen (Auto 10 cm rechts → ca. −340 ‰).
+  - Wichtig: Das Papier muss schon unter dem Auto anfangen (Hinterräder auf Reihe 1). Beginnt es erst an der Vorderachse, sehen die unteren Bildzeilen den Boden, und manchmal kommt „keine Linie“.
+  - Damit lassen sich daheim prüfen: die Lenkrichtung im LENKTEST, `X_MITTE` (mittig: nah/mitte/fern zwischen −50 und +50) und ob die Kamera verdreht ist (Werte nach fern hin größer).
+- **03.12.2026 (4):** Lenktest auf der Papierstrecke, zwei Videos von Dylan, Bild für Bild ausgewertet.
+  - **Richtung stimmt.** Wird das Auto gedreht, lenken die Räder gegen. Steht es links an der Linie, lenken sie nach rechts. Damit ist „größere Pulse = links“ über die ganze Kette bestätigt.
+  - **Zucken beim Geradestehen:** Das Auto stand still. Trotzdem zucken die Räder 3–6× pro Sekunde für ca. 0,1 s zur selben Seite und wieder zurück, im Bildmaß ca. 8°. Das passt zu Ausreißern in einzelnen Kamerabildern. Der Regler verstärkt sie: Ein Ausreißer Δe ergibt im selben Bild u ≈ 3,5·Δe (P 2·Δe, D ≈ 1,5·Δe), im nächsten Bild D ≈ −0,9·Δe. Ist das Auto stärker gedreht, steht u an der Grenze ±1, dann sieht man es nicht.
+  - Verdacht: Nähte des Papiers. Die Mittelnaht liegt genau am Startpunkt der Zeilensuche, eine Schattennaht dort gibt eine falsche Kante auf einer Seite, also einseitige Zucker. Im zweiten Video hängt außerdem ein schwarzes Kabel vor dem Auto im Kamerabild. Die Linien sind grau statt schwarz gedruckt (im Handyvideo ca. 50 % der Papierhelligkeit; reicht für `KONTRAST` 70 %).
+  - Simulation: Schwache Nähte (−18 bzw. −60 Helligkeit) sind unkritisch. Dunkle Schattennähte (−100, 2 mm) werden als Kante genommen, dann springen die Werte um bis zu ±1000 ‰.
+  - Getestet und **nicht übernommen:** Median aus 3 Kamerawerten im K64. Er kostet ein Bild Verzögerung, im Regressionstest verlässt das Auto dann auf der Acht bei 0,35 und 0,45 die Spur (vorher nie). Erst die Ursache im Bild finden.
+- **03.12.2026 (5):** Die Kamera läuft jetzt ohne USB vom Board aus, mit SD-Karte. **Aufnahme in `main.py` eingebaut** (Dylans Wunsch, um das Zucken zu finden).
+  - Gespeichert wird im Format `nxp-fahrt/1`: Rohbilder `bilder.u8`, `bilder.csv` mit Zeit, Werten, `$L`, letzter `$S`-Zeile, Rechen- und Schreibzeit, dazu `meta.json` mit den Kamera-Parametern. Ziel: SD-Karte `/sdcard/fahrten/auto_NNN` (Firmware 5: SD unter `/sdcard`, interner Speicher `/flash`, nachgesehen in `_boot.py` von v5.0.1).
+  - Aufgenommen wird nur im LENKTEST und beim Fahren (Countdown/Fahrt + 2 s), erkannt an den `$S`-Zeilen. `AUFNAHME = 2` nimmt immer auf, `0` nie. Blaue LED = Aufnahme läuft.
+  - Nicht mit IDE (`omv.debug_mode()`), weil die Karte dann auch am PC hängt. Der Ordner entsteht erst, wenn sich der K64 meldet, sonst würde schon beim Kopieren über USB geschrieben. Leere Ordner früherer Starts werden aufgeräumt.
+  - Gesichert wird alle 2 s und am Ende jeder Aufnahmephase. Ein Schreibfehler schaltet nur die Aufnahme ab, nie die Erkennung. Das Bild wird nach dem Senden von `$L` gespeichert, und Zeichnen nur noch mit IDE.
+  - Auswertung: `Fahrt` rechnet bei echten Aufnahmen die `$S`-Zeilen in Lenkbefehl, Servo und Zustand um, dazu `e` aus den Kamerawerten. Der Betrachter zeigt das. Kp/Kd stehen nicht in `$S` und werden dann nicht angezeigt.
+  - Am PC getestet mit Ersatz-Modulen und gerenderten Papierstrecken-Bildern (200 Bilder): Ordner, Größen, CSV, Nachrichten, Pausen und Nachlauf stimmen. Ebenso getestet: IDE verbunden, keine Karte, jedes 2. Bild, Schreibfehler, leere Ordner. Nachgerechnet sind 132 von 146 Bildern gleich, der Rest weicht um wenige Promille ab (vorher gelernte Spurbreite). Regressionstest unverändert, Selbsttest ok.
+  - Offen: Schreibgeschwindigkeit der echten Karte. Falls die Bildrate einbricht: `AUFNAHME_JEDES = 2`.
+- **03.12.2026 (6):** Erste echte Aufnahme (`auto_001`, 2 s, LENKTEST auf der Papierstrecke, Kamera ohne USB).
+  - Technisch läuft sie: ohne IDE ca. 45 Bilder/s, Schreiben meist 7–9 ms, ca. jedes 7. Bild ca. 40 ms.
+  - Aber in **keinem** Bild wurde eine Linie gefunden (Qualität 1 %). Der K64 hielt den Servo deshalb auf 1350.
+  - Die Bilddaten sind keine brauchbaren Graustufenbilder: Benachbarte Zeilen passen nicht zusammen (Korrelation 0,1–0,46 statt ca. 0,98), dazu ein Muster mit 3 Byte Periode und Bruchstücke eines Raumbilds.
+  - Dylan: Das Auto reagierte lange gar nicht, dann bewegte es sich plötzlich „panisch“. Auf der anderen Streckenseite war es etwas besser, lenkte aber zu weit nach links. Das passt zu einem kaputten Live-Bild: Meist „keine Linie“, dann hält der K64 die Lenkung. Ab und zu kommt ein falscher gültiger Wert, und nach > 300 ms ohne Linie setzt der K64 den PD-Regler zurück, also springt die Lenkung auf Kp·e.
+  - Verdacht: Stromversorgung der Kamera ohne USB (Spannungseinbrüche, z. B. beim Schreiben auf die Karte; Elko an VIN fehlt noch) oder der Start direkt beim Einschalten. Die erste Vermutung „alte Pi-Karte verliert Daten“ ist weniger wahrscheinlich, weil schon die Live-Erkennung versagt hat.
+  - Nächste Tests: VIN messen; ohne Aufnahme (`AUFNAHME = 0`); Kamera an einer Powerbank statt am Auto.
+- **03.12.2026 (7):** Video: Das Auto lenkt im LENKTEST deutlich zu weit nach links. Es reagiert also, die Erkennung lief in diesem Durchgang.
+  - **Ursache `X_MITTE`:** Laut Messung vom 02.12. liegt die Fahrzeugmitte im Bild bei Spalte 143 (nah) bzw. 150 (fern), `main.py` nahm 160 an. Die Kamera hält die Spur deshalb immer für links.
+  - Nachgerechnet mit dem Kameramodell: Ein Einbau ca. 4 cm rechts und 0,75° nach rechts gedreht erklärt die Messung. Steht das Auto mittig, gibt `X_MITTE = 160` die Werte −135/−142/−169, also e = −0,15 und ca. 9° links. Mit `X_MITTE = 150` ist e ≈ 0 (−27/−6/+18); 1 Pixel entspricht ca. 0,015 in e.
+  - **`main.py`: `X_MITTE = 150`.** Die Simulation benutzt jetzt ihren eigenen Wert für die ideal eingebaute Kamera (`kamera_algo.SIM_X_MITTE = 160`, `sim_parameter()` in Simulation, Selbsttest und Papierstrecken-Prüfung). So gilt `X_MITTE` in `main.py` für das echte Auto. Regressionstest unverändert.
+  - Noch zu tun: auf der Papierstrecke nachprüfen (Auto mittig und gerade, nah/mitte/fern um 0). Besser wäre, die Kamera etwas nach links zu drehen, dann `X_MITTE` neu einstellen.
+- **03.12.2026 (8):** Mit `X_MITTE = 150` lenkt das Auto laut Dylan deutlich besser, aber noch etwas nach links; nächster Versuch 147–148. Es zuckt weiterhin öfter. Dylans Vermutung: Teile der unordentlichen Umgebung werden erkannt. Noch nicht geprüft; dafür das Live-Bild der IDE mit den eingezeichneten Kanten ansehen.
+  - **Nach dem Einschalten war das Auto längere Zeit „tot“, und es wurde nichts aufgenommen.** Wahrscheinlich hielt die SD-Karte die Kamera auf: `os.statvfs` zählt bei FAT32 unter Umständen die ganze Zuordnungstabelle durch (Sekunden bei 16–32 GB). Oder Ordner und Dateien ließen sich auf der vermutlich beschädigten Karte erst nach Fehlversuchen anlegen. In der Zeit schickt die Kamera nichts.
+  - Geändert: `AUFNAHME = 0` ist jetzt Standard, nur zur Fehlersuche einschalten (mit frisch formatierter oder neuer Karte). Kein `statvfs` mehr; die Anlegezeit wird ausgegeben. Aufgenommen wird jetzt in FAHREN (auch stehend) und LENKTEST, also immer, wenn die Kamera lenkt. Vorher nur in LENKTEST/Countdown/Fahrt; in FAHREN BEREIT kam deshalb keine Aufnahme zustande.
+  - Am Ersatz getestet: aus, an, keine Karte, Schreibfehler. Regressionstest unverändert.
+- **03.12.2026 (9):** Motortest: Die Räder drehen bei keiner Poti-Stellung, der Fahrtregler piept rhythmisch (ca. 2× pro Sekunde). Die Anleitung des Pulsar B ist eine für Flugmodelle: Dauerndes Piepen heißt dort „Gashebel nicht auf 0“, das Umkehrkabel dient nur zum Bremsen nach der Landung, einen Vor/Rück-Modus mit Neutral in der Mitte gibt es nicht. Zusammen mit dem Teamtest vom 02.12. (scharf mit 1000 µs, dreht ab +60–70 µs) ist die Betriebsart damit geklärt: **Flugregler, 1000 µs = aus.** Der „4D-Modus“ aus den Notizen vom 02.12. war vermutlich das Umkehrkabel. Unsere Firmware schickte 1500 µs, deshalb wurde der Regler nie scharf (sicher, aber ohne Antrieb).
+  - Geändert: `ESC_NEUTRAL_US` 1000 (vorher 1500), Kommentare in `car_config.h`, Simulation (Fahrzeug: Nullpunkt 1000, kürzere Pulse = aus statt Bremse), ANLEITUNG_K64 (Abschnitt 1, 8, Fehlertabelle), README, CLAUDE.md.
+  - PC-Tests 152/152. Regressionstest unverändert (das Gas wird relativ zum Nullpunkt gerechnet). DLL neu gebaut.
+  - Weiter gilt: beim Flashen Fahrtregler ab. Ist er scharf und startet ein Programm mit 1500 µs, läuft der Motor mit halbem Gas.
+- **03.12.2026 (10):** Screenshot der OpenMV IDE (Papierstrecke, `X_MITTE = 150`, 46,6 Bilder/s) Pixel für Pixel nachgebaut. `auswerten` liefert daraus genau die Werte der Kamera (nah −29, mitte −16, fern 26, Qualität 73).
+  - Beide Papierkanten werden sauber gefunden. Die Spurmitte liegt unten bei x 147–148, oben bei 150–151. Das ergibt e ≈ −0,006, also nur ca. 0,4° nach links: praktisch geradeaus. Zeigen die Räder in dieser Lage sichtbar nach links, liegt es eher am Lenkspiel als an `X_MITTE`. **`X_MITTE` bleibt 150** (der Vorschlag 147–148 von (8) ist damit hinfällig).
+  - In Zeile 198 ist die rechte Randlinie im Bild deutlich heller (Naht zwischen zwei Blättern?). Dort springt die rechte Kante roh auf den Boden (x 269). `auswerten` verwirft das richtig.
+  - Über dem Papierende (ab Zeile ca. 110) findet der Scanner Kanten in der Umgebung (Tasche, Kiste, Türrahmen). Zwei davon (Zeilen 88 und 90) nimmt `auswerten` als halbe Zeilen an, weil die Toleranz der Stetigkeitsprüfung mit der Lücke wächst (4 + d). Hier ohne Folgen. Fährt das Auto aber auf das Papierende zu, können solche Zeilen ins Fenster von „fern“ rutschen → möglicher Grund für das Zucken auf der kurzen Papierstrecke. Für Tests: Papier bis zum oberen Bildrand legen oder nichts Kontrastreiches hinter das Papierende.
+  - Im Stand sind die Werte ruhig (nah und fern konstant, mitte springt einmal um 9 ≈ 0,5 Pixel). Rauschen ist also nicht die Ursache des Zuckens.
+  - Dylans Repo-Ordner steht noch auf fbd802b (Pull 20:36) mit den alten Servowerten. Gebaut wird also aus einer eigenen Kopie in MCUXpresso → Änderungen an `car_config.h` dort selbst eintragen.

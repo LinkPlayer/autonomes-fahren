@@ -11,33 +11,40 @@
 /* ================================================================== */
 /* Lenkservo an J7 (FTM2 Kanal 0, Pin PTB18)                          */
 /* ================================================================== */
-/* Startwerte aus dem ersten Teamtest (Antrieb.c, 02.12.): Mitte 1350 us (1300 und 1400 lenken
-   sichtbar in entgegengesetzte Richtungen), +-190 us "recht weit, aber noch nicht am Anschlag".
-   Im Modus SERVO-KAL nachmessen; die Richtung mit dem Schwenk-Test (DIP4) von hinten pruefen. */
-#define SERVO_CENTER_US      1350  /* Raeder gerade  -> im Modus SERVO-KAL ermitteln   */
-#define SERVO_LEFT_US        1160  /* voll links, knapp VOR dem mechanischen Anschlag  */
-#define SERVO_RIGHT_US       1540  /* voll rechts, knapp VOR dem mechanischen Anschlag */
+/* Kalibriert am 03.12. (Dylan, SERVO-KAL): mechanische Anschlaege bei 1780 us (links) und
+   930 us (rechts). Bei diesem Auto lenken GROESSERE Werte nach LINKS.
+   - Grenzen 40 bzw. 50 us vor dem Anschlag, dort brummt der Servo nicht mehr.
+   - Mitte = Mitte zwischen den Anschlaegen: (1780 + 930) / 2 = 1355 (Augenmass: ca. 1350).
+     Das Lenkspiel (ca. 3-4 Grad) stoert dabei nicht, weil der Servo es an beiden Anschlaegen
+     gleich weit zur Seite drueckt.
+   - Ca. 12 us pro Grad am Rad (Annahme: Anschlag = 35 Grad) -> Grenzen ca. 31 Grad.
+     (Die +-190 us aus dem ersten Teamtest waeren nur ca. 15 Grad gewesen.)
+   Richtung von hinten mit dem Schwenk-Test (DIP4) pruefen: zuerst muss LINKS kommen. */
+#define SERVO_CENTER_US      1355  /* Raeder gerade                                       */
+#define SERVO_LEFT_US        1740  /* voll links, knapp VOR dem mechanischen Anschlag     */
+#define SERVO_RIGHT_US        980  /* voll rechts, knapp VOR dem mechanischen Anschlag    */
 /* Ob "links" kleinere oder groessere Werte braucht, haengt vom Einbau ab.
-   LEFT darf also auch groesser als RIGHT sein. */
+   LEFT darf also auch groesser als RIGHT sein (so wie hier). */
 #define SERVO_ABS_MIN_US      800  /* absolute Grenzen, auch im Kalibriermodus */
 #define SERVO_ABS_MAX_US     2200
 #define SERVO_KAL_STEP_US      10  /* Schrittweite der Taster im Modus SERVO-KAL */
 
 /* ================================================================== */
 /* Fahrtregler (ESC) an J8 (FTM2 Kanal 1, Pin PTB19)                   */
-/* ACHTUNG, offen seit 02.12.: Der PULSAR B-30 kennt zwei Betriebsarten */
-/*  - Flugmodus (ab Werk): 1000 us = aus, nur vorwaerts. Er wird nur    */
-/*    scharf, wenn er beim Einschalten 1000 us sieht.                   */
-/*  - 4D-Modus (vor/zurueck): 1500 us = Stillstand, 1000 us = voll      */
-/*    rueckwaerts.                                                       */
-/* Diese Firmware rechnet mit dem 4D-Modus (Neutral 1500 us). Ist der   */
-/* Regler im Flugmodus schon scharf, sind 1500 us HALBES GAS. Bis das   */
-/* geklaert ist: Fahrtregler nicht an J8 (ANLEITUNG_K64, Abschnitt 1).  */
+/* Der PULSAR B-30 ist ein FLUGREGLER (Anleitung Pulsar B, 03.12.):     */
+/*  - Minimum (1000 us) = Motor aus. Nur wenn er das beim Einschalten   */
+/*    sieht, wird er scharf (Zellen-Pieptoene, dann "Beep--Beep").      */
+/*    Sieht er mehr, piept er immer weiter ("Gas nicht auf 0") und      */
+/*    bleibt aus. So war es am 03.12. mit 1500 us.                       */
+/*  - Laengere Pulse = mehr Gas, nur vorwaerts. Kein Rueckwaerts, keine */
+/*    Bremse: Beim Stopp rollt das Auto aus.                             */
+/*  - Wird er einmal auf einen anderen Gasweg kalibriert, hier anpassen.*/
 /* ACHTUNG: rote Ader des ESC-Steckers NICHT auf J8 Pin 2 stecken.    */
 /* ================================================================== */
-#define ESC_NEUTRAL_US       1500  /* Stillstand. Muss der Regler beim Einschalten sehen. */
-#define ESC_FWD_SIGN          (+1) /* +1: vorwaerts = laengere Pulse, -1: kuerzere Pulse */
-#define ESC_FWD_START_US       60  /* Abstand zu NEUTRAL, ab dem der Motor dreht (Totzone) */
+#define ESC_NEUTRAL_US       1000  /* Motor aus (Gas-Minimum). Muss der Regler beim Einschalten sehen. */
+#define ESC_FWD_SIGN          (+1) /* +1 lassen: beim Flugregler sind kuerzere Pulse nur "aus".
+                                      Dreht der Motor falsch herum: zwei Motorkabel tauschen. */
+#define ESC_FWD_START_US       60  /* Abstand zu NEUTRAL, ab dem das Auto faehrt (Teamtest: 60-70) */
 #define ESC_FWD_MAX_US        150  /* hoechster Abstand zu NEUTRAL = Vollgas fuer uns.
                                       Fuer die ersten Tests klein lassen! (max. 500) */
 #define ESC_ARM_MS           3000  /* nach dem Einschalten so lange nur NEUTRAL senden */

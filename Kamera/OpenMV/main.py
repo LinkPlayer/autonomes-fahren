@@ -6,6 +6,7 @@
 #      bis die Helligkeit stark abfaellt (weisse Spur -> schwarze Randlinie)
 #   3. Mitte der Spur in drei Zeilen (nah / mittel / fern) -> Versatz zur Fahrzeugmitte
 #   4. Nachricht $L,... ueber UART1 (P4) an den K64 schicken; der K64 regelt die Lenkung
+#   5. Wahlweise Rohbild + Werte auf die SD-Karte schreiben (AUFNAHME, siehe unten)
 #
 # Versatz: Promille der halben Spurbreite, + = Spurmitte liegt rechts vom Auto.
 # Protokoll: Kamera/Schnittstelle_Kamera_K64.md
@@ -17,7 +18,11 @@
 BAUD = 115200
 BILD_DREHEN = False   # True, wenn die Kamera auf dem Kopf montiert ist (dreht um 180 Grad)
 W, H = 320, 240       # QVGA
-X_MITTE = 160         # Bildspalte direkt vor der Fahrzeugmitte (spaeter aus der Kalibrierung)
+X_MITTE = 150         # Bildspalte direkt vor der Fahrzeugmitte. Gemessen 02.12. (Massband): nah 143,
+                      # fern 150 -> Kamera sitzt etwas rechts und schaut leicht nach rechts. Mit diesem
+                      # Einbau im Kameramodell nachgerechnet: 150 gibt mittig e = 0, 160 lenkte ca. 9 Grad
+                      # zu weit links (Dylan 03.12.: "lenkt zu weit nach links"). Auf der Papierstrecke
+                      # nachpruefen (ANLEITUNG_K64 Abschn. 9). Die Simulation nimmt ihren eigenen Wert (160).
 Y_START = 230         # unterste ausgewertete Bildzeile (darunter evtl. eigenes Auto im Bild)
 Y_ENDE = 70           # oberste ausgewertete Bildzeile
 SCHRITT = 2           # jede 2. Zeile auswerten
@@ -29,7 +34,18 @@ HALB_MAX = 24         # so viele Zeilen ueber der letzten guten Zeile darf eine 
 ZIEL_BIS = 160        # Start-/Ziellinie nur zwischen Y_START und dieser Zeile suchen (ca. 19-42 cm vor der Hinterachse)
 LUECKE_MIN = 7        # Kreuzung: so viele ausgewertete Zeilen in Folge ganz ohne Kanten (weniger: Rauschen meldet Kreuzungen)
 Y_NAH, Y_MITTE, Y_FERN = 210, 160, 120   # Zeilen fuer die drei Versatzwerte
-DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur fuer die IDE, kostet etwas Zeit; Firmware 5.x: Positionen als Tupel)
+DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden ist; Firmware 5.x: Positionen als Tupel)
+
+# Aufnahme auf die SD-Karte (Ordner fahrten/auto_001, auto_002 ... im Format der Simulation).
+# Am PC mit Simulation/auswertung.py ansehen: Dort wird jedes Bild mit dieser main.py nachgerechnet.
+AUFNAHME = 0          # 0 = aus (fuer Fahrten), 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer.
+                      # Nur zur Fehlersuche einschalten, mit frisch formatierter oder neuer Karte:
+                      # Eine langsame oder beschaedigte Karte kann die Kamera kurz aufhalten (03.12.).
+AUFNAHME_JEDES = 1    # jedes n-te Bild speichern (2 = halbe Datenmenge, falls die SD-Karte bremst)
+AUFNAHME_MIT_IDE = False   # mit USB/IDE nicht aufnehmen: Dann haengt die Karte auch am PC
+AUFNAHME_MAX_MB = 3000     # pro Einschalten hoechstens so viel (30 Bilder/s = 2,3 MB/s)
+AUFNAHME_NACHLAUF_MS = 2000
+SD = "/sdcard"        # Firmware 5: SD-Karte hier, interner Speicher unter /flash (dorthin nie)
 
 KEINE = 0xFFFF        # "keine Kante gefunden"
 MAX_ZEILEN = 200
@@ -396,6 +412,137 @@ def verarbeite(buf, scanner, out, start, zustand=None):
 # ---------------------------------------------------------------- Kamera
 
 
+# ---------------------------------------------------------------- Aufnahme auf SD-Karte
+# Format nxp-fahrt/1 wie die Simulation: meta.json, bilder.u8 (Rohbilder 320 x 240 hintereinander),
+# bilder.csv (pro Bild Zeit, Werte, $L und die letzte $S-Zeile vom K64). Fehler beim Schreiben
+# schalten nur die Aufnahme ab, nie die Linienerkennung.
+
+
+def k64_lesen(zeile):
+    """'$S,seq,modus,zustand,stopp,lenkung,servo,esc,ubat*CS' -> (modus, zustand), sonst None."""
+    try:
+        teile = zeile.split("*")[0].split(",")
+        if teile[0] != "$S":
+            return None
+        return int(teile[2]), int(teile[3])
+    except (ValueError, IndexError):
+        return None
+
+
+def aufnahme_noetig(art, k64, k64_frisch):
+    """Soll dieses Bild gespeichert werden (ohne Nachlauf)? k64 = (modus, zustand)."""
+    if art == 2:
+        return True
+    if art != 1 or k64 is None or not k64_frisch:
+        return False
+    return k64[0] in (0, 2)   # FAHREN (auch stehend) oder LENKTEST: Die Kamera lenkt
+
+
+def _leer_loeschen(ordner):
+    """Ordner einer frueheren Aufnahme ohne Bilder entfernen."""
+    import os
+    try:
+        if os.stat(ordner + "/bilder.u8")[6] > 0:
+            return
+        for name in os.listdir(ordner):
+            os.remove(ordner + "/" + name)
+        os.rmdir(ordner)
+    except OSError:
+        pass
+
+
+class Aufnahme:
+    def __init__(self, sd, meta):
+        import os
+        import json
+        basis = sd + "/fahrten"
+        try:
+            os.mkdir(basis)
+        except OSError:
+            pass
+        nr = 0
+        for name in os.listdir(basis):
+            if name.startswith("auto_"):
+                try:
+                    nr = max(nr, int(name[5:]))
+                except ValueError:
+                    continue
+                _leer_loeschen(basis + "/" + name)
+        meta["name"] = "auto_%03d" % (nr + 1)
+        self.ordner = basis + "/" + meta["name"]
+        os.mkdir(self.ordner)
+        f = open(self.ordner + "/meta.json", "w")
+        f.write(json.dumps(meta))
+        f.close()
+        self.f_bild = open(self.ordner + "/bilder.u8", "wb")
+        self.f_csv = open(self.ordner + "/bilder.csv", "w")
+        self.f_csv.write("idx,t_ms,bild_nr,gueltig,flags,nah,mitte,fern,qualitaet,"
+                         "dauer_ms,schreib_ms,nachricht,k64_status\n")
+        self.n = 0
+        self.mb = 0.0
+        self.max_mb = AUFNAHME_MAX_MB
+        self.t0 = None
+        self.t_sichern = 0
+        self.schreib_ms = 0
+
+    def bild(self, buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms, nachricht, k64_status):
+        import time
+        t_a = time.ticks_ms()
+        if self.t0 is None:
+            self.t0 = jetzt
+            self.t_sichern = jetzt
+        self.f_bild.write(buf)
+        self.f_csv.write('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,"%s","%s"\n' % (
+            self.n, time.ticks_diff(jetzt, self.t0), bild_nr, 1 if gueltig else 0, flags,
+            werte[0], werte[1], werte[2], qualitaet, dauer_ms, self.schreib_ms,
+            nachricht.strip(), k64_status.strip()))
+        self.n += 1
+        self.mb += len(buf) / 1000000.0
+        if time.ticks_diff(jetzt, self.t_sichern) >= 2000:
+            self.sichern(jetzt)
+        self.schreib_ms = time.ticks_diff(time.ticks_ms(), t_a)
+
+    def sichern(self, jetzt):
+        """Gepuffertes auf die Karte schreiben: Bei Stromausfall bleibt alles bis hierhin."""
+        self.f_bild.flush()
+        self.f_csv.flush()
+        self.t_sichern = jetzt
+
+
+def aufnahme_starten():
+    # Kein os.statvfs: Das zaehlt bei FAT32 unter Umstaenden die ganze Zuordnungstabelle durch und
+    # haelt die Kamera dann Sekunden auf. Ist die Karte voll, bricht das Schreiben ab (Aufnahme aus).
+    import os
+    import time
+    t0 = time.ticks_ms()
+    try:
+        os.stat(SD)
+    except OSError:
+        print("Aufnahme aus: keine SD-Karte (%s)" % SD)
+        return None
+    meta = {"format": "nxp-fahrt/1", "quelle": "auto", "fps": 30.0,
+            "bild": {"breite": W, "hoehe": H},
+            "kamera_parameter": {"X_MITTE": X_MITTE, "Y_START": Y_START, "Y_ENDE": Y_ENDE,
+                                 "SCHRITT": SCHRITT, "SCHWELLE": SCHWELLE, "KONTRAST": KONTRAST,
+                                 "MIN_BREITE": MIN_BREITE, "HALB_MAX": HALB_MAX,
+                                 "LUECKE_MIN": LUECKE_MIN, "ZIEL_BIS": ZIEL_BIS,
+                                 "Y_NAH": Y_NAH, "Y_MITTE": Y_MITTE, "Y_FERN": Y_FERN},
+            "main_py": {"BILD_DREHEN": BILD_DREHEN},
+            "aufnahme": {"art": AUFNAHME, "jedes": AUFNAHME_JEDES}}
+    try:
+        import omv
+        meta["firmware"] = omv.version_string()
+    except Exception:
+        pass
+    try:
+        a = Aufnahme(SD, meta)
+    except Exception as e:
+        print("Aufnahme aus, Fehler beim Anlegen:", e)
+        return None
+    print("Aufnahme bereit: %s (Anlegen %d ms)" % (a.ordner, time.ticks_diff(time.ticks_ms(), t0)))
+    return a
+
+
 def kamera_start():
     try:
         import csi
@@ -423,15 +570,18 @@ def kamera_start():
 
 
 def leds_holen():
-    try:
-        from machine import LED
-        return LED("LED_GREEN"), LED("LED_RED")
-    except Exception:
+    """(gruen, rot, blau); jede LED einzeln, damit eine fehlende die anderen nicht abschaltet."""
+    def led(name, nr):
         try:
-            import pyb
-            return pyb.LED(2), pyb.LED(1)
+            from machine import LED
+            return LED(name)
         except Exception:
-            return None, None
+            try:
+                import pyb
+                return pyb.LED(nr)
+            except Exception:
+                return None
+    return led("LED_GREEN", 2), led("LED_RED", 1), led("LED_BLUE", 3)
 
 
 def run():
@@ -445,7 +595,23 @@ def run():
         uart.init(BAUD, bits=8, parity=None, stop=1, timeout=0, rxbuf=512)
     except Exception:
         pass
-    led_gruen, led_rot = leds_holen()
+    led_gruen, led_rot, led_blau = leds_holen()
+
+    # Ist die IDE verbunden? Nur dann lohnt das Zeichnen. Mit IDE haengt die SD-Karte auch am PC,
+    # deshalb dann keine Aufnahme (zwei Schreiber zerstoeren sonst das Dateisystem).
+    ide = None
+    try:
+        import omv
+        ide = omv.debug_mode()
+    except Exception:
+        pass
+    zeichnen = DEBUG_ZEICHNEN and ide is not False
+    # Der Aufnahme-Ordner wird erst angelegt, wenn der K64 sich meldet (bei AUFNAHME = 2 sofort).
+    # So schreibt die Kamera nichts auf die Karte, wenn sie nur zum Kopieren am PC haengt.
+    aufn = None
+    aufn_moeglich = bool(AUFNAHME) and (not ide or AUFNAHME_MIT_IDE)
+    if AUFNAHME and not aufn_moeglich:
+        print("Aufnahme aus, solange die IDE verbunden ist (ohne USB starten)")
 
     img = snap()
     if img.width() != W or img.height() != H:
@@ -461,18 +627,26 @@ def run():
     bilder = 0
     t_info = time.ticks_ms()
     letzte = ""
+    bild_nr = 0
+    k64 = None              # (modus, zustand) aus der letzten $S-Zeile
+    t_k64 = 0
+    aufn_bis = 0            # Nachlauf: bis dahin weiter aufnehmen
+    aufn_aktiv = False
 
     while True:
         img = snap()
         buf = img.bytearray()
+        t_us = time.ticks_us()
         n, gueltig, werte, qualitaet, kreuzung, flags, start = verarbeite(buf, scanner, out, start, zustand)
+        dauer_ms = time.ticks_diff(time.ticks_us(), t_us) // 1000
 
         letzte = nachricht_L(seq, flags, werte[0], werte[1], werte[2], qualitaet)
         uart.write(letzte)
         seq = (seq + 1) & 255
         bilder += 1
+        bild_nr += 1
 
-        if led_gruen:
+        if led_gruen and led_rot:
             if gueltig:
                 led_gruen.on()
                 led_rot.off()
@@ -480,7 +654,44 @@ def run():
                 led_gruen.off()
                 led_rot.on()
 
-        if DEBUG_ZEICHNEN:
+        # Aufnahme: vor dem Zeichnen, damit das Rohbild gespeichert wird
+        if aufn is None and aufn_moeglich and (AUFNAHME == 2 or k64 is not None):
+            aufn = aufnahme_starten()
+            aufn_moeglich = aufn is not None
+        if aufn is not None:
+            jetzt = time.ticks_ms()
+            frisch = k64 is not None and time.ticks_diff(jetzt, t_k64) < 500
+            war_aktiv = aufn_aktiv
+            if aufnahme_noetig(AUFNAHME, k64, frisch):
+                aufn_bis = time.ticks_add(jetzt, AUFNAHME_NACHLAUF_MS)
+                aufn_aktiv = True
+            elif aufn_aktiv and time.ticks_diff(aufn_bis, jetzt) <= 0:
+                aufn_aktiv = False
+            try:
+                if aufn_aktiv and bild_nr % AUFNAHME_JEDES == 0:
+                    aufn.bild(buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms,
+                              letzte, k64_status)
+                if war_aktiv and not aufn_aktiv:
+                    aufn.sichern(jetzt)
+                    print("Aufnahme pausiert, %d Bilder in %s" % (aufn.n, aufn.ordner))
+                if aufn.mb >= aufn.max_mb:
+                    aufn.sichern(jetzt)
+                    print("Aufnahme voll (%d MB), aus" % int(aufn.mb))
+                    aufn = None
+                    aufn_moeglich = False
+                    aufn_aktiv = False
+            except Exception as e:      # SD-Fehler duerfen die Linienerkennung nie stoppen
+                print("Aufnahme-Fehler, Aufnahme aus:", e)
+                aufn = None
+                aufn_moeglich = False
+                aufn_aktiv = False
+            if led_blau:
+                if aufn_aktiv:
+                    led_blau.on()
+                else:
+                    led_blau.off()
+
+        if zeichnen:
             for i in range(n):
                 y = out[3 * i]
                 l = out[3 * i + 1]
@@ -495,7 +706,7 @@ def run():
                 img.draw_line((X_MITTE, y, X_MITTE + v * 40 // 1000, y), color=(255, 255, 255), thickness=2)
             img.draw_line((X_MITTE, Y_START, X_MITTE, Y_ENDE), color=(128, 128, 128))
 
-        # Status vom K64 mitlesen (nur zur Anzeige)
+        # Status vom K64 mitlesen (Anzeige, Aufnahme und wann aufgenommen wird)
         k = uart.any()
         if k:
             d = uart.read(k)
@@ -505,6 +716,10 @@ def run():
                 zeile, rx = rx.split(b"\n", 1)
                 if zeile.startswith(b"$S"):
                     k64_status = zeile.decode()
+                    z = k64_lesen(k64_status)
+                    if z is not None:
+                        k64 = z
+                        t_k64 = time.ticks_ms()
             if len(rx) > 200:
                 rx = b""
 
@@ -513,7 +728,8 @@ def run():
             fps = bilder * 1000 / time.ticks_diff(jetzt, t_info)
             t_info = jetzt
             bilder = 0
-            print("%4.1f Bilder/s | %s | K64: %s" % (fps, letzte.strip(), k64_status or "-"))
+            print("%4.1f Bilder/s | %s | K64: %s%s" % (fps, letzte.strip(), k64_status or "-",
+                                                       " | AUFNAHME %d" % aufn.n if aufn_aktiv else ""))
 
 
 if __name__ == "__main__":

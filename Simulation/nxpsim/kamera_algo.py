@@ -25,6 +25,10 @@ PARAMETER = ["X_MITTE", "Y_START", "Y_ENDE", "SCHRITT", "SCHWELLE", "KONTRAST", 
              "LUECKE_MIN", "ZIEL_BIS",
              "Y_NAH", "Y_MITTE", "Y_FERN"]
 
+# X_MITTE in main.py gilt fuer das echte Auto (gemessene Einbaulage der Kamera). Die Kamera der
+# Simulation sitzt ideal in der Fahrzeugmitte, fuer sie ist dieser Wert richtig:
+SIM_X_MITTE = 160
+
 _modul = None
 
 
@@ -40,6 +44,14 @@ def lade_main(pfad=MAIN_PY):
 def standard_parameter():
     m = lade_main()
     return {k: getattr(m, k) for k in PARAMETER if hasattr(m, k)}
+
+
+def sim_parameter(parameter=None):
+    """Kamera-Parameter fuer die simulierte, ideal eingebaute Kamera (X_MITTE = SIM_X_MITTE)."""
+    p = {"X_MITTE": SIM_X_MITTE}
+    if parameter:
+        p.update(parameter)
+    return p
 
 
 class KameraAlgo:

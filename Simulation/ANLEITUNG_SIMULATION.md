@@ -74,7 +74,7 @@ python simulator.py --strecke acht --gas 0.4 --licht "alles zusammen"
 | Poti 1 / Poti 2 | Gas bzw. Faktor für Kp (Mitte = 1,0) |
 | Strecke | **Beispiel** (die Beispielstrecke aus dem Regelwerk 2026/27 mit Start-/Ziellinie, Kreuzung, S-Kurven und Welle), Oval („0“), Acht („8“), Kurs, Kreis, Gerade, dazu deine eigenen Strecken |
 | Licht / Störungen | dunkle Halle, Sonne mit Schatten, flackerndes Neonlicht, Glanz, Rauschen, Bewegungsunschärfe, Schmutz und Stöße, alles zusammen |
-| Lenkspiel, Grip | Spiel der Vorderräder (Grad, gesamt) und Haftung der Reifen. Bei wenig Grip drehen die Räder durch und das Auto schiebt in Kurven. Der maximale Lenkeinschlag ist 35° (deine Messung); der Servo-Bereich ±300 µs ergibt dabei vollen Einschlag. |
+| Lenkspiel, Grip | Spiel der Vorderräder (Grad, gesamt) und Haftung der Reifen. Bei wenig Grip drehen die Räder durch und das Auto schiebt in Kurven. Der maximale Lenkeinschlag ist 35° (deine Messung). Der Servo ist wie am Auto kalibriert (03.12.): ca. 12 µs pro Grad, größere Pulse lenken nach links, die Grenzen der Firmware (1740/980 µs) ergeben ca. 31°. |
 | Kamera-Latenz | Zeit von der Belichtung bis die Nachricht beim K64 ist |
 | Kamera aus 1 s | Die Kamera schweigt eine Sekunde. Der K64 muss dann anhalten (Not-Stopp-Test). |
 | Tempo x1 / x4 | Simulation in Echtzeit, 4× schneller oder in Zeitlupe (0,25×) |
@@ -136,10 +136,13 @@ Die Ansichten sind dieselben wie im Simulator. Die Verläufe zeigen hier die gan
 
 ### Aufnahmen vom echten Auto
 
-- **Jetzt schon möglich:** ein Video des Kamerabilds, z. B. mit der Aufnahme-Funktion der OpenMV IDE. Dann `python auswertung.py --import video.mp4`.
+- **Aufnahme auf der SD-Karte der Kamera (seit 03.12.):** Mit `AUFNAHME = 1` legt `main.py` in FAHREN und LENKTEST auf der Karte `fahrten/auto_001`, `auto_002` … an, direkt in diesem Format. Standardmäßig ist die Aufnahme aus. Den Ordner mit dem Kartenleser auf den PC kopieren und öffnen: `python auswertung.py E:\fahrten\auto_001`. Anleitung zur Aufnahme: `K64/ANLEITUNG_K64.md`, Abschnitt 9.
+  - Jedes Bild wird mit der aktuellen `main.py` und den aufgezeichneten Parametern (`meta.json`) nachgerechnet. Am Anfang einer Aufnahme und nach Pausen können die Werte um ein paar Promille von den aufgezeichneten abweichen, weil die Kamera vorher schon eine Spurbreite gelernt hatte.
+  - Der Lenk-Verlauf zeigt den Lenkbefehl des K64 aus seinen `$S`-Zeilen (10× pro Sekunde). Servo-Puls, Zustand und der Fehler `e` stehen im Textfeld.
+  - In `bilder.csv` stehen außerdem `dauer_ms` (Rechenzeit der Kamera für das Bild) und `schreib_ms` (wie lange das Speichern des vorigen Bilds gedauert hat).
+- **Video:** ein Video des Kamerabilds, z. B. mit der Aufnahme-Funktion der OpenMV IDE. Dann `python auswertung.py --import video.mp4`.
   - Vorher in `main.py` `DEBUG_ZEICHNEN = False` setzen. Sonst sind die gemalten Kantenpunkte im Video und stören die Auswertung.
   - Ein Ordner mit Einzelbildern (jpg/png) geht auch. Liegt eine `log.csv` der Kamera daneben, werden auch die gesendeten Werte übernommen.
-- **Besser (noch zu bauen):** `main.py` speichert Rohbilder und Nachrichten auf die SD-Karte der Kamera. Dazu kommt der K64-Log aus dem RTT Viewer als `k64_log.txt` in den Fahrt-Ordner.
 
 ### Format einer Fahrt (`nxp-fahrt/1`)
 
@@ -238,7 +241,7 @@ Mit allen Licht-Vorlagen (dunkle Halle, Sonne mit Schatten, Neonlicht, Glanz, Ra
 - **Fahrzeugwerte sind geschätzt:** Masse, Reifen, Lenkgeschwindigkeit, wie der Fahrtregler Gas umsetzt. Sobald das Auto fährt, vergleichen wir Aufnahmen und passen das Modell an (`nxpsim/fahrzeug.py`, `FahrzeugParameter`).
 - **Kamera:** Bis die Kalibrierung mit Rapid3r fertig ist, wird eine Standardkamera benutzt: 36,5 cm hoch, 32° nach unten geneigt. Mit `--kalibrierung pose.json` wird die echte Einbaulage verwendet. Die `lens.json` muss dann im selben Ordner liegen.
 - **Streckenteile:** aus dem Bild im Regelwerk ausgemessen (siehe oben), nicht an echten Teilen. Bitte nachmessen.
-- **Lenkeinschlag:** 35° je Seite, mit Geodreieck geschätzt. Der Servo-Bereich im Simulator (±300 µs) ergibt vollen Einschlag; am Auto legt das die Servo-Kalibrierung fest.
+- **Lenkeinschlag:** 35° je Seite, mit Geodreieck geschätzt. Die Anschläge des Servos liegen bei 1780/930 µs (03.12.). Der Simulator rechnet deshalb mit ca. 12 µs pro Grad; die Grenzen der Firmware (1740/980 µs) ergeben ca. 31°. Wenn ihr den Winkel an den Grenzen nachmesst, `servo_us_pro_grad` in `nxpsim/fahrzeug.py` anpassen.
 - **Noch nicht drin:** Würfel/Hindernis (und damit das Anhalten nach der Ziellinie), Nutzung von Gyro und Hall-Sensor in der Firmware. Das Modell liefert die Sensorwerte aber schon (`takt.csv`: `gyro_gps`, `hall_pulse`).
 
 ---

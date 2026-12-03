@@ -31,9 +31,10 @@ class FahrzeugParameter:
     schwerpunkt_vorn: float = 0.5         # Anteil des Gewichts auf der Vorderachse
     # Lenkung
     lenk_max_grad: float = 35.0           # maximaler Radeinschlag (Dylan 30.11.: ca. 35 Grad je Seite, Geodreieck)
-    servo_mitte_us: float = 1350.0        # WAHRE Mitte (kann von car_config.h abweichen); Teamtest 02.12.
-    servo_us_pro_grad: float = 190.0 / 30.0  # Annahme: +-190 us "recht weit, nicht am Anschlag" = ca. 30 Grad
-    servo_richtung: int = 1               # -1 = Servo andersherum eingebaut
+    # Servo (Dylan 03.12., SERVO-KAL): Anschlaege 1780 us links / 930 us rechts
+    servo_mitte_us: float = 1355.0        # WAHRE Mitte (kann von car_config.h abweichen) = Mitte der Anschlaege
+    servo_us_pro_grad: float = 850.0 / 70.0  # 1780-930 us fuer 2 x 35 Grad (Annahme: Anschlag = lenk_max_grad)
+    servo_richtung: int = -1              # -1: groessere Pulse lenken nach LINKS (so ist es bei Otto)
     servo_grad_pro_s: float = 450.0       # Stellgeschwindigkeit (am Rad)
     lenkungsspiel_grad: float = 6.0       # Spiel am Rad gesamt (3 mm am Reifenrand ~ 6 Grad)
     spiel_art: str = "nachgeben"          # "nachgeben": Seitenkraft drueckt das Rad im Spiel
@@ -46,7 +47,8 @@ class FahrzeugParameter:
     hinten_grip_faktor: float = 1.1       #   (typische Abstimmung bei RC-Tourenwagen)
     laengs_steif: float = 8.0             # Laengssteifigkeit (Kraft/Gewicht pro Schlupf)
     # Antrieb (ESC + Motor)
-    esc_neutral_us: float = 1500.0        # WAHRE Neutralstellung
+    esc_neutral_us: float = 1000.0        # WAHRE Nullstellung: Pulsar B-30 ist ein Flugregler (1000 = aus)
+    esc_mit_bremse: bool = False          # Flugregler: kuerzere Pulse = aus (keine Bremse, kein Rueckwaerts)
     esc_richtung: int = 1                 # +1: vorwaerts = laengere Pulse
     esc_totzone_us: float = 30.0          # Totzone des Reglers um Neutral
     esc_voll_us: float = 500.0            # Abstand zu Neutral fuer Vollgas
@@ -123,7 +125,7 @@ class Fahrzeug:
         """ESC-Puls -> Gas 0..1 (vorwaerts) bzw. -1..0 (Bremse)."""
         P = self.p
         d = (self.esc_us - P.esc_neutral_us) * P.esc_richtung
-        if abs(d) <= P.esc_totzone_us:
+        if abs(d) <= P.esc_totzone_us or (d < 0 and not P.esc_mit_bremse):
             return 0.0
         g = (abs(d) - P.esc_totzone_us) / max(1.0, P.esc_voll_us - P.esc_totzone_us)
         return math.copysign(min(1.0, g), d)

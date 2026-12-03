@@ -9,5 +9,5 @@
 - `main.py` muss auf der Kamera (MicroPython) laufen: keine PC-Bibliotheken wie numpy. Die Simulation lädt die Datei unverändert.
 - Kein `printf` in der Firmware (hängt ohne Debugger), Log über `log_line()` / RTT.
 - Protokoll Kamera ↔ K64 nur zusammen mit `Kamera/Schnittstelle_Kamera_K64.md` ändern, beide Seiten gleichzeitig.
-- Sicherheit: Fahrtregler-Neutral 1500 µs (stimmt nur im 4D-Modus des Pulsar B-30; im Flugmodus wären 1500 µs halbes Gas. Betriebsart seit 02.12. offen, siehe PROJEKT_NOTIZEN), Not-Stopp-Logik nicht abschwächen, J7/J8 Pin 2 führen die Spannung von J2 (bei uns 7,3 V vom Wandler, ohne Wandler die volle Akkuspannung).
+- Sicherheit: Der Pulsar B-30 ist ein Flugregler: 1000 µs = Motor aus (`ESC_NEUTRAL_US`), längere Pulse = Gas vorwärts, kein Rückwärts, keine Bremse (geklärt 03.12., siehe PROJEKT_NOTIZEN). 1500 µs wären halbes Gas, nie als Stillstand nehmen. Not-Stopp-Logik nicht abschwächen, J7/J8 Pin 2 führen die Spannung von J2 (bei uns 7,3 V vom Wandler, ohne Wandler die volle Akkuspannung).
 - Das Kalibrierwerkzeug „Rapid3r“ gehört einem anderen Team und kommt nicht ins Repo.

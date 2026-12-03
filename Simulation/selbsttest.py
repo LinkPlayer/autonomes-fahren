@@ -48,7 +48,7 @@ def k64():
     k = k64.K64(0)
     aus = k.tick(10, k64.Bedienung())
     k.close()
-    if aus["servo_us"] < 1000 or aus["esc_us"] != 1500:
+    if aus["servo_us"] < 800 or aus["esc_us"] != k64.firmware_config()["esc_neutral"]:
         raise RuntimeError("unerwartete Ausgaben: %s" % aus)
     i = k64.INFO
     if i.get("warnung"):
@@ -57,7 +57,7 @@ def k64():
 
 
 def kamera_code():
-    from nxpsim.kamera_algo import MAIN_PY, KameraAlgo
+    from nxpsim.kamera_algo import MAIN_PY, KameraAlgo, sim_parameter
     from nxpsim.kamera_modell import KameraModell
     from nxpsim.render import KameraRenderer
     from nxpsim.strecke import Strecke
@@ -65,7 +65,7 @@ def kamera_code():
     r = KameraRenderer(KameraModell.standard(), st.welt())
     x, y, psi = st.punkt(1000.0)
     img = r.render((x, y, psi), 0)
-    e = KameraAlgo().bild(img)
+    e = KameraAlgo(sim_parameter()).bild(img)
     if not e["gueltig"] or abs(e["werte"][0]) > 80:
         raise RuntimeError("Gerade nicht erkannt: %s" % e["nachricht"].strip())
     return "%s -> %s" % (os.path.relpath(MAIN_PY), e["nachricht"].strip())
