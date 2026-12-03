@@ -169,7 +169,8 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
 - [ ] **Betriebsart des Fahrtreglers klären** (Flug- oder 4D-Modus, Teammitglied fragen) und Firmware/Regler angleichen. Bis dahin Regler nicht an J8, beim Flashen Regler ab
 - [x] Servo kalibriert (03.12.): 1355/1740/980 µs, größere Pulse = links, Schwenk-Test ohne Brummen
-- [ ] Richtung von **hinten** bestätigen (DIP4 an, dann DIP2 an → zuerst links). Das Schwenk-Video war von vorne gefilmt und zeigt den Anfang nicht
+- [x] Richtung bestätigt (03.12.): Im LENKTEST auf der Papierstrecke lenkt das Auto in beiden Videos zurück zur Mitte (ganze Kette Kamera → K64 → Servo)
+- [ ] **Zucken beim Geradestehen** klären: Screenshot vom Bildspeicher der OpenMV IDE (zeigt die erkannten Kanten) und einige Sekunden `$L`-Zeilen, Auto mittig auf der Papierstrecke. Auf der echten Strecke prüfen, ob es dort auch auftritt
 - [ ] **Lenkspiel finden und verringern** (Rad bei stehendem Servo bewegen, Kette Rad → Servo absuchen; Gegenprobe ohne Servo). Vorher/nachher an der Reifenkante messen, Ziel < 1 mm. Danach `lenkungsspiel_grad` in der Simulation anpassen
 - [ ] Lenkwinkel an den Grenzen 1740/980 mit dem Geodreieck messen → `servo_us_pro_grad` in der Simulation
 - [ ] ESC einrichten (MOTORTEST, Räder in der Luft), erst nach der Klärung der Betriebsart
@@ -267,3 +268,9 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Mit dem Kameramodell gerendert (Holzboden, Nähte, 5–12 mm Lücken in den Linien an den Blatträndern): `main.py` erkennt die Spur immer, ohne Kreuzung, mit den richtigen Vorzeichen (Auto 10 cm rechts → ca. −340 ‰).
   - Wichtig: Das Papier muss schon unter dem Auto anfangen (Hinterräder auf Reihe 1). Beginnt es erst an der Vorderachse, sehen die unteren Bildzeilen den Boden, und manchmal kommt „keine Linie“.
   - Damit lassen sich daheim prüfen: die Lenkrichtung im LENKTEST, `X_MITTE` (mittig: nah/mitte/fern zwischen −50 und +50) und ob die Kamera verdreht ist (Werte nach fern hin größer).
+- **03.12.2026 (4):** Lenktest auf der Papierstrecke, zwei Videos von Dylan, Bild für Bild ausgewertet.
+  - **Richtung stimmt.** Wird das Auto gedreht, lenken die Räder gegen. Steht es links an der Linie, lenken sie nach rechts. Damit ist „größere Pulse = links“ über die ganze Kette bestätigt.
+  - **Zucken beim Geradestehen:** Das Auto stand still. Trotzdem zucken die Räder 3–6× pro Sekunde für ca. 0,1 s zur selben Seite und wieder zurück, im Bildmaß ca. 8°. Das passt zu Ausreißern in einzelnen Kamerabildern. Der Regler verstärkt sie: Ein Ausreißer Δe ergibt im selben Bild u ≈ 3,5·Δe (P 2·Δe, D ≈ 1,5·Δe), im nächsten Bild D ≈ −0,9·Δe. Ist das Auto stärker gedreht, steht u an der Grenze ±1, dann sieht man es nicht.
+  - Verdacht: Nähte des Papiers. Die Mittelnaht liegt genau am Startpunkt der Zeilensuche, eine Schattennaht dort gibt eine falsche Kante auf einer Seite, also einseitige Zucker. Im zweiten Video hängt außerdem ein schwarzes Kabel vor dem Auto im Kamerabild. Die Linien sind grau statt schwarz gedruckt (im Handyvideo ca. 50 % der Papierhelligkeit; reicht für `KONTRAST` 70 %).
+  - Simulation: Schwache Nähte (−18 bzw. −60 Helligkeit) sind unkritisch. Dunkle Schattennähte (−100, 2 mm) werden als Kante genommen, dann springen die Werte um bis zu ±1000 ‰.
+  - Getestet und **nicht übernommen:** Median aus 3 Kamerawerten im K64. Er kostet ein Bild Verzögerung, im Regressionstest verlässt das Auto dann auf der Acht bei 0,35 und 0,45 die Spur (vorher nie). Erst die Ursache im Bild finden.
