@@ -18,7 +18,11 @@
 BAUD = 115200
 BILD_DREHEN = False   # True, wenn die Kamera auf dem Kopf montiert ist (dreht um 180 Grad)
 W, H = 320, 240       # QVGA
-X_MITTE = 160         # Bildspalte direkt vor der Fahrzeugmitte (spaeter aus der Kalibrierung)
+X_MITTE = 150         # Bildspalte direkt vor der Fahrzeugmitte. Gemessen 02.12. (Massband): nah 143,
+                      # fern 150 -> Kamera sitzt etwas rechts und schaut leicht nach rechts. Mit diesem
+                      # Einbau im Kameramodell nachgerechnet: 150 gibt mittig e = 0, 160 lenkte ca. 9 Grad
+                      # zu weit links (Dylan 03.12.: "lenkt zu weit nach links"). Auf der Papierstrecke
+                      # nachpruefen (ANLEITUNG_K64 Abschn. 9). Die Simulation nimmt ihren eigenen Wert (160).
 Y_START = 230         # unterste ausgewertete Bildzeile (darunter evtl. eigenes Auto im Bild)
 Y_ENDE = 70           # oberste ausgewertete Bildzeile
 SCHRITT = 2           # jede 2. Zeile auswerten

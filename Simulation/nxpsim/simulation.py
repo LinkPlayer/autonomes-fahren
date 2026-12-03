@@ -19,7 +19,7 @@ from . import aufzeichnung
 from .fahrzeug import Fahrzeug, FahrzeugParameter
 from .k64 import INFO as K64_INFO
 from .k64 import MODI, STOPGRUENDE, ZUSTAENDE, Bedienung, K64, firmware_config
-from .kamera_algo import KameraAlgo
+from .kamera_algo import KameraAlgo, sim_parameter
 from .kamera_modell import KameraModell
 from .render import KameraRenderer, Licht
 from .strecke import SPURBREITE_MM, VORLAGEN, Strecke
@@ -108,7 +108,7 @@ class Simulation:
                                       e.montage_roll_grad, e.montage_x_mm)
         self.kamera = km
         self.renderer = KameraRenderer(km, self.welt, L)
-        self.algo = KameraAlgo(e.kamera_parameter)
+        self.algo = KameraAlgo(sim_parameter(e.kamera_parameter))
         self.cfg = firmware_config()
         self.k64 = K64(0)
         if e.kp >= 0 or e.kd >= 0:

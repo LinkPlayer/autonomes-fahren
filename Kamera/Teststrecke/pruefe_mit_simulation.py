@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Simulation"))
 import numpy as np
 from nxpsim.kamera_modell import KameraModell
-from nxpsim.kamera_algo import KameraAlgo
+from nxpsim.kamera_algo import KameraAlgo, sim_parameter
 
 K = KameraModell.standard()
 SS = 3  # Unterabtastung je Pixel (Unschaerfe)
@@ -48,7 +48,7 @@ def bild(x0, psi_grad, y0=-210.0, luecke=5, naht=True, reihen=5):
     return np.clip(v, 0, 255).astype(np.uint8)
 
 def lauf(name, posen, **kw):
-    a = KameraAlgo()
+    a = KameraAlgo(sim_parameter())
     for _ in range(8):  # Spurbreite lernen (gerade, mittig)
         a.bild(bild(0.0, 0.0, **kw))
     print(name)
@@ -62,7 +62,7 @@ def lauf(name, posen, **kw):
 
 
 def lauf(name, posen, wdh=3, **kw):
-    a = KameraAlgo()
+    a = KameraAlgo(sim_parameter())
     for _ in range(8):  # Spurbreite lernen (gerade, mittig)
         a.bild(bild(0.0, 0.0, **kw))
     print(name)

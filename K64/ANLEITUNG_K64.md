@@ -183,7 +183,8 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    Lenken sie **falsch herum**, liegt es an einem von zwei Dingen:
    - Die Kamera hängt kopfüber → in `main.py` `BILD_DREHEN = True` setzen.
    - Links und rechts sind am Servo vertauscht → Schwenk-Test (Abschnitt 7).
-3. **Mitte einstellen:** Auto genau mittig und gerade auf ein gerades Stück stellen. Im OpenMV-Terminal die drei Zahlen der `$L`-Zeile ansehen. Weichen sie deutlich von 0 ab (mehr als ±50), `X_MITTE` in `main.py` anpassen: ein Pixel ändert die Werte um etwa 10.
+3. **Mitte einstellen:** Auto genau mittig und gerade auf ein gerades Stück stellen. Im OpenMV-Terminal die drei Zahlen der `$L`-Zeile ansehen. Weichen sie deutlich von 0 ab (mehr als ±50), `X_MITTE` in `main.py` anpassen: ein Pixel ändert die Werte um etwa 10–20. Sind die Werte negativ, `X_MITTE` kleiner machen; sind sie positiv, größer.
+   Ist `X_MITTE` falsch, lenkt das Auto immer zu einer Seite. So war es am 03.12.: Mit 160 statt ca. 150 lenkte es ca. 9° nach links. Werden die Zahlen von nah nach fern deutlich größer oder kleiner, ist die Kamera verdreht. Dann die Kamera drehen, statt nur `X_MITTE` zu ändern. `X_MITTE` gilt nur für das echte Auto, die Simulation benutzt ihren eigenen Wert.
 4. **Bildrate prüfen:** Das Terminal zeigt `Bilder/s`. Unter 20 Bildern/s `SCHRITT = 4` setzen. Steht beim Start „Viper nicht verfuegbar“, läuft die langsame Python-Version; das sagt auch `viper_test.py`.
 5. Wenn alles passt, `main.py` als `main.py` auf das Laufwerk der Kamera kopieren. Dann startet sie ohne PC.
 6. **Aufnahme auf die SD-Karte (seit 03.12.):** Mit SD-Karte in der Kamera und `AUFNAHME = 1` speichert `main.py` jedes Kamerabild mit allen Werten, und zwar im LENKTEST und beim Fahren (Countdown, Fahrt, 2 s danach). Die blaue LED der Kamera leuchtet dabei.
