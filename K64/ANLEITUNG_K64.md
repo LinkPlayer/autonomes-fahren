@@ -104,17 +104,36 @@ Zwei Regeln für eigenen Code:
 
 ## 7. Servo kalibrieren – Betriebsart SERVO-KAL (DIP2 an, DIP3 aus)
 
-Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1).
+Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht man keine Strecke und keine Kamera, nur RTT Viewer, ein Lineal und ein Geodreieck.
 
-1. Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
-2. Einschalten → der Servo geht auf `SERVO_CENTER_US` (anfangs 1350 µs aus dem ersten Teamtest; Grenzen 1160/1540 µs = Mitte ± 190 µs).
-3. **SW1 = +10 µs, SW2 = −10 µs.** Gedrückt halten wiederholt den Schritt. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt.
-4. Diese drei Werte ermitteln:
-   - Räder **genau geradeaus** → `SERVO_CENTER_US`.
-   - Langsam nach links bis **knapp vor den Anschlag** → `SERVO_LEFT_US`. Der Servo darf dort nicht brummen.
-   - Genauso nach rechts → `SERVO_RIGHT_US`.
-5. Werte in `Car/car_config.h` eintragen, neu bauen und flashen.
-6. Prüfen: **DIP4 an** → Schwenk-Test links – Mitte – rechts – Mitte (je 1,5 s).
+**Vorbereitung**
+- Fahrtregler-Stecker von J8 abziehen, solange seine Betriebsart offen ist (Abschnitt 1, Punkt 3).
+- Auto auf eine Kiste stellen, sodass die Räder frei hängen. Finger weg vom Lenkgestänge, der Servo ist stark und schnell.
+- Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
+- DIP-Schalter **vor dem Einschalten**: DIP1 aus, DIP2 an, DIP3 aus, **DIP4 aus**. Beim Einschalten geht der Servo auf `SERVO_CENTER_US` (Startwert 1350 µs aus dem ersten Teamtest).
+- **SW1 = +10 µs, SW2 = −10 µs.** Festhalten wiederholt den Schritt: nach 0,5 s 10 Schritte pro Sekunde. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt. Ein Wechsel der Betriebsart setzt den Wert auf `SERVO_CENTER_US` zurück.
+
+**Ablauf.** Immer von **hinten** schauen, mit Blick in Fahrtrichtung.
+1. **Richtung:** SW2 ein paarmal tippen. Lenken die Räder nach links, gilt „kleinere Zahl = links“. Sonst ist es umgekehrt.
+2. **Anschläge:**
+   - Weiter tippen, bis sich das Rad nicht mehr bewegt oder der Servo laut brummt.
+   - Dann 2 Schritte (20 µs) zurück. Der Servo muss jetzt ruhig sein, leises Fiepen ist normal.
+   - Mit SW1 genauso zur anderen Seite.
+   - Nie lange am Anschlag brummen lassen: Der Servo zieht dann viel Strom und wird heiß.
+   - Optional den Lenkwinkel an beiden Enden mit dem Geodreieck messen. Es sollten mindestens 25° sein, so viel brauchen die engen Kurven.
+3. **Mitte:**
+   - Ein Lineal außen flach an Hinter- und Vorderrad derselben Seite legen.
+   - Sind die Abstände zur vorderen und zur hinteren Felgenkante des Vorderrads gleich, steht das Rad gerade.
+   - Wegen des Lenkspiels einmal von links (Wert A) und einmal von rechts (Wert B) herantippen. Mitte = (A + B) / 2.
+   - 10 µs genau reicht. Das macht auf der Geraden knapp 1 cm Versatz (bei Kp 2).
+4. **Gleich starke Ausschläge:** Für beide Seiten den kleineren Abstand zur Mitte nehmen. Beispiel: Mitte 1350, links 1165, rechts 1545 → je 185 µs → links 1165, rechts 1535.
+5. **Eintragen:** Werte in `Car/car_config.h` eintragen, neu bauen und flashen. Gilt „größere Zahl = links“, kommt die größere Zahl zu `SERVO_LEFT_US`.
+6. **Schwenk-Test:**
+   - Erst DIP4 an, dann DIP2 an. War DIP2 schon an: aus und wieder an.
+   - Dann beginnt der Schwenk immer links: links – Mitte – rechts – Mitte, je 1,5 s.
+   - Die Räder müssen zuerst nach **links** gehen. Sonst `SERVO_LEFT_US` und `SERVO_RIGHT_US` tauschen und neu flashen.
+   - An den Enden darf nichts brummen. Danach DIP4 wieder aus.
+   - **Nur mit kalibrierten Werten.** Ungeprüfte Grenzen fahren den Servo gegen den Anschlag, z. B. der alte Stand 1220/1820.
 
 Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
 
@@ -158,6 +177,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    - Mit angestecktem, kalibriertem Servo: Der Servo pendelt.
    - LED2 bleibt aus: Richtung Kamera → K64 fehlt (P4 → J12 Pin 4, GND, Baudrate). LED2 an, aber `(nichts empfangen)`: Richtung K64 → Kamera fehlt (J12 Pin 5 → P5).
 2. **Linienerkennung:** `Kamera/OpenMV/main.py` starten und das Auto in LENKTEST von Hand über die Strecke schieben. Die Räder müssen in die Kurve lenken.
+   Ohne Strecke geht es auch mit zwei Streifen schwarzem Klebeband auf hellem Boden oder weißem Papier, außen gemessen ca. 55 cm auseinander. Das Auto mittig dazwischen stellen und dann zur rechten Linie schieben oder nach rechts drehen. Die Räder müssen nach links lenken, also zurück zur Mitte.
    Lenken sie **falsch herum**, liegt es an einem von zwei Dingen:
    - Die Kamera hängt kopfüber → in `main.py` `BILD_DREHEN = True` setzen.
    - Links und rechts sind am Servo vertauscht → Schwenk-Test (Abschnitt 7).
