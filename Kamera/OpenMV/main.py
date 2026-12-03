@@ -33,6 +33,9 @@ MIN_BREITE = 24       # schmaler als das (Pixel) ist keine Spur
 HALB_MAX = 24         # so viele Zeilen ueber der letzten guten Zeile darf eine einzelne Kante reichen
 ZIEL_BIS = 160        # Start-/Ziellinie nur zwischen Y_START und dieser Zeile suchen (ca. 19-42 cm vor der Hinterachse)
 LUECKE_MIN = 7        # Kreuzung: so viele ausgewertete Zeilen in Folge ganz ohne Kanten (weniger: Rauschen meldet Kreuzungen)
+NEUSTART_TOL = 8      # Nach einer Luecke (mind. 2 Zeilen verworfen) muessen BEIDE Kanten wieder da sein,
+NEUSTART_BREITE = 20  # hoechstens 4 + NEUSTART_TOL Pixel neben der Fortsetzung, Breite hoechstens 20 % daneben.
+                      # Sonst haelt die Auswertung Tuerrahmen/Kisten hinter dem Spurende fuer die Spur (04.12.)
 Y_NAH, Y_MITTE, Y_FERN = 210, 160, 120   # Zeilen fuer die drei Versatzwerte
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden ist; Firmware 5.x: Positionen als Tupel)
 
@@ -204,6 +207,9 @@ def auswerten(out, n, zustand=None):
       zaehlt nur, wenn sie gleich wieder auftaucht - sonst wuerde in engen Kurven die
       Gegenseite der Kurve als Spur genommen.
     - Kreuzung: Luecke ganz ohne Kanten (mind. LUECKE_MIN Zeilen), danach geht die Spur weiter.
+    - Neustart nach verworfenen Zeilen (Kreuzung, Spurende): nur mit beiden Kanten nahe der
+      Fortsetzung und passender Breite (NEUSTART_TOL, NEUSTART_BREITE). Sonst werden Tuerrahmen
+      oder Kisten hinter dem Spurende zur Spur.
     """
     tab = zustand["breite"] if zustand is not None else None
     zeilen = []                 # (y, mitte, breite, gut)
@@ -219,23 +225,29 @@ def auswerten(out, n, zustand=None):
     s_l = s_r = 0.0             # Steigung der Kanten (Pixel pro Zeile), um sie weiterzufuehren
     l_weg = r_weg = False
     y_gut = Y_START + SCHRITT    # letzte gute Zeile
+    y_akz = Y_START + SCHRITT    # letzte angenommene Zeile (gut oder halb)
     for i in range(n):
         y = out[3 * i]
         l = out[3 * i + 1]
         r = out[3 * i + 2]
         if luecke:
             l_weg = r_weg = False   # nach einer Luecke duerfen beide Kanten neu anfangen
+        # Neustart: ueber der letzten angenommenen Zeile wurden mind. 2 Zeilen verworfen
+        # (Kreuzung, Spurende, Spur aus dem Bild). Dann gelten strengere Regeln (unten).
+        neu = len(zeilen) > 0 and y_akz - y > 3 * SCHRITT
         # Kante muss dort liegen, wo die Kante von unten (gerade weitergefuehrt) hinkommt.
         # So werden z. B. die gebogenen Randlinien einer Kreuzung nicht fuer die Spur gehalten.
         if l != KEINE and l_alt >= 0:
             d = y_l - y
+            tol = 4 + (NEUSTART_TOL if neu and d > NEUSTART_TOL else d)
             v = l - (l_alt + s_l * (y - y_l))
-            if v > 4 + d or -v > 4 + d or (l_weg and d > 4 * SCHRITT):
+            if v > tol or -v > tol or (l_weg and d > 4 * SCHRITT):
                 l = KEINE
         if r != KEINE and r_alt >= 0:
             d = y_r - y
+            tol = 4 + (NEUSTART_TOL if neu and d > NEUSTART_TOL else d)
             v = r - (r_alt + s_r * (y - y_r))
-            if v > 4 + d or -v > 4 + d or (r_weg and d > 4 * SCHRITT):
+            if v > tol or -v > tol or (r_weg and d > 4 * SCHRITT):
                 r = KEINE
         if l == KEINE and r == KEINE:
             leer += 1
@@ -257,6 +269,12 @@ def auswerten(out, n, zustand=None):
             b_erw = sb / s0
         else:
             b_erw = 0.0
+        # Neustart nur mit beiden Kanten und passender Breite. Eine einzelne Kante oder eine
+        # falsche Breite nach einer Luecke ist meist etwas neben/hinter der Strecke.
+        if neu and (l == KEINE or r == KEINE or
+                    (b_erw >= MIN_BREITE and
+                     abs((r - l) - b_erw) > NEUSTART_BREITE * b_erw / 100 + 2)):
+            continue
         if l != KEINE and r != KEINE:
             if r - l < MIN_BREITE:
                 continue
@@ -300,6 +318,7 @@ def auswerten(out, n, zustand=None):
         luecke = False
         if start < 0:
             start = int(m)          # unterste Zeile: Startpunkt fuers naechste Bild
+        y_akz = y
         zeilen.append((y, m, b, gut))
 
     # Pro Zielzeile alle Zeilen im Fenster +-3 Schritte nehmen (gute bevorzugt), Zeilen mit
@@ -526,6 +545,7 @@ def aufnahme_starten():
                                  "SCHRITT": SCHRITT, "SCHWELLE": SCHWELLE, "KONTRAST": KONTRAST,
                                  "MIN_BREITE": MIN_BREITE, "HALB_MAX": HALB_MAX,
                                  "LUECKE_MIN": LUECKE_MIN, "ZIEL_BIS": ZIEL_BIS,
+                                 "NEUSTART_TOL": NEUSTART_TOL, "NEUSTART_BREITE": NEUSTART_BREITE,
                                  "Y_NAH": Y_NAH, "Y_MITTE": Y_MITTE, "Y_FERN": Y_FERN},
             "main_py": {"BILD_DREHEN": BILD_DREHEN},
             "aufnahme": {"art": AUFNAHME, "jedes": AUFNAHME_JEDES}}
