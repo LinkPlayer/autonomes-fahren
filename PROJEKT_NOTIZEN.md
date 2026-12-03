@@ -169,6 +169,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
 - [x] **Betriebsart des Fahrtreglers geklärt (03.12.):** Flugregler, Firmware auf 1000 µs = aus umgestellt. Beim Flashen weiterhin Regler ab (ein anderes Programm mit 1500 µs wäre halbes Gas).
 - [ ] Motortest mit der neuen Firmware: wird der Regler scharf? Ab welchem Wert dreht das Rad (`ESC_FWD_START_US`)? Richtung prüfen.
+- [ ] Stetigkeitsprüfung in `auswerten` (main.py): Die Toleranz 4 + d wächst mit der Lücke. Nach großen Lücken begrenzen, damit Kanten aus der Umgebung nicht als Spur gelten (Screenshot 03.12., siehe Verlauf). Mit Regressionstest prüfen.
 - [x] Servo kalibriert (03.12.): 1355/1740/980 µs, größere Pulse = links, Schwenk-Test ohne Brummen
 - [x] Richtung bestätigt (03.12.): Im LENKTEST auf der Papierstrecke lenkt das Auto in beiden Videos zurück zur Mitte (ganze Kette Kamera → K64 → Servo)
 - [ ] **Zucken beim Geradestehen** klären: Aufnahme im LENKTEST auf der Papierstrecke (SD-Karte, `auto_NNN`) in `auswertung.py` ansehen: In welchen Bildern springen die Werte, welche Kanten findet `main.py` dort? Auf der echten Strecke prüfen, ob es dort auch auftritt
@@ -303,3 +304,9 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Geändert: `ESC_NEUTRAL_US` 1000 (vorher 1500), Kommentare in `car_config.h`, Simulation (Fahrzeug: Nullpunkt 1000, kürzere Pulse = aus statt Bremse), ANLEITUNG_K64 (Abschnitt 1, 8, Fehlertabelle), README, CLAUDE.md.
   - PC-Tests 152/152. Regressionstest unverändert (das Gas wird relativ zum Nullpunkt gerechnet). DLL neu gebaut.
   - Weiter gilt: beim Flashen Fahrtregler ab. Ist er scharf und startet ein Programm mit 1500 µs, läuft der Motor mit halbem Gas.
+- **03.12.2026 (10):** Screenshot der OpenMV IDE (Papierstrecke, `X_MITTE = 150`, 46,6 Bilder/s) Pixel für Pixel nachgebaut. `auswerten` liefert daraus genau die Werte der Kamera (nah −29, mitte −16, fern 26, Qualität 73).
+  - Beide Papierkanten werden sauber gefunden. Die Spurmitte liegt unten bei x 147–148, oben bei 150–151. Das ergibt e ≈ −0,006, also nur ca. 0,4° nach links: praktisch geradeaus. Zeigen die Räder in dieser Lage sichtbar nach links, liegt es eher am Lenkspiel als an `X_MITTE`. **`X_MITTE` bleibt 150** (der Vorschlag 147–148 von (8) ist damit hinfällig).
+  - In Zeile 198 ist die rechte Randlinie im Bild deutlich heller (Naht zwischen zwei Blättern?). Dort springt die rechte Kante roh auf den Boden (x 269). `auswerten` verwirft das richtig.
+  - Über dem Papierende (ab Zeile ca. 110) findet der Scanner Kanten in der Umgebung (Tasche, Kiste, Türrahmen). Zwei davon (Zeilen 88 und 90) nimmt `auswerten` als halbe Zeilen an, weil die Toleranz der Stetigkeitsprüfung mit der Lücke wächst (4 + d). Hier ohne Folgen. Fährt das Auto aber auf das Papierende zu, können solche Zeilen ins Fenster von „fern“ rutschen → möglicher Grund für das Zucken auf der kurzen Papierstrecke. Für Tests: Papier bis zum oberen Bildrand legen oder nichts Kontrastreiches hinter das Papierende.
+  - Im Stand sind die Werte ruhig (nah und fern konstant, mitte springt einmal um 9 ≈ 0,5 Pixel). Rauschen ist also nicht die Ursache des Zuckens.
+  - Dylans Repo-Ordner steht noch auf fbd802b (Pull 20:36) mit den alten Servowerten. Gebaut wird also aus einer eigenen Kopie in MCUXpresso → Änderungen an `car_config.h` dort selbst eintragen.
