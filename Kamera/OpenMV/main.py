@@ -38,7 +38,9 @@ DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden 
 
 # Aufnahme auf die SD-Karte (Ordner fahrten/auto_001, auto_002 ... im Format der Simulation).
 # Am PC mit Simulation/auswertung.py ansehen: Dort wird jedes Bild mit dieser main.py nachgerechnet.
-AUFNAHME = 1          # 0 = aus, 1 = im LENKTEST und beim Fahren (Countdown, Fahrt, 2 s danach), 2 = immer
+AUFNAHME = 0          # 0 = aus (fuer Fahrten), 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer.
+                      # Nur zur Fehlersuche einschalten, mit frisch formatierter oder neuer Karte:
+                      # Eine langsame oder beschaedigte Karte kann die Kamera kurz aufhalten (03.12.).
 AUFNAHME_JEDES = 1    # jedes n-te Bild speichern (2 = halbe Datenmenge, falls die SD-Karte bremst)
 AUFNAHME_MIT_IDE = False   # mit USB/IDE nicht aufnehmen: Dann haengt die Karte auch am PC
 AUFNAHME_MAX_MB = 3000     # pro Einschalten hoechstens so viel (30 Bilder/s = 2,3 MB/s)
@@ -433,7 +435,7 @@ def aufnahme_noetig(art, k64, k64_frisch):
         return True
     if art != 1 or k64 is None or not k64_frisch:
         return False
-    return k64[0] == 2 or k64[1] in (2, 3)   # LENKTEST, Countdown oder Fahrt
+    return k64[0] in (0, 2)   # FAHREN (auch stehend) oder LENKTEST: Die Kamera lenkt
 
 
 def _leer_loeschen(ordner):
@@ -508,15 +510,15 @@ class Aufnahme:
 
 
 def aufnahme_starten():
+    # Kein os.statvfs: Das zaehlt bei FAT32 unter Umstaenden die ganze Zuordnungstabelle durch und
+    # haelt die Kamera dann Sekunden auf. Ist die Karte voll, bricht das Schreiben ab (Aufnahme aus).
     import os
+    import time
+    t0 = time.ticks_ms()
     try:
-        st = os.statvfs(SD)
-        frei_mb = st[1] * st[4] / 1000000.0
+        os.stat(SD)
     except OSError:
         print("Aufnahme aus: keine SD-Karte (%s)" % SD)
-        return None
-    if frei_mb < 200:
-        print("Aufnahme aus: nur %d MB frei auf der SD-Karte" % int(frei_mb))
         return None
     meta = {"format": "nxp-fahrt/1", "quelle": "auto", "fps": 30.0,
             "bild": {"breite": W, "hoehe": H},
@@ -537,8 +539,7 @@ def aufnahme_starten():
     except Exception as e:
         print("Aufnahme aus, Fehler beim Anlegen:", e)
         return None
-    a.max_mb = min(AUFNAHME_MAX_MB, frei_mb - 100)
-    print("Aufnahme bereit: %s (%d MB frei)" % (a.ordner, int(frei_mb)))
+    print("Aufnahme bereit: %s (Anlegen %d ms)" % (a.ordner, time.ticks_diff(time.ticks_ms(), t0)))
     return a
 
 

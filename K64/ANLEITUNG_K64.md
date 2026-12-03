@@ -187,7 +187,8 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    Ist `X_MITTE` falsch, lenkt das Auto immer zu einer Seite. So war es am 03.12.: Mit 160 statt ca. 150 lenkte es ca. 9° nach links. Werden die Zahlen von nah nach fern deutlich größer oder kleiner, ist die Kamera verdreht. Dann die Kamera drehen, statt nur `X_MITTE` zu ändern. `X_MITTE` gilt nur für das echte Auto, die Simulation benutzt ihren eigenen Wert.
 4. **Bildrate prüfen:** Das Terminal zeigt `Bilder/s`. Unter 20 Bildern/s `SCHRITT = 4` setzen. Steht beim Start „Viper nicht verfuegbar“, läuft die langsame Python-Version; das sagt auch `viper_test.py`.
 5. Wenn alles passt, `main.py` als `main.py` auf das Laufwerk der Kamera kopieren. Dann startet sie ohne PC.
-6. **Aufnahme auf die SD-Karte (seit 03.12.):** Mit SD-Karte in der Kamera und `AUFNAHME = 1` speichert `main.py` jedes Kamerabild mit allen Werten, und zwar im LENKTEST und beim Fahren (Countdown, Fahrt, 2 s danach). Die blaue LED der Kamera leuchtet dabei.
+6. **Aufnahme auf die SD-Karte (seit 03.12.):** Standardmäßig aus (`AUFNAHME = 0`). Zur Fehlersuche `AUFNAHME = 1` setzen. Dann speichert `main.py` jedes Kamerabild mit allen Werten, solange der K64 in FAHREN oder LENKTEST ist, und noch 2 s danach. Die blaue LED der Kamera leuchtet dabei.
+   - Nur mit einer frisch formatierten oder neuen Karte. Eine langsame oder beschädigte Karte kann die Kamera beim Start der Aufnahme sekundenlang aufhalten; dann ist das Auto so lange „tot“ (03.12.).
    - Nur ohne USB: Ist die IDE verbunden, nimmt die Kamera nicht auf, weil die Karte dann auch am PC hängt.
    - Pro Einschalten ein Ordner auf der Karte: `fahrten/auto_001`, `auto_002` … Etwa 2,3 MB pro Sekunde, 1 Minute ≈ 140 MB.
    - Ausschalten: nach dem Stopp bzw. nach dem Verlassen von LENKTEST 3 s warten. Die Kamera sichert alle 2 s; was danach kam, geht beim Abschalten verloren.
