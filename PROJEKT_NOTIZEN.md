@@ -168,7 +168,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] MCUXpresso-Projekt anlegen, Firmware flashen, erster Test (ANLEITUNG_K64 Abschn. 4–6)
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
 - [x] **Betriebsart des Fahrtreglers geklärt (03.12.):** Flugregler, Firmware auf 1000 µs = aus umgestellt. Beim Flashen weiterhin Regler ab (ein anderes Programm mit 1500 µs wäre halbes Gas).
-- [ ] Motortest mit der neuen Firmware: wird der Regler scharf? Ab welchem Wert dreht das Rad (`ESC_FWD_START_US`)? Richtung prüfen.
+- [x] Motortest mit der neuen Firmware (04.12.): Regler wird scharf, Räder drehen ab 1060 µs (in der Luft), `ESC_FWD_START_US` bleibt 60.
 - [ ] Stetigkeitsprüfung in `auswerten` (main.py): Die Toleranz 4 + d wächst mit der Lücke. Nach großen Lücken begrenzen, damit Kanten aus der Umgebung nicht als Spur gelten (Screenshot 03.12., siehe Verlauf). Mit Regressionstest prüfen.
 - [x] Servo kalibriert (03.12.): 1355/1740/980 µs, größere Pulse = links, Schwenk-Test ohne Brummen
 - [x] Richtung bestätigt (03.12.): Im LENKTEST auf der Papierstrecke lenkt das Auto in beiden Videos zurück zur Mitte (ganze Kette Kamera → K64 → Servo)
@@ -310,3 +310,8 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Über dem Papierende (ab Zeile ca. 110) findet der Scanner Kanten in der Umgebung (Tasche, Kiste, Türrahmen). Zwei davon (Zeilen 88 und 90) nimmt `auswerten` als halbe Zeilen an, weil die Toleranz der Stetigkeitsprüfung mit der Lücke wächst (4 + d). Hier ohne Folgen. Fährt das Auto aber auf das Papierende zu, können solche Zeilen ins Fenster von „fern“ rutschen → möglicher Grund für das Zucken auf der kurzen Papierstrecke. Für Tests: Papier bis zum oberen Bildrand legen oder nichts Kontrastreiches hinter das Papierende.
   - Im Stand sind die Werte ruhig (nah und fern konstant, mitte springt einmal um 9 ≈ 0,5 Pixel). Rauschen ist also nicht die Ursache des Zuckens.
   - Dylans Repo-Ordner steht noch auf fbd802b (Pull 20:36) mit den alten Servowerten. Gebaut wird also aus einer eigenen Kopie in MCUXpresso → Änderungen an `car_config.h` dort selbst eintragen.
+- **04.12.2026 (1):** **Motortest bestanden** (neue Firmware mit 1000 µs, Räder in der Luft). Der Regler wird scharf, die Räder drehen „wie geplant“. Laut Log (RTT):
+  - Bis P1 = 0,03 (Totzone) sendet die Firmware 1000 µs, danach sofort 1060 µs. Die Räder drehen schon bei 1060, also beim kleinsten Wert. Die echte Anlaufgrenze liegt also bei höchstens +60 µs (in der Luft). `ESC_FWD_START_US` bleibt 60. Auf dem Boden braucht es mehr; für die erste Fahrt P1 zügig auf ca. 0,15 (1073 µs), wegen des Anlaufschutzes des Reglers (schaltet ab, wenn der Motor 2 s nicht anläuft).
+  - Poti zurück → der Wert fällt sofort (ohne Rampe), unter 0,03 auf 1000 → Motor aus. Hoch steigt er mit Rampe.
+  - UART zur Kamera auch bei laufendem Motor fehlerfrei (ok = 5128, 0 Fehler, 0 Lücken), Kamera 46–47 Bilder/s, Board 7,3 V.
+  - ANLEITUNG_K64 Abschnitt 8 klarer (wo `ESC …` im Log steht), Abschnitt 10 mit Startwert für den Boden.

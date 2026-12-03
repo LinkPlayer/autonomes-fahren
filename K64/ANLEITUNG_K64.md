@@ -149,8 +149,8 @@ Der Regler ist ein Flugregler: 1000 µs = aus, mehr = vorwärts (Abschnitt 1, Pu
    Der Regler meldet sich: ein Piep pro Akkuzelle, dann „Beep – Beep“. Danach ist er still und scharf.
    **Piept er immer weiter** (rhythmisch), sieht er nicht „Gas 0“. Im Log muss `ESC 1000` stehen. Steht dort `ESC 1500`, läuft noch die alte Firmware. Steht dort 1000: Stecker an J8 prüfen (Signal auf Pin 3, Masse auf Pin 1, beide nötig).
 3. **DIP1 an** → **SW1**. LED3 blinkt 1 s, danach leuchtet LED4.
-4. Poti 1 **langsam** aufdrehen. Das Log zeigt `ESC …` (1060 bis 1150):
-   - Den Abstand zu 1000, ab dem sich das Rad dreht, als `ESC_FWD_START_US` eintragen (Teamtest: ca. 60–70).
+4. Poti 1 **langsam** aufdrehen. In jeder Log-Zeile steht hinter `Servo 1355` der Wert für den Fahrtregler, z. B. `ESC 1060`. Bis P1 = 0,03 steht dort 1000 (aus), danach 1060 bis 1150:
+   - Den Abstand zu 1000, ab dem sich das Rad dreht, als `ESC_FWD_START_US` eintragen. **Ergebnis 04.12.:** Das Rad dreht schon beim kleinsten Wert 1060 (in der Luft) → 60 passt.
    - Dreht das Rad **rückwärts**: Akku ab, dann zwei der drei Motorkabel tauschen. `ESC_FWD_SIGN` bleibt `+1` (kürzere Pulse sind beim Flugregler nur „aus“).
    - `ESC_FWD_MAX_US` (anfangs 150) begrenzt die Höchstgeschwindigkeit. Erst erhöhen, wenn alles sicher läuft.
 5. **Stopp:** SW1 oder SW2 drücken, oder DIP1 aus. Der Motor geht sofort aus, das Auto rollt aus (keine Bremse).
@@ -202,7 +202,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Poti 1 ganz zurück, Poti 2 in die Mitte.**
 2. **LED2** muss dauerhaft leuchten (Linie erkannt).
 3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
-4. Poti 1 langsam aufdrehen, bis das Auto langsam fährt.
+4. Poti 1 zügig auf ca. 0,15 drehen (`ESC` ca. 1073), dann langsam weiter, bis das Auto langsam fährt. Auf dem Boden braucht der Motor mehr Gas als in der Luft. Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz). Dann SW2, Poti zurück, neu starten.
 5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
 6. **Einstellen:**
    - Pendelt das Auto: Poti 2 (= Kp) etwas zurück.
@@ -283,7 +283,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 - Kreuztest mit 5000 Nachrichten: Python-Code der Kamera ↔ C-Parser gleich.
 - Regelkreis-Simulation siehe Abschnitt 10.
 - **Auf echter Hardware (02.12.):** Die Firmware läuft auf dem Board. Die UART zur Kamera ist fehlerfrei (30 Nachrichten/s, 0 Fehler, 0 Lücken). Im LENKTEST folgt der Servo dem Testsignal von `uart_test.py`. Noch offen: DIP-Schalter prüfen.
-- **Fahrtregler (03.12.):** Der PULSAR B-30 ist ein Flugregler. Mit 1500 µs piepte er nur und wurde nicht scharf. Die Firmware sendet jetzt 1000 µs als „aus“. Der Motortest mit der neuen Firmware steht noch aus.
+- **Fahrtregler (03.12.):** Der PULSAR B-30 ist ein Flugregler. Mit 1500 µs piepte er nur und wurde nicht scharf. Die Firmware sendet jetzt 1000 µs als „aus“. **Motortest bestanden (04.12.):** Der Regler wird scharf, die Räder drehen ab `ESC 1060` (in der Luft). Die UART zur Kamera bleibt auch bei laufendem Motor fehlerfrei.
 - **Servo kalibriert (03.12.):** 1355 / 1740 (links) / 980 (rechts), größere Pulse lenken nach links. Der Schwenk-Test läuft ohne Brummen. Noch offen: Richtung von hinten bestätigen (das Video war von vorne gefilmt), Lenkspiel verringern (die Mitte nach links/rechts unterscheidet sich um ca. 3–4°).
 
 ## 14. Nächste Schritte
