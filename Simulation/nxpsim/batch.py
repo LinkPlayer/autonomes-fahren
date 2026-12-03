@@ -15,6 +15,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
+from .k64 import firmware_config
 from .render import LICHT_VORLAGEN
 from .simulation import SimEinstellungen, Simulation
 
@@ -112,9 +113,13 @@ def main(argv=None):
     a = ap.parse_args(argv)
     liste = szenarien(a.strecke, a.gas, a.licht, a.dauer, a.seed)
     if a.lenkung > 0:
+        # voller Ausschlag der Firmware (Mittel aus links und rechts) = a.lenkung Grad
+        cfg = firmware_config()
+        weg = (abs(cfg["servo_left"] - cfg["servo_center"]) +
+               abs(cfg["servo_right"] - cfg["servo_center"])) / 2.0
         for _n, e in liste:
             e.fahrzeug.lenk_max_grad = a.lenkung
-            e.fahrzeug.servo_us_pro_grad = 300.0 / a.lenkung
+            e.fahrzeug.servo_us_pro_grad = weg / a.lenkung
     print("%d Simulationen ..." % len(liste))
     t0 = time.time()
     erg = lauf_alle(liste, a.prozesse or None)

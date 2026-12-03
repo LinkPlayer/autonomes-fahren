@@ -94,7 +94,7 @@ Zwei Regeln für eigenen Code:
 - **Live-Log:** *J-Link RTT Viewer* starten → USB, Gerät `MK64FN1M0XXX12`, SWD, 4000 kHz, RTT Control Block *Auto Detection* → OK. Das geht auch, während das Auto ohne Debugger läuft. Im Log steht z. B.:
   ```
   [3.00] Startphase vorbei, Fahrtregler bereit
-  [3.20] FAHREN BEREIT | Kamera fehlt | e=0.000 u=0.000 | Servo 1350 ESC 1500 | P1=0.00 P2=0.50 Kp=2.00 Kd=0.080 | Ub=7.3V
+  [3.20] FAHREN BEREIT | Kamera fehlt | e=0.000 u=0.000 | Servo 1355 ESC 1500 | P1=0.00 P2=0.50 Kp=2.00 Kd=0.080 | Ub=7.3V
   ```
 - Jetzt die Bedienelemente durchprobieren:
   - **DIP-Schalter** umlegen → im Log erscheint `Betriebsart: …`.
@@ -110,7 +110,7 @@ Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht m
 - Fahrtregler-Stecker von J8 abziehen, solange seine Betriebsart offen ist (Abschnitt 1, Punkt 3).
 - Auto auf eine Kiste stellen, sodass die Räder frei hängen. Finger weg vom Lenkgestänge, der Servo ist stark und schnell.
 - Servo an J7 (= **Servo1**, im Schaltplan „Steering Servo“): Signal (weiß/gelb/orange) an Pin 3, Masse (schwarz/braun) an Pin 1.
-- DIP-Schalter **vor dem Einschalten**: DIP1 aus, DIP2 an, DIP3 aus, **DIP4 aus**. Beim Einschalten geht der Servo auf `SERVO_CENTER_US` (Startwert 1350 µs aus dem ersten Teamtest).
+- DIP-Schalter **vor dem Einschalten**: DIP1 aus, DIP2 an, DIP3 aus, **DIP4 aus**. Beim Einschalten geht der Servo auf `SERVO_CENTER_US` (kalibriert am 03.12.: 1355 µs).
 - **SW1 = +10 µs, SW2 = −10 µs.** Festhalten wiederholt den Schritt: nach 0,5 s 10 Schritte pro Sekunde. Jeder Wert steht im Log (`Servo = 1530 us`). Der Bereich ist auf 800–2200 µs begrenzt. Ein Wechsel der Betriebsart setzt den Wert auf `SERVO_CENTER_US` zurück.
 
 **Ablauf.** Immer von **hinten** schauen, mit Blick in Fahrtrichtung.
@@ -126,7 +126,9 @@ Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht m
    - Sind die Abstände zur vorderen und zur hinteren Felgenkante des Vorderrads gleich, steht das Rad gerade.
    - Wegen des Lenkspiels einmal von links (Wert A) und einmal von rechts (Wert B) herantippen. Mitte = (A + B) / 2.
    - 10 µs genau reicht. Das macht auf der Geraden knapp 1 cm Versatz (bei Kp 2).
-4. **Gleich starke Ausschläge:** Für beide Seiten den kleineren Abstand zur Mitte nehmen. Beispiel: Mitte 1350, links 1165, rechts 1545 → je 185 µs → links 1165, rechts 1535.
+   - **Bei viel Spiel** (so bei Otto): Mitte = Mitte zwischen den beiden Anschlägen. Am Anschlag drückt der Servo das Spiel auf beiden Seiten gleich weit zur Seite, deshalb hebt es sich dort auf. Das setzt gleich weite Anschläge voraus, was bei dieser Bauart normal ist.
+4. **Gleich starke Ausschläge:** Für beide Seiten ungefähr den gleichen Abstand zur Mitte nehmen; 10–20 µs Unterschied sind egal.
+   Otto (03.12.): Anschläge 1780 µs (links) und 930 µs (rechts), also größere Zahl = links. Mitte (1780 + 930) / 2 = 1355. Ruhig ist der Servo bei 1740 und 980 (385 und 375 µs von der Mitte, je ca. 31°).
 5. **Eintragen:** Werte in `Car/car_config.h` eintragen, neu bauen und flashen. Gilt „größere Zahl = links“, kommt die größere Zahl zu `SERVO_LEFT_US`.
 6. **Schwenk-Test:**
    - Erst DIP4 an, dann DIP2 an. War DIP2 schon an: aus und wieder an.
@@ -270,7 +272,8 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 - Neu im Log: `Start-/Ziellinie Nr. n (seit der letzten x s)`, sobald die Kamera die Linie meldet (Flag-Bit 2). Das ist die Rundenzeit.
 - Kreuztest mit 5000 Nachrichten: Python-Code der Kamera ↔ C-Parser gleich.
 - Regelkreis-Simulation siehe Abschnitt 10.
-- **Auf echter Hardware (02.12.):** Die Firmware läuft auf dem Board. Die UART zur Kamera ist fehlerfrei (30 Nachrichten/s, 0 Fehler, 0 Lücken). Im LENKTEST folgt der Servo dem Testsignal von `uart_test.py`. Noch offen: Servo kalibrieren, DIP-Schalter prüfen, Fahrtregler (Betriebsart klären).
+- **Auf echter Hardware (02.12.):** Die Firmware läuft auf dem Board. Die UART zur Kamera ist fehlerfrei (30 Nachrichten/s, 0 Fehler, 0 Lücken). Im LENKTEST folgt der Servo dem Testsignal von `uart_test.py`. Noch offen: DIP-Schalter prüfen, Fahrtregler (Betriebsart klären).
+- **Servo kalibriert (03.12.):** 1355 / 1740 (links) / 980 (rechts), größere Pulse lenken nach links. Der Schwenk-Test läuft ohne Brummen. Noch offen: Richtung von hinten bestätigen (das Video war von vorne gefilmt), Lenkspiel verringern (die Mitte nach links/rechts unterscheidet sich um ca. 3–4°).
 
 ## 14. Nächste Schritte
 

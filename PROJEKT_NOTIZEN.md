@@ -30,7 +30,7 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | Bereich | Teil | Notizen |
 |---|---|---|
 | Chassis | Carten M210R (NBA101), 1:10 M-Chassis 4WD | laut `footprint.json`: Radstand 210 mm, Spur vorn 145 / hinten 141 mm (Radmitte), Rad 53 × 25 mm |
-| Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; Mitte ≈ 1350 µs, ±190 µs lenkt „recht weit, nicht am Anschlag“ (Teamtest 02.12., 100 Hz); bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
+| Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg | 4,8–8,4 V; **kalibriert 03.12. (Dylan):** Anschläge 1780 µs (links) / 930 µs (rechts), **größere Pulse = links**, Mitte 1355 µs (Mitte der Anschläge, Augenmaß ≈ 1350), Grenzen 1740/980 µs (dort ruhig); ≈ 12 µs/° (Annahme Anschlag = 35°) → Grenzen ≈ 31°. Die ±190 µs aus dem Teamtest wären nur ≈ 15° gewesen. Bis 333 Hz (Datenblatt prüfen) → mit 50 Hz starten |
 | Antrieb | Pichler Boost 18S + Pulsar B-30 ESC | **Betriebsart offen (02.12.):** ab Werk Flugmodus (1000 µs = aus, nur vorwärts), umkalibrierbar auf 4D-Modus (1500 µs = Stillstand, 1000 µs = voll rückwärts). Die Firmware rechnet mit 4D → bis zur Klärung Regler nicht an J8. Teamtest im Flugmodus: fährt ab ca. +60–70 µs, +150 und +200 µs schon deutlich verschieden. Rote ESC-Ader nicht an J8 Pin 2 |
 | Akku | LiPo 3S 3000 mAh, XT60 | |
 | Hauptboard | RDDRONE-CUPK64 (K64F, Cortex-M4); Lenkservo an **Servo1 = J7**, Fahrtregler an **Servo2 = J8** (so verkabelt und so in der Firmware) | Programmieren nur mit J-Link EDU mini an J13 (USB kann nicht flashen). **J7/J8 Pin 2 = Spannung von J2 (über 1 Ω)**; bei uns Wandler 7,3 V → Servo direkt an J7 ok (ohne Wandler wäre es die Akkuspannung!) Schaltplan: gitbook-nxpcup (hardware-reference) |
@@ -38,7 +38,7 @@ Das GitHub-Repo hat dieselbe Struktur wie der Dropbox-Ordner, nur ohne `Rapid3r-
 | Kameramast | Carbon-Vierkantrohr 8×8 / 7×7 | gemessen 8,02 / 6,92 mm, Länge 329 mm |
 | Sensorik | 2× Hall SS443R, VL53L1X ToF, IMU SEN0142, PIM453 | Hall → Geschwindigkeit (wird **erst spät montiert** → bis dahin Tempo aus dem Kamerabild); ToF → Stopp vor Hindernis |
 | auf dem Board | **Gyro U27 FXAS21002C** (I2C0, 0x20), **Beschleunigung/Kompass U5 FXOS8700CQ** (I2C0, 0x1E) | beide bestückt (Dylan, 30.11.; U5 ist auf der Platine nicht beschriftet). In der Firmware noch nicht benutzt |
-| Lenkung (gemessen) | Spiel vorn ca. 3 mm am Reifen bei stehendem Servo; **max. Einschlag ca. 35° je Seite** (70° gesamt, Geodreieck, 30.11.) | ≈ 6° Spiel gesamt; wenn der Servo dreht, folgen die Räder direkt. In der Simulation als „Nachgeben unter Last“ modelliert |
+| Lenkung (gemessen) | Spiel vorn ca. 3 mm am Reifen bei stehendem Servo; **max. Einschlag ca. 35° je Seite** (70° gesamt, Geodreieck, 30.11.) | ≈ 6° Spiel gesamt; wenn der Servo dreht, folgen die Räder direkt. In der Simulation als „Nachgeben unter Last“ modelliert. **03.12.:** Dylan findet die Lenkung „sehr locker“. Im Schwenk-Video liegt die Mitte nach einem Schwenk von links ca. 3–4° anders als nach einem von rechts. Wo das Spiel sitzt, ist noch offen (Video zu unscharf) |
 | Bedienung | Potis, DIP, I2C-Display, NeoPixel, HC-06 | Potis → Reglerwerte an der Strecke; HC-06 nur beim Testen |
 | Sonstiges | 2× DFR0379, ruthex M3 | Servo braucht eigene starke Versorgung. **Kein Not-Aus-Schalter** verbaut, nur ein Kippschalter für die Versorgung (Dylan, 01.12.) |
 
@@ -115,7 +115,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - Sicherheit: 3 s Neutral nach Start, Not-Stopp (Taster, DIP1, Kamera-Timeout, Linie weg, Moduswechsel), Gas-Rampe, harte Grenzen, Watchdog 200 ms.
 - Log: SEGGER RTT → „J-Link RTT Viewer“ (kein printf!).
 - Geprüft: ARM-Build (clang, 14 KB), 117 PC-Tests, Kreuztest Python↔C, Regelkreis-Simulation (Oval R 0,5–0,8 m, 1–2 m/s: max. 6 cm Abweichung). **Noch nie auf echter Hardware gelaufen.**
-- Startwerte: Servo 1350/1160/1540 µs (aus dem Teamtest, kalibrieren!), ESC Neutral 1500 (nur im 4D-Modus richtig, siehe 02.12.), Start +60, Max +150 µs, ~~Kp 1,2~~ **Kp 2,0** (seit 30.11., aus der Simulation), Kd 0,08 s.
+- Startwerte: Servo **1355/1740/980 µs** (Mitte/links/rechts, kalibriert 03.12.; vorher 1350/1160/1540 aus dem Teamtest), ESC Neutral 1500 (nur im 4D-Modus richtig, siehe 02.12.), Start +60, Max +150 µs, ~~Kp 1,2~~ **Kp 2,0** (seit 30.11., aus der Simulation), Kd 0,08 s.
 - **v0.2 (30.11.):** Die ganze Fahrlogik steckt jetzt in `Car\car_app.c` (ohne Hardware: Kamera-Nachrichten, Regler, Start/Stopp, Status `$S`, Log). `car_main.c` liest nur noch Eingänge und setzt Ausgänge. So läuft dieselbe Logik in der Simulation. 148 PC-Tests, ARM-Build 14 KB.
 - Kamera v0 (`Kamera\OpenMV\main.py`): Zeilensuche von unten (viper, sonst Python), Zeilen 210/160/120 ≈ 25/42/66 cm vor der Hinterachse; mit künstlichen Fisheye-Bildern getestet (`pc_test\strecke_sim.py`). Kreuzungs-Flag nur Versuch.
 
@@ -167,7 +167,11 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [ ] MCUXpresso-Projekt anlegen, Firmware flashen, erster Test (ANLEITUNG_K64 Abschn. 4–6)
 - [ ] Projekt anlegen, flashen, RTT-Log sehen (Abschn. 4–6)
 - [ ] **Betriebsart des Fahrtreglers klären** (Flug- oder 4D-Modus, Teammitglied fragen) und Firmware/Regler angleichen. Bis dahin Regler nicht an J8, beim Flashen Regler ab
-- [ ] Servo kalibrieren (SERVO-KAL), Richtung mit Schwenk-Test von hinten prüfen, ESC einrichten (MOTORTEST, Räder in der Luft)
+- [x] Servo kalibriert (03.12.): 1355/1740/980 µs, größere Pulse = links, Schwenk-Test ohne Brummen
+- [ ] Richtung von **hinten** bestätigen (DIP4 an, dann DIP2 an → zuerst links). Das Schwenk-Video war von vorne gefilmt und zeigt den Anfang nicht
+- [ ] **Lenkspiel finden und verringern** (Rad bei stehendem Servo bewegen, Kette Rad → Servo absuchen; Gegenprobe ohne Servo). Vorher/nachher an der Reifenkante messen, Ziel < 1 mm. Danach `lenkungsspiel_grad` in der Simulation anpassen
+- [ ] Lenkwinkel an den Grenzen 1740/980 mit dem Geodreieck messen → `servo_us_pro_grad` in der Simulation
+- [ ] ESC einrichten (MOTORTEST, Räder in der Luft), erst nach der Klärung der Betriebsart
 - [x] Kamera RT1062 startete nach einem fehlgeschlagenen Update nicht mehr (01.12.) → läuft wieder nach mehrmaligem Neu-Anstecken mit anderen Kabeln (siehe Verlauf 01.12. (4) und (5))
 - [ ] Kamera: `uart_test.py` (Verbindung), dann `main.py`, `X_MITTE` einstellen, Bildrate prüfen
 - [ ] Erste Fahrt „0“ (FAHREN), Kp/Kd mit Poti 2 einstellen und in `car_config.h` übernehmen
@@ -247,3 +251,10 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Schwenk-Test: Erst DIP4, dann DIP2. So beginnt er immer links (am PC mit `car_logic.c` geprüft).
   - Richtungstest mit Kamera ohne Strecke: zwei Klebestreifen (Abschnitt 9).
   - Nebenbei: Dylans alte microSD aus einem Raspberry Pi ließ sich am eigenen PC nicht formatieren (auch nicht mit SD Card Formatter). Gerade wird sie an einem anderen Rechner formatiert.
+- **03.12.2026 (2):** Dylan hat den Servo kalibriert (SERVO-KAL).
+  - Anschläge 1780 µs (links) und 930 µs (rechts). Größere Pulse lenken also nach **links**, anders als bisher angenommen. Das passt zum Kommentar im Teamtest („1300 zu weit rechts, 1400 zu weit links“).
+  - Grenzen 1740/980 µs, dort ist der Servo ruhig. Die Mitte ist wegen des Spiels nur grob zu sehen (≈ 1350). Deshalb nehmen wir die Mitte der Anschläge: 1355. Das Spiel hebt sich an den Anschlägen auf.
+  - **Erkenntnis:** Der Lenkbereich ist etwa doppelt so groß wie die ±190 µs aus dem Teamtest. Mit ±190 µs hätte Otto nur ≈ 15° eingeschlagen, die engen Kurven (R 0,475 m) brauchen ≈ 24°. Jetzt sind es ≈ 31° (≈ 12 µs/°, Annahme Anschlag = 35°). Das ist pro Reglerbefehl etwa so viel wie bisher in der Simulation (30°). Kp 2,0 bleibt der Startwert.
+  - Schwenk-Video ausgewertet: 1,5-s-Takt sauber, in der Tonspur kein Dauerbrummen an den Enden, Einschlag im Bild grob 30–35°. Die Richtung ist im Video nicht prüfbar (von vorne gefilmt, Schwenk lief schon) → Dylan prüft von hinten. Spiel: Die Mitte nach links/rechts unterscheidet sich um ≈ 3–4°. Das zweite Video (Rad von Hand bewegt) ist zu unscharf, um die Stelle zu finden.
+  - Geändert: `car_config.h` 1355/1740/980. In `test_host.c` hingen zwei Prüfungen von „rechts = größere Pulse“ und von der Rundung ab, sie sind jetzt richtungsunabhängig (152/152). Simulation: wahre Mitte 1355, 850 µs für 70°, `servo_richtung = -1`. Außerdem `ERSATZ_CONFIG` (auch Kp 2,0) und `batch.py --lenkung` (nimmt den Ausschlag aus der Firmware statt fest 300 µs). DLL und Linux-Bibliothek neu gebaut.
+  - Regressionstest vorher/nachher: nirgends mehr Spur verlassen (acht 0,45 vorher 1×). Oval im Mittel 36–46 statt 42–56 mm, acht 35–39 statt 36–52 mm, kurs und beispiel ±2 mm gleich.

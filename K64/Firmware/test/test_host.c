@@ -6,6 +6,7 @@
  *       ../source/Car/car_logic.c ../source/Car/car_fmt.c ../source/Car/car_app.c -lm && ./test_host
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include "Car/car_config.h"
@@ -238,7 +239,8 @@ static void test_maps(void)
     CHECK(logic_steer_to_us(-1.0f) == SERVO_LEFT_US);
     CHECK(logic_steer_to_us(5.0f) == SERVO_RIGHT_US);
     CHECK(logic_steer_to_us(NAN) == SERVO_CENTER_US);
-    CHECK(logic_steer_to_us(0.5f) == (SERVO_CENTER_US + SERVO_RIGHT_US) / 2);
+    /* halber Ausschlag; +-1 us wegen Rundung (Mitte + Grenze kann ungerade sein) */
+    CHECK(abs((int)logic_steer_to_us(0.5f) - (SERVO_CENTER_US + SERVO_RIGHT_US) / 2) <= 1);
 
     CHECK(logic_thr_to_us(0.0f) == ESC_NEUTRAL_US);
     CHECK(logic_thr_to_us(-1.0f) == ESC_NEUTRAL_US);
@@ -590,7 +592,9 @@ static void test_app(void)
     }
     CHECK(a.mode == MODE_LENKTEST);
     CHECK(a.steer > 0.3f);
-    CHECK(out.servo_us > SERVO_CENTER_US);
+    /* lenkt nach rechts: Richtung haengt vom Einbau ab (RIGHT kann kleiner als CENTER sein) */
+    CHECK((SERVO_RIGHT_US > SERVO_CENTER_US) ? (out.servo_us > SERVO_CENTER_US)
+                                             : (out.servo_us < SERVO_CENTER_US));
     CHECK(out.esc_us == ESC_NEUTRAL_US);
     CHECK(n_status >= 9 && n_status <= 11); /* 10 pro Sekunde */
     CHECK(a.cam_seq_gaps == 0 && a.parser.n_ok == (uint32_t)seq);

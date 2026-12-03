@@ -31,9 +31,10 @@ class FahrzeugParameter:
     schwerpunkt_vorn: float = 0.5         # Anteil des Gewichts auf der Vorderachse
     # Lenkung
     lenk_max_grad: float = 35.0           # maximaler Radeinschlag (Dylan 30.11.: ca. 35 Grad je Seite, Geodreieck)
-    servo_mitte_us: float = 1350.0        # WAHRE Mitte (kann von car_config.h abweichen); Teamtest 02.12.
-    servo_us_pro_grad: float = 190.0 / 30.0  # Annahme: +-190 us "recht weit, nicht am Anschlag" = ca. 30 Grad
-    servo_richtung: int = 1               # -1 = Servo andersherum eingebaut
+    # Servo (Dylan 03.12., SERVO-KAL): Anschlaege 1780 us links / 930 us rechts
+    servo_mitte_us: float = 1355.0        # WAHRE Mitte (kann von car_config.h abweichen) = Mitte der Anschlaege
+    servo_us_pro_grad: float = 850.0 / 70.0  # 1780-930 us fuer 2 x 35 Grad (Annahme: Anschlag = lenk_max_grad)
+    servo_richtung: int = -1              # -1: groessere Pulse lenken nach LINKS (so ist es bei Otto)
     servo_grad_pro_s: float = 450.0       # Stellgeschwindigkeit (am Rad)
     lenkungsspiel_grad: float = 6.0       # Spiel am Rad gesamt (3 mm am Reifenrand ~ 6 Grad)
     spiel_art: str = "nachgeben"          # "nachgeben": Seitenkraft drueckt das Rad im Spiel
