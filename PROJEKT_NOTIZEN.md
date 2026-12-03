@@ -282,3 +282,10 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Auswertung: `Fahrt` rechnet bei echten Aufnahmen die `$S`-Zeilen in Lenkbefehl, Servo und Zustand um, dazu `e` aus den Kamerawerten. Der Betrachter zeigt das. Kp/Kd stehen nicht in `$S` und werden dann nicht angezeigt.
   - Am PC getestet mit Ersatz-Modulen und gerenderten Papierstrecken-Bildern (200 Bilder): Ordner, Größen, CSV, Nachrichten, Pausen und Nachlauf stimmen. Ebenso getestet: IDE verbunden, keine Karte, jedes 2. Bild, Schreibfehler, leere Ordner. Nachgerechnet sind 132 von 146 Bildern gleich, der Rest weicht um wenige Promille ab (vorher gelernte Spurbreite). Regressionstest unverändert, Selbsttest ok.
   - Offen: Schreibgeschwindigkeit der echten Karte. Falls die Bildrate einbricht: `AUFNAHME_JEDES = 2`.
+- **03.12.2026 (6):** Erste echte Aufnahme (`auto_001`, 2 s, LENKTEST auf der Papierstrecke, Kamera ohne USB).
+  - Technisch läuft sie: ohne IDE ca. 45 Bilder/s, Schreiben meist 7–9 ms, ca. jedes 7. Bild ca. 40 ms.
+  - Aber in **keinem** Bild wurde eine Linie gefunden (Qualität 1 %). Der K64 hielt den Servo deshalb auf 1350.
+  - Die Bilddaten sind keine brauchbaren Graustufenbilder: Benachbarte Zeilen passen nicht zusammen (Korrelation 0,1–0,46 statt ca. 0,98), dazu ein Muster mit 3 Byte Periode und Bruchstücke eines Raumbilds.
+  - Dylan: Das Auto reagierte lange gar nicht, dann bewegte es sich plötzlich „panisch“. Auf der anderen Streckenseite war es etwas besser, lenkte aber zu weit nach links. Das passt zu einem kaputten Live-Bild: Meist „keine Linie“, dann hält der K64 die Lenkung. Ab und zu kommt ein falscher gültiger Wert, und nach > 300 ms ohne Linie setzt der K64 den PD-Regler zurück, also springt die Lenkung auf Kp·e.
+  - Verdacht: Stromversorgung der Kamera ohne USB (Spannungseinbrüche, z. B. beim Schreiben auf die Karte; Elko an VIN fehlt noch) oder der Start direkt beim Einschalten. Die erste Vermutung „alte Pi-Karte verliert Daten“ ist weniger wahrscheinlich, weil schon die Live-Erkennung versagt hat.
+  - Nächste Tests: VIN messen; ohne Aufnahme (`AUFNAHME = 0`); Kamera an einer Powerbank statt am Auto.
