@@ -208,6 +208,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    - Pendelt das Auto: Poti 2 (= Kp) etwas zurück.
    - Oder DIP4 an und Poti 2 (= Kd) etwas auf.
    - Schneidet es Kurven nicht und trägt nach außen: Kp erhöhen.
+   - Schneidet es enge Kurven innen (Räder über der inneren Linie): mehr Gewicht auf „nah“ (`CTRL_W_NEAR/MID/FAR` in `car_config.h`, Summe 1). Seit 04.12. 0,5 / 0,35 / 0,15 statt 0,2 / 0,5 / 0,3.
    - Die angezeigten Kp/Kd-Werte aus dem Log am Ende in `car_config.h` übernehmen.
 
 Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurvenradius 0,5–0,8 m bleibt das Auto bei 1–2 m/s mit den Startwerten innerhalb von ±6 cm.

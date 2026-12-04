@@ -196,6 +196,6 @@ ERSATZ_CONFIG = {"servo_center": 1355, "servo_left": 1740, "servo_right": 980,
                  "esc_fwd_sign": 1, "esc_fwd_start": 60, "esc_fwd_max": 150, "esc_arm_ms": 3000,
                  "esc_ramp_per_s": 0.8, "pwm_freq_hz": 50, "cam_baud": 115200,
                  "cam_timeout_ms": 150, "cam_line_lost_ms": 300, "kp": 2.0, "kd": 0.08,
-                 "d_filter_hz": 8.0, "w_near": 0.2, "w_mid": 0.5, "w_far": 0.3,
+                 "d_filter_hz": 8.0, "w_near": 0.5, "w_mid": 0.35, "w_far": 0.15,
                  "err_scale": 0.001, "tune_with_pot2": 1, "start_delay_ms": 1000,
                  "loop_period_ms": 10, "status_period_ms": 100}
