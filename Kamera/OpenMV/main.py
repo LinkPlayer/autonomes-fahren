@@ -46,6 +46,14 @@ Y_NAH, Y_MITTE, Y_FERN = 158, 110, 56    # Zeilen fuer die drei Versatzwerte (al
 # Dort wird keine Kante gesucht; links und rechts davon schon (Randlinien neben dem Auto).
 # Grosszuegig wegen Raeder, Kabel und Reflexen. AUTO_OBEN = 240 schaltet das aus.
 AUTO_OBEN = 165       # Stossstange beginnt bei Zeile ~171
+# Enge Kurven (04.12.): Ist nur eine Linie im Bild, laeuft die Mitte an dieser Linie entlang weiter
+# ("Kette"), mit der Spurbreite einer Geraden und quer zur Linie gemessen (Dylans Idee: Richtung
+# der Linie aus den Punkten darueber/darunter). Vorher fehlte dann "nah" -> Auto blieb stehen.
+KETTE = True          # False = aus (alte Kamera in der Simulation)
+KETTE_MIN = 10        # so viele Zeilen mit nur einer Linie reichen fuer "gueltig" (ohne 2 gute Zeilen)
+BREITE_UNTEN = 236    # Spurbreite (Pixel) einer Geraden in Zeile Y_START, solange noch nichts gelernt ist
+BREITE_STEIG = 0.86   # ... pro Zeile nach oben so viel schmaler (gemessen im Bild vom 04.12. 12:08)
+KETTE_S0 = 0.45       # Neigung der Randlinien (Pixel pro Zeile) auf einer Geraden
 AUTO_L, AUTO_R = 95, 212   # Auto mit Raedern und Kabeln: Spalte ~105-200
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden ist; Firmware 5.x: Positionen als Tupel)
 
@@ -270,7 +278,10 @@ def auswerten(out, n, zustand=None):
             l_weg = r_weg = False   # nach einer Luecke duerfen beide Kanten neu anfangen
         # Neustart: ueber der letzten angenommenen Zeile wurden mind. 2 Zeilen verworfen
         # (Kreuzung, Spurende, Spur aus dem Bild). Dann gelten strengere Regeln (unten).
-        neu = len(zeilen) > 0 and y_akz - y > 3 * SCHRITT
+        # Ausnahme: Die Luecke kommt vom eigenen Auto (letzte angenommene Zeile im Auto-Bereich,
+        # dort ist die Linie oft hinter dem Ausschnitt versteckt). Dann geht die Linie einfach weiter.
+        auto_luecke = y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
+        neu = len(zeilen) > 0 and y_akz - y > 3 * SCHRITT and not auto_luecke
         # Kante muss dort liegen, wo die Kante von unten (gerade weitergefuehrt) hinkommt.
         # So werden z. B. die gebogenen Randlinien einer Kreuzung nicht fuer die Spur gehalten.
         if l != KEINE and l_alt >= 0:
@@ -286,9 +297,10 @@ def auswerten(out, n, zustand=None):
             if v > tol or -v > tol or (r_weg and d > 4 * SCHRITT):
                 r = KEINE
         if l == KEINE and r == KEINE:
-            leer += 1
-            if leer >= LUECKE_MIN and (gute + halbe) > 0:
-                luecke = True
+            if not (y >= AUTO_OBEN and AUTO_R > AUTO_L):   # im Auto-Bereich ist "leer" keine Kreuzung
+                leer += 1
+                if leer >= LUECKE_MIN and (gute + halbe) > 0:
+                    luecke = True
             continue
         leer = 0
         # erwartete Breite: Ausgleichsgerade der guten Zeilen darunter, sonst gelernte Breite
@@ -320,6 +332,24 @@ def auswerten(out, n, zustand=None):
         elif b_erw >= MIN_BREITE and y_gut - y <= HALB_MAX:
             m = l + b_erw * 0.5 if l != KEINE else r - b_erw * 0.5
             b = b_erw
+            gut = False
+        elif KETTE and y >= Y_MITTE - 3 * SCHRITT and (
+                (l != KEINE and (y_l - y <= 2 * SCHRITT or auto_luecke)) or
+                (r != KEINE and (y_r - y <= 2 * SCHRITT or auto_luecke))):
+            # Enge Kurve: Die andere Linie ist aus dem Bild, die eine Linie laeuft aber Zeile fuer
+            # Zeile weiter (Kette). Mitte = halbe Spurbreite einer Geraden, quer zur Linie gemessen:
+            # Je schraeger die Linie im Bild liegt (Neigung s aus den Zeilen darunter), desto weiter
+            # liegt die Mitte waagrecht weg (Faktor wurzel(1+s^2), bezogen auf die Gerade).
+            if tab is not None and tab[i] > 0:
+                b = tab[i]
+            else:
+                b = BREITE_UNTEN - BREITE_STEIG * (Y_START - y)
+            if b < MIN_BREITE:
+                continue
+            sk = s_l if l != KEINE else s_r
+            f = ((1.0 + sk * sk) / (1.0 + KETTE_S0 * KETTE_S0)) ** 0.5
+            f = 1.0 if f < 1.0 else (2.5 if f > 2.5 else f)
+            m = l + f * b * 0.5 if l != KEINE else r - f * b * 0.5
             gut = False
         else:
             continue
@@ -386,7 +416,9 @@ def auswerten(out, n, zustand=None):
     for i in (1, 0):
         if werte[i] is None:
             werte[i] = werte[i + 1]
-    gueltig = (gute + halbe) >= 5 and gute >= 2 and werte[0] is not None
+    # gueltig: genug Zeilen, und mind. 2 mit beiden Linien. In engen Kurven reicht auch eine
+    # lange Kette mit nur einer Linie (Breite dann aus der auf Geraden gelernten Tabelle).
+    gueltig = (gute + halbe) >= 5 and (gute >= 2 or (KETTE and halbe >= KETTE_MIN)) and werte[0] is not None
     if not gueltig:
         werte = [0, 0, 0]
     qualitaet = (100 * gute) // n if n else 0
