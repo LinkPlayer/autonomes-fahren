@@ -58,6 +58,7 @@ class SimEinstellungen:
     dauer_s: float = 30.0
     kp: float = -1.0                        # >= 0: Kp fest vorgeben (sonst Firmware + Poti 2)
     kd: float = -1.0
+    glaett_s: float = -1.0                  # >= 0: Lenk-Glaettung fest (s gerade -> voll, 0 = aus)
     abbruch_bei_spurverlust: bool = False
     seed: int = 1
 
@@ -113,6 +114,8 @@ class Simulation:
         self.k64 = K64(0)
         if e.kp >= 0 or e.kd >= 0:
             self.k64.set_override(e.kp, e.kd)
+        if e.glaett_s >= 0:
+            self.k64.set_glaett(e.glaett_s)
         self.fz = Fahrzeug(e.fahrzeug)
         self.bed = Bedienung(dip=list(e.dip), pot1=e.gas, pot2=e.pot2)
         # Zeilen -> Entfernungen fuer die Sollwerte
@@ -158,6 +161,8 @@ class Simulation:
         self.k64.reset(0)
         if e.kp >= 0 or e.kd >= 0:
             self.k64.set_override(e.kp, e.kd)
+        if e.glaett_s >= 0:
+            self.k64.set_glaett(e.glaett_s)
         self.algo.reset()
         self.renderer.gain = e.licht.verstaerkung
         self.t_ms = 0

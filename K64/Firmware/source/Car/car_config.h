@@ -79,9 +79,31 @@
 #define CTRL_W_FAR           0.15f
 /* Kamera schickt Versatz in Promille der halben Spurbreite -> 0.001 macht daraus -1..1 */
 #define CTRL_ERR_SCALE       0.001f
-/* Poti 2 verstellt im Modus FAHREN Kp (DIP4 aus) oder Kd (DIP4 an):
-   Mitte = Faktor 1.0, Linksanschlag 0.5, Rechtsanschlag 2.0. 0 = Poti 2 ignorieren. */
+/* Poti 2 in FAHREN und LENKTEST (Mitte = Faktor 1.0, Linksanschlag 0.5, Rechtsanschlag 2.0):
+   DIP4 aus: Poti 2 verstellt Kp. Kd bleibt auf dem zuletzt mit DIP4 an eingestellten Wert.
+   DIP4 an:  Poti 2 verstellt Kd (oder die Lenk-Glaettung, siehe CTRL_POT2_DIP4). Kp bleibt auf
+             dem zuletzt mit DIP4 aus eingestellten Wert.
+   Nach dem Einschalten gelten CTRL_KP und CTRL_KD, bis Poti 2 sie in der jeweiligen DIP4-Stellung
+   verstellt. Achtung: Nach dem Umlegen von DIP4 gilt sofort die Poti-2-Stellung fuer den anderen
+   Wert. 0 = Poti 2 ignorieren. */
 #define CTRL_TUNE_WITH_POT2     1
+/* Was Poti 2 mit DIP4 an verstellt: 1 = Kd, 2 = Lenk-Glaettung (Linksanschlag aus, Rechtsanschlag
+   LENK_GLAETT_MAX_S) */
+#define CTRL_POT2_DIP4          1
+
+/* Lenk-Glaettung (Idee Dylan 04.12.): Der Servo bekommt den neuen Lenkwert nicht sofort, sondern
+   naehert sich ihm "Stueckchen fuer Stueckchen". Jeder Schritt (alle 10 ms) ist begrenzt.
+   Angegeben als Zeit von gerade bis voll eingeschlagen (s). 0 = aus (Servo bekommt jeden Wert
+   sofort; der Servo selbst braucht dafuer ca. 0.1 s). Kleine Korrekturen kommen weiter sofort an,
+   nur grosse Spruenge werden verteilt.
+   Simulation 04.12. (Kp 3, 3 Strecken, mit und ohne Flackern der Kamera):
+     0.13 s -> Lenkspruenge pro 20 ms von ~300 auf 60 us, Spurfehler gleich, nie raus
+     0.19 s -> bei mehr Tempo mit Flackern 1x raus
+     0.26 s und mehr -> kommt in Kurven nicht mehr rum (mehrfach raus)
+   Zum Ausprobieren z. B. 0.12f. Mit CTRL_POT2_DIP4 = 2 und DIP4 an gilt Poti 2 statt dieses Werts. */
+#define LENK_GLAETT_S           0.0f
+/* CTRL_POT2_DIP4 = 2: Poti 2 Linksanschlag = aus, Mitte = 0.125 s, Rechtsanschlag = 0.25 s */
+#define LENK_GLAETT_MAX_S       0.25f
 
 /* ================================================================== */
 /* Start-/Ziellinie (Kamera setzt Flag "Ziel", Bit 2)                  */

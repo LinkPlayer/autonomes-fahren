@@ -88,6 +88,16 @@ void button_update(Button *b, bool raw, uint32_t now_ms)
 }
 
 /* ------------------------------------------------------------------------ */
+float logic_glaett_from_pot(float pot)
+{
+    pot = clampf(pot, 0.0f, 1.0f);
+    if (pot < 0.03f)
+    {
+        return 0.0f;                      /* Linksanschlag: aus */
+    }
+    return pot * LENK_GLAETT_MAX_S;
+}
+
 uint16_t logic_steer_to_us(float u)
 {
     float us;
@@ -219,6 +229,7 @@ void logic_init(Logic *L, uint32_t now_ms)
     L->stop = STOP_NONE;
     L->thr = 0.0f;
     L->kal_us = SERVO_CENTER_US;
+    L->servo_f = (float)SERVO_CENTER_US;
 }
 
 static void set_run(Logic *L, LogicOut *out, RunState r, StopReason why, uint32_t now)
@@ -398,6 +409,41 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
         L->thr = 0.0f;
     }
 
+    /* --- Lenk-Glaettung: dem neuen Wert Stueckchen fuer Stueckchen naehern ----- */
+    if ((L->mode == MODE_FAHREN || L->mode == MODE_LENKTEST) && in->glaett_s > 0.0f)
+    {
+        float voll = (float)(SERVO_LEFT_US - SERVO_CENTER_US);
+        float rechts = (float)(SERVO_CENTER_US - SERVO_RIGHT_US);
+        float schritt, diff;
+        if (voll < 0.0f)
+        {
+            voll = -voll;
+        }
+        if (rechts < 0.0f)
+        {
+            rechts = -rechts;
+        }
+        if (rechts > voll)
+        {
+            voll = rechts;
+        }
+        schritt = voll * dt / in->glaett_s;   /* hoechstens so viel us in diesem Schritt */
+        diff = (float)servo - L->servo_f;
+        if (diff > schritt)
+        {
+            diff = schritt;
+        }
+        else if (diff < -schritt)
+        {
+            diff = -schritt;
+        }
+        L->servo_f += diff;
+        servo = (int32_t)(L->servo_f + (L->servo_f >= 0.0f ? 0.5f : -0.5f));
+    }
+    else
+    {
+        L->servo_f = (float)servo;
+    }
     out->servo_us = (uint16_t)servo;
     out->thr = L->thr;
     out->esc_us = (L->run == RUN_DRIVING) ? logic_thr_to_us(L->thr) : (uint16_t)ESC_NEUTRAL_US;

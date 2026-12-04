@@ -71,6 +71,9 @@ void car_app_init(CarApp *a, uint32_t now_ms, CarLogFn log_fn, void *log_ctx)
     a->mode = MODE_NONE;
     a->kp = CTRL_KP;
     a->kd = CTRL_KD;
+    a->kp_poti = CTRL_KP;
+    a->kd_poti = CTRL_KD;
+    a->glaett_s = LENK_GLAETT_S;
     a->io.pot2 = 0.5f;
     a->last_run = RUN_ARMING;
     a->last_mode = MODE_NONE;
@@ -80,6 +83,7 @@ void car_app_init(CarApp *a, uint32_t now_ms, CarLogFn log_fn, void *log_ctx)
     a->log_ctx = log_ctx;
     a->kp_override = -1.0f;
     a->kd_override = -1.0f;
+    a->glaett_override = -1.0f;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -194,6 +198,9 @@ static void log_status(CarApp *a, uint32_t now, uint16_t servo_us, uint16_t esc_
     sb_float(&b, a->kp, 2);
     sb_str(&b, " Kd=");
     sb_float(&b, a->kd, 3);
+    sb_str(&b, " Glaett=");
+    sb_float(&b, a->glaett_s, 2);
+    sb_char(&b, 's');
     sb_str(&b, " | Ub=");
     sb_float(&b, a->io.vbat, 1);
     sb_char(&b, 'V');
@@ -219,18 +226,26 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
     /* Reglerparameter (Poti 2 im Modus FAHREN) */
     a->kp = CTRL_KP;
     a->kd = CTRL_KD;
+    a->glaett_s = LENK_GLAETT_S;
 #if CTRL_TUNE_WITH_POT2
-    if (a->mode == MODE_FAHREN)
+    if (a->mode == MODE_FAHREN || a->mode == MODE_LENKTEST)
     {
         f = logic_tune_factor(io->pot2);
         if (io->dip[3])
         {
-            a->kd = CTRL_KD * f;
+            /* DIP4 an: Kp bleibt wie zuletzt mit DIP4 aus eingestellt */
+#if CTRL_POT2_DIP4 == 2
+            a->glaett_s = logic_glaett_from_pot(io->pot2);
+#else
+            a->kd_poti = CTRL_KD * f;
+#endif
         }
         else
         {
-            a->kp = CTRL_KP * f;
+            a->kp_poti = CTRL_KP * f;
         }
+        a->kp = a->kp_poti;
+        a->kd = a->kd_poti;
     }
 #else
     (void)f;
@@ -242,6 +257,10 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
     if (a->kd_override >= 0.0f)
     {
         a->kd = a->kd_override;
+    }
+    if (a->glaett_override >= 0.0f)
+    {
+        a->glaett_s = a->glaett_override;
     }
     a->pd.kp = a->kp;
     a->pd.kd = a->kd;
@@ -260,6 +279,7 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
     in.cam_fresh = a->cam_seen && (uint32_t)(now - a->cam_last_ms) <= CAM_TIMEOUT_MS;
     in.line_ok = a->have_valid && (uint32_t)(now - a->cam_valid_ms) <= CAM_LINE_LOST_MS;
     in.steer_cmd = a->steer;
+    in.glaett_s = a->glaett_s;
     logic_step(&a->logic, &in, &a->out);
 
     /* Ausgaenge (gleiche Grenzen wie car_pwm.c) */

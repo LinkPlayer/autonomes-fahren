@@ -54,6 +54,9 @@ typedef struct
     CarInputs io;
     CarMode mode;
     float kp, kd;
+    float kp_poti;            /* zuletzt mit Poti 2 (DIP4 aus) eingestellter Kp */
+    float kd_poti;            /* zuletzt mit Poti 2 (DIP4 an) eingestellter Kd */
+    float glaett_s;           /* Lenk-Glaettung (s von gerade bis voll), 0 = aus */
     Button sw1, sw2;
     /* Logik und Ausgaenge */
     Logic logic;
@@ -74,6 +77,7 @@ typedef struct
     /* NUR fuer Simulation/Tests: Kp/Kd fest vorgeben (Wert < 0 = aus, Normalfall) */
     float kp_override;
     float kd_override;
+    float glaett_override;    /* >= 0: Lenk-Glaettung fest (Simulation), sonst Firmware/Poti 2 */
 } CarApp;
 
 void car_app_init(CarApp *a, uint32_t now_ms, CarLogFn log_fn, void *log_ctx);

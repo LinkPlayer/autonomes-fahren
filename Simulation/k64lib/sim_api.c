@@ -82,6 +82,7 @@ typedef struct
     int32_t pwm_freq_hz, cam_baud, cam_timeout_ms, cam_line_lost_ms;
     float kp, kd, d_filter_hz, w_near, w_mid, w_far, err_scale;
     int32_t tune_with_pot2, start_delay_ms, loop_period_ms, status_period_ms;
+    float glaett_s, glaett_max_s;
 } SimConfig;
 
 typedef struct
@@ -295,6 +296,16 @@ static int take(char *src, int *n, char *buf, int cap)
     return k;
 }
 
+/* Lenk-Glaettung fest vorgeben (s von gerade bis voll, Wert < 0 = wieder Firmware-Verhalten) */
+SIM_API void sim_set_glaett(int h, float s_voll)
+{
+    SimInst *s = get(h);
+    if (s)
+    {
+        s->app.glaett_override = s_voll;
+    }
+}
+
 /* Zeichen K64 -> Kamera abholen */
 SIM_API int sim_take_tx(int h, char *buf, int cap)
 {
@@ -345,4 +356,6 @@ SIM_API void sim_get_config(SimConfig *c)
     c->start_delay_ms = START_DELAY_MS;
     c->loop_period_ms = LOOP_PERIOD_MS;
     c->status_period_ms = STATUS_PERIOD_MS;
+    c->glaett_s = LENK_GLAETT_S;
+    c->glaett_max_s = LENK_GLAETT_MAX_S;
 }

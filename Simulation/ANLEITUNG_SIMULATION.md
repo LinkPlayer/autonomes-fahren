@@ -69,7 +69,7 @@ python simulator.py --strecke acht --gas 0.4 --licht "alles zusammen"
 
 | Element | Wirkung |
 |---|---|
-| DIP 1–4 | wie am Board: DIP1 = Motor frei, DIP2/3 = Betriebsart (beide aus = FAHREN), DIP4 = Poti 2 verstellt Kd statt Kp |
+| DIP 1–4 | wie am Board: DIP1 = Motor frei, DIP2/3 = Betriebsart (beide aus = FAHREN), DIP4 = Poti 2 verstellt Kd statt Kp (der andere Wert bleibt erhalten) |
 | SW1 / SW2 | Start/Stopp bzw. Stopp. Beim Programmstart wird SW1 einmal automatisch gedrückt, das Auto fährt also nach etwa 4 s los. |
 | Poti 1 / Poti 2 | Gas bzw. Faktor für Kp (Mitte = 1,0) |
 | Strecke | **Beispiel** (die Beispielstrecke aus dem Regelwerk 2026/27 mit Start-/Ziellinie, Kreuzung, S-Kurven und Welle), Oval („0“), Acht („8“), Kurs, Kreis, Gerade, dazu deine eigenen Strecken |
