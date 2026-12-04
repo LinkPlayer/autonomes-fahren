@@ -46,3 +46,6 @@ Simulation/k64lib/bin/*.so.hash
 # Aufzeichnungen (gross) gehoeren nicht ins Repo, sondern z. B. nach C:\Users\dylan\Auto\Fahrten
 Fahrten/
 Simulation/Fahrten/
+
+# Ergebnis von regressionstest.py / batch.py ohne --csv
+Simulation/batch_ergebnis.csv
