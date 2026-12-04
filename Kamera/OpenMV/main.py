@@ -76,7 +76,9 @@ DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden 
 
 # Aufnahme auf die SD-Karte (Ordner fahrten/auto_001, auto_002 ... im Format der Simulation).
 # Am PC mit Simulation/auswertung.py ansehen: Dort wird jedes Bild mit dieser main.py nachgerechnet.
-AUFNAHME = 0          # 0 = aus (fuer Fahrten), 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer.
+AUFNAHME = 0          # 0 = aus (fuer Fahrten), 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer,
+                      # 3 = solange die Kamera die Linie sieht (und 2 s danach). 3 braucht keinen K64-Status:
+                      # Auto hochheben -> nach 2 s Pause (blaue LED aus) -> dann gefahrlos ausschalten.
                       # Nur zur Fehlersuche einschalten, mit frisch formatierter oder neuer Karte:
                       # Eine langsame oder beschaedigte Karte kann die Kamera kurz aufhalten (03.12.).
 AUFNAHME_JEDES = 2    # jedes n-te Bild speichern (2 = ca. 23 Bilder/s)
@@ -86,6 +88,10 @@ AUFNAHME_QUALITAET = 90    # JPG-Qualitaet (90: ca. 15-25 kB pro Bild)
 AUFNAHME_MIT_IDE = False   # mit USB/IDE nicht aufnehmen: Dann haengt die Karte auch am PC
 AUFNAHME_MAX_MB = 3000     # pro Einschalten hoechstens so viel (30 Bilder/s = 2,3 MB/s)
 AUFNAHME_NACHLAUF_MS = 2000
+AUFNAHME_START_MS = 2000   # fruehestens so lange nach dem Start anlegen (vorher sendet die Kamera schon normal)
+AUFNAHME_STAU_MS = 120     # dauert das Speichern eines Bildes laenger: Aufnahme aus (der K64 haelt nach
+                           # 150 ms ohne Kamera-Nachricht an, eine haengende Karte soll nie das Fahren stoeren)
+AUFNAHME_LOG = True        # kamera_log.txt auf der Karte: Start, Fehler, Bildrate, Speicherzeiten (Fehlersuche)
 SD = "/sdcard"        # Firmware 5: SD-Karte hier, interner Speicher unter /flash (dorthin nie)
 
 KEINE = 0xFFFF        # "keine Kante gefunden"
@@ -628,10 +634,12 @@ def k64_lesen(zeile):
         return None
 
 
-def aufnahme_noetig(art, k64, k64_frisch):
+def aufnahme_noetig(art, k64, k64_frisch, gueltig=False):
     """Soll dieses Bild gespeichert werden (ohne Nachlauf)? k64 = (modus, zustand)."""
     if art == 2:
         return True
+    if art == 3:
+        return gueltig
     if art != 1 or k64 is None or not k64_frisch:
         return False
     return k64[0] in (0, 2)   # FAHREN (auch stehend) oder LENKTEST: Die Kamera lenkt
@@ -687,6 +695,9 @@ class Aufnahme:
         self.t0 = None
         self.t_sichern = 0
         self.schreib_ms = 0
+        self.max_ms = 0             # laengstes Speichern seit dem letzten Log-Eintrag
+        self.summe_ms = 0
+        self.n_log = 0
 
     def bild(self, img, buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms, nachricht,
              k64_status):
@@ -717,17 +728,64 @@ class Aufnahme:
         self.t_sichern = jetzt
 
 
+def sd_log(text):
+    """Eine Zeile an kamera_log.txt auf der Karte anhaengen (Zeit seit dem Einschalten) und ausgeben."""
+    import time
+    zeile = "%8.1f s  %s" % (time.ticks_ms() / 1000.0, text)
+    print(zeile)
+    if not AUFNAHME_LOG:
+        return
+    try:
+        f = open(SD + "/kamera_log.txt", "a")
+        f.write(zeile + "\n")
+        f.close()
+    except Exception:
+        pass
+
+
+def sd_bereit():
+    """Ist die Karte unter SD erreichbar? Sonst einmal selbst einhaengen: Manche Karten sind beim
+    Einschalten noch nicht bereit, dann startet die Kamera aus dem internen Speicher (OpenMV-Forum).
+    -> "da", "selbst eingehaengt" oder None"""
+    import os
+    try:
+        os.stat(SD)
+        return "da"
+    except OSError:
+        pass
+    try:
+        import machine
+        karte = machine.SDCard()
+        try:
+            fs = os.VfsFat(karte)
+            os.mount(fs, SD)
+        except AttributeError:
+            import vfs
+            vfs.mount(vfs.VfsFat(karte), SD)
+        os.stat(SD)
+        return "selbst eingehaengt"
+    except Exception as e:
+        print("SD-Karte nicht einhaengbar:", e)
+        return None
+
+
 def aufnahme_starten():
     # Kein os.statvfs: Das zaehlt bei FAT32 unter Umstaenden die ganze Zuordnungstabelle durch und
     # haelt die Kamera dann Sekunden auf. Ist die Karte voll, bricht das Schreiben ab (Aufnahme aus).
     import os
     import time
     t0 = time.ticks_ms()
-    try:
-        os.stat(SD)
-    except OSError:
+    karte = sd_bereit()
+    if karte is None:
         print("Aufnahme aus: keine SD-Karte (%s)" % SD)
         return None
+    try:
+        import omv
+        fw = omv.version_string()
+    except Exception:
+        fw = "?"
+    sd_log("=== Kamera-Start (Firmware %s), main.py laeuft aus %s, Karte %s (%d ms)" % (
+        fw, os.getcwd(), karte, time.ticks_diff(time.ticks_ms(), t0)))
     meta = {"format": "nxp-fahrt/1", "quelle": "auto", "fps": 30.0,
             "bild": {"breite": W, "hoehe": H},
             "kamera_parameter": {"X_MITTE": X_MITTE, "Y_START": Y_START, "Y_ENDE": Y_ENDE,
@@ -747,9 +805,10 @@ def aufnahme_starten():
     try:
         a = Aufnahme(SD, meta)
     except Exception as e:
-        print("Aufnahme aus, Fehler beim Anlegen:", e)
+        sd_log("Aufnahme aus, Fehler beim Anlegen: %r" % (e,))
         return None
-    print("Aufnahme bereit: %s (Anlegen %d ms)" % (a.ordner, time.ticks_diff(time.ticks_ms(), t0)))
+    sd_log("Aufnahme bereit: %s (Anlegen %d ms, Art %d, jedes %d. Bild)" % (
+        a.ordner, time.ticks_diff(time.ticks_ms(), t0), AUFNAHME, AUFNAHME_JEDES))
     return a
 
 
@@ -842,6 +901,9 @@ def run():
     t_k64 = 0
     aufn_bis = 0            # Nachlauf: bis dahin weiter aufnehmen
     aufn_aktiv = False
+    t_start = time.ticks_ms()
+    t_aufn_log = t_start
+    bilder_log = 0
 
     while True:
         img = snap()
@@ -865,36 +927,65 @@ def run():
                 led_rot.on()
 
         # Aufnahme: vor dem Zeichnen, damit das Rohbild gespeichert wird
-        if aufn is None and aufn_moeglich and (AUFNAHME == 2 or k64 is not None):
+        if (aufn is None and aufn_moeglich and time.ticks_diff(time.ticks_ms(), t_start) >= AUFNAHME_START_MS
+                and (AUFNAHME in (2, 3) or k64 is not None)):
             aufn = aufnahme_starten()
             aufn_moeglich = aufn is not None
+            t_aufn_log = time.ticks_ms()
+            bilder_log = 0
         if aufn is not None:
             jetzt = time.ticks_ms()
             frisch = k64 is not None and time.ticks_diff(jetzt, t_k64) < 500
             war_aktiv = aufn_aktiv
-            if aufnahme_noetig(AUFNAHME, k64, frisch):
+            if aufnahme_noetig(AUFNAHME, k64, frisch, gueltig):
                 aufn_bis = time.ticks_add(jetzt, AUFNAHME_NACHLAUF_MS)
                 aufn_aktiv = True
             elif aufn_aktiv and time.ticks_diff(aufn_bis, jetzt) <= 0:
                 aufn_aktiv = False
             try:
+                if aufn_aktiv and not war_aktiv:
+                    sd_log("Aufnahme laeuft (ab Bild %d)" % aufn.n)
                 if aufn_aktiv and bild_nr % AUFNAHME_JEDES == 0:
+                    t_s = time.ticks_ms()
                     aufn.bild(img, buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms,
                               letzte, k64_status)
-                if war_aktiv and not aufn_aktiv:
+                    d = time.ticks_diff(time.ticks_ms(), t_s)
+                    aufn.summe_ms += d
+                    aufn.n_log += 1
+                    if d > aufn.max_ms:
+                        aufn.max_ms = d
+                    if d > AUFNAHME_STAU_MS:
+                        aufn.sichern(jetzt)
+                        sd_log("Aufnahme aus: Speichern von Bild %d dauerte %d ms (Karte zu langsam?), %d Bilder in %s" % (
+                            aufn.n - 1, d, aufn.n, aufn.ordner))
+                        aufn = None
+                        aufn_moeglich = False
+                        aufn_aktiv = False
+                if aufn is not None and war_aktiv and not aufn_aktiv:
                     aufn.sichern(jetzt)
-                    print("Aufnahme pausiert, %d Bilder in %s" % (aufn.n, aufn.ordner))
-                if aufn.mb >= aufn.max_mb:
+                    sd_log("Aufnahme pausiert, %d Bilder in %s" % (aufn.n, aufn.ordner))
+                if aufn is not None and aufn.mb >= aufn.max_mb:
                     aufn.sichern(jetzt)
-                    print("Aufnahme voll (%d MB), aus" % int(aufn.mb))
+                    sd_log("Aufnahme voll (%d MB), aus" % int(aufn.mb))
                     aufn = None
                     aufn_moeglich = False
                     aufn_aktiv = False
+                # alle 10 s ins Log: Bildrate und wie lange das Speichern dauert
+                if aufn is not None and aufn_aktiv and time.ticks_diff(jetzt, t_aufn_log) >= 10000:
+                    fps_l = bilder_log * 1000 / time.ticks_diff(jetzt, t_aufn_log)
+                    sd_log("%d Bilder gespeichert, %.1f Bilder/s ausgewertet, Speichern max %d ms, Mittel %d ms" % (
+                        aufn.n, fps_l, aufn.max_ms, aufn.summe_ms // max(1, aufn.n_log)))
+                    aufn.max_ms = 0
+                    aufn.summe_ms = 0
+                    aufn.n_log = 0
+                    t_aufn_log = jetzt
+                    bilder_log = 0
             except Exception as e:      # SD-Fehler duerfen die Linienerkennung nie stoppen
-                print("Aufnahme-Fehler, Aufnahme aus:", e)
+                sd_log("Aufnahme-Fehler, Aufnahme aus: %r" % (e,))
                 aufn = None
                 aufn_moeglich = False
                 aufn_aktiv = False
+            bilder_log += 1
             if led_blau:
                 if aufn_aktiv:
                     led_blau.on()
