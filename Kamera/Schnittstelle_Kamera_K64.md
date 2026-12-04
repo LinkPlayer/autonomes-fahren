@@ -28,7 +28,7 @@ $L,<seq>,<flags>,<nah>,<mitte>,<fern>,<qualitaet>*<CS>\n
 | Feld | Bereich | Bedeutung |
 |---|---|---|
 | `seq` | 0..255 | zählt pro Bild hoch. Lücken = verlorene Nachrichten, der K64 zählt sie |
-| `flags` | 0..255 | Bit 0 (1) = Linie gültig · Bit 1 (2) = Kreuzung erkannt · Bit 2 (4) = Start-/Ziellinie im Nahbereich (ca. 19–42 cm vor der Hinterachse) |
+| `flags` | 0..255 | Bit 0 (1) = Linie gültig · Bit 1 (2) = Kreuzung erkannt · Bit 2 (4) = Start-/Ziellinie im Nahbereich (ca. 19–42 cm vor der Hinterachse). „Gültig“ ist seit 04.12. auch dann 0, wenn die Kamera die Randlinie von außen sieht (Auto neben der Strecke, `AUSSEN_PRUEFEN` in `main.py`) oder länger als `KETTE_MAX_BILDER` Bilder nur eine einzelne Linie hatte. Das Format bleibt gleich. |
 | `nah`, `mitte`, `fern` | −2000..2000 | Versatz der **Streckenmitte** in drei Bildzeilen, in **Promille der halben Spurbreite**. **+ = Mitte liegt rechts** vom Auto. 1000 = Fahrzeugmitte steht genau über dem Rand. Bezug ist die Breite, die die Spur in dieser Zeile auf einer **Geraden** hat. Die Kamera lernt sie auf geraden Stücken, vorher nimmt sie die gemessene Breite. |
 | `qualitaet` | 0..100 | Anteil der Bildzeilen, in denen beide Ränder gefunden wurden |
 

@@ -197,17 +197,19 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    - Ausschalten: nach der Fahrt 3 s warten (die Kamera sichert alle 2 s).
    - Auslesen: Karte in den Kartenleser, den Ordner `fahrten/auto_…` auf den PC kopieren, `python Simulation/auswertung.py <Ordner>`. Die Simulation liest die JPG-Bilder direkt.
    - Bremst die Karte (Bildrate im Terminal unter ca. 25), `AUFNAHME_JEDES = 3`. Alte Art (alles roh in `bilder.u8`): `AUFNAHME_JPG = 0`.
+   - **Bisher (03.12. und 04.12.) kam keine Aufnahme zustande, und das Auto war nach dem Einschalten ca. 30 s „tot“.** Ursache noch offen. Bekannt aus dem OpenMV-Forum: Manche Karten sind beim Einschalten nach ca. 1 s noch nicht bereit. Dann startet die Kamera die `main.py` aus dem **internen Speicher** und nimmt nichts auf. Wird der Strom während des Schreibens abgeschaltet, kann das Dateisystem der Karte kaputtgehen. Deshalb: eine andere, frisch formatierte Karte nehmen (FAT32, z. B. mit dem „SD Card Formatter“), vor dem Ausschalten das Auto hochheben und 3 s warten. Zum Fahren die Karte herausnehmen.
 
 ## 10. Erste Fahrt („eine 0“)
 
-1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Poti 1 ganz zurück, Poti 2 in die Mitte.**
+1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Poti 1 ganz zurück, Poti 2 in die Mitte.** Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.; vorher lenkten sie schon im Stand und zappelten beim Hochheben).
 2. **LED2** muss dauerhaft leuchten (Linie erkannt).
 3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
 4. Poti 1 zügig auf ca. 0,15 drehen (`ESC` ca. 1073), dann langsam weiter, bis das Auto langsam fährt. Auf dem Boden braucht der Motor mehr Gas als in der Luft. Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz). Dann SW2, Poti zurück, neu starten.
 5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
 6. **Einstellen:**
    - Pendelt das Auto: Poti 2 (= Kp) etwas zurück.
-   - Oder DIP4 an und Poti 2 (= Kd) etwas auf.
+   - Oder DIP4 an und Poti 2 (= Kd) etwas auf. **Achtung:** Mit DIP4 an gilt für Kp wieder der Wert aus `car_config.h` (`CTRL_KP`), nicht der mit Poti 2 eingestellte. Also erst Kp finden, in `CTRL_KP` eintragen, flashen, dann Kd mit DIP4.
+   - Pendelt es erst bei mehr Tempo: Das ist normal, weil das Auto während der Verzögerung von Kamera und Servo weiter fährt. Kp etwas zurück und Kd hoch. Eine „weiche“ Lenkung (Servo nur langsam nachführen, wie im Testprogramm `Antrieb.c`) hilft dagegen nicht. Sie macht die Verzögerung größer, siehe PROJEKT_NOTIZEN 04.12.
    - Schneidet es Kurven nicht und trägt nach außen: Kp erhöhen.
    - Schneidet es enge Kurven innen (Räder über der inneren Linie): mehr Gewicht auf „nah“ (`CTRL_W_NEAR/MID/FAR` in `car_config.h`, Summe 1). Seit 04.12. 0,5 / 0,35 / 0,15 statt 0,2 / 0,5 / 0,3.
    - Die angezeigten Kp/Kd-Werte aus dem Log am Ende in `car_config.h` übernehmen.
@@ -240,7 +242,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 - SW1 oder SW2
 - DIP1 aus
 - 150 ms keine Kamera-Nachricht
-- 300 ms keine Linie
+- 300 ms keine Linie (dazu zählt seit 04.12. auch: Die Kamera sieht die Randlinie von außen, das Auto steht also neben der Strecke)
 - Betriebsart gewechselt
 - Hängt die Hauptschleife, startet der **Watchdog** den K64 nach 0,2 s neu. Danach folgen wieder 3 s Neutral.
 
@@ -257,6 +259,9 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 | Fahrtregler piept immer weiter, fährt nicht | sieht nicht „Gas 0“ (1000 µs) → im Log muss `ESC 1000` stehen (sonst alte Firmware); Stecker an J8 prüfen (Signal Pin 3, Masse Pin 1) |
 | Servo zittert | Versorgung zu schwach (BEC), Masse schlecht, Kabel zu nah am Motor |
 | Räder lenken falsch herum | `SERVO_LEFT_US`/`SERVO_RIGHT_US` vertauscht oder `BILD_DREHEN` (Abschnitt 9) |
+| Auto fährt neben der Strecke weiter (an der Wand entlang, durch den Flur) | `main.py` von vor dem 04.12. 14 Uhr: Die „Kette“ nahm die Randlinie auch von außen. Neue `main.py` mit `AUSSEN_PRUEFEN = True` nehmen. Test: Auto neben die Strecke stellen → Kamera-LED rot, Terminal `innen/aussen` z. B. `0/12` |
+| Auto hält auf der Strecke an, Terminal zeigt viele „aussen“ | Umgebung heller als die Spur (z. B. Papierstrecke auf weißen Fliesen) → `AUSSEN_PRUEFEN = False` |
+| Lenkung zappelt, wenn man das Auto hochhebt | Firmware von vor dem 04.12.: Lenkte in FAHREN auch im Stand. Neue `car_logic.c` flashen |
 | Build-Fehler „multiple definition of UART4_RX_TX_IRQHandler“ | Die HE-ARC-Datei `Interfaces/iUart.c` wurde mitkopiert → löschen (unsere `Car/cam_uart.c` ersetzt sie) |
 | Build-Fehler „multiple definition of main“ | erzeugte `source/nxpcup_k64.c` noch da → löschen |
 

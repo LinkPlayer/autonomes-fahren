@@ -277,6 +277,12 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
     switch (L->mode)
     {
     case MODE_FAHREN:
+        /* Nur waehrend der Fahrt lenken. Im Stand (Startphase, BEREIT, Countdown, nach einem
+           Stopp) stehen die Raeder gerade, sonst zappelt die Lenkung, wenn man das Auto
+           hochhebt (Dylan 04.12.). */
+        servo = (L->run == RUN_DRIVING && in->cam_fresh) ? logic_steer_to_us(in->steer_cmd)
+                                                         : SERVO_CENTER_US;
+        break;
     case MODE_LENKTEST:
         servo = in->cam_fresh ? logic_steer_to_us(in->steer_cmd) : SERVO_CENTER_US;
         break;

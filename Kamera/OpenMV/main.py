@@ -51,13 +51,27 @@ AUTO_OBEN = 165       # Stossstange beginnt bei Zeile ~171
 # der Linie aus den Punkten darueber/darunter). Vorher fehlte dann "nah" -> Auto blieb stehen.
 KETTE = True          # False = aus (alte Kamera in der Simulation)
 KETTE_MIN = 10        # so viele Zeilen mit nur einer Linie reichen fuer "gueltig" (ohne 2 gute Zeilen)
+KETTE_MAX_BILDER = 100 # hoechstens so viele Bilder in Folge nur mit der Kette gueltig (ca. 2-3 s), dann
+                      # muss wieder ein Bild mit beiden Linien kommen. Notbremse, falls die Pruefung
+                      # "neben der Strecke" (AUSSEN_PRUEFEN) einmal nicht greift. Auf der Strecke
+                      # reicht das fuer jede Kurve (auch leicht versetzt in einer langen Kurve).
 BREITE_UNTEN = 236    # Spurbreite (Pixel) einer Geraden in Zeile Y_START, solange noch nichts gelernt ist
 BREITE_STEIG = 0.86   # ... pro Zeile nach oben so viel schmaler (gemessen im Bild vom 04.12. 12:08)
 KETTE_S0 = 0.45       # Neigung der Randlinien (Pixel pro Zeile) auf einer Geraden
-SPRUNG_MAX = 200      # nah/mitte/fern aendern sich pro Bild hoechstens um so viel Promille (0 = aus).
+SPRUNG_MAX = 0        # nah/mitte/fern aendern sich pro Bild hoechstens um so viel Promille (0 = aus).
+                      # 04.12.: mit 200 fuhr das Auto mehrfach von der Strecke (bremst die grossen,
+                      # echten Spruenge der Kette beim Einlenken) -> aus, bis mit Aufnahmen geprueft.
                       # Springt ein Wert (z. B. "mitte" beim Einfahren in die Kurve von gemessen auf
                       # die Kette), wird daraus eine kurze Rampe statt eines Rucks (04.12.).
 AUTO_L, AUTO_R = 95, 212   # Auto mit Raedern und Kabeln: Spalte ~105-200
+AUSSEN_PRUEFEN = True # Auto neben der Strecke erkennen und "ungueltig" melden (dann haelt der K64 an).
+                      # Geprueft wird an den Kanten: Innen (zur Bildmitte) muss es heller sein als hinter
+                      # der schwarzen Linie. Steht das Auto neben der Strecke, ist es umgekehrt: innen
+                      # grauer Boden, hinter der Linie die weisse Spur (04.12.: Auto fuhr sonst neben
+                      # dem Rand und durch den Flur weiter). Auf einer Strecke, deren Umgebung heller ist
+                      # als die Spur (z. B. Papier auf weissen Fliesen), auf False stellen.
+AUSSEN_ABSTAND = 15   # so viel heller (0..255, mind. 1/8 der Helligkeit) muss eine Seite sein
+AUSSEN_MIN = 3        # ungueltig ab so vielen Kanten "von aussen gesehen", wenn das mehr sind als "von innen"
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden ist; Firmware 5.x: Positionen als Tupel)
 
 # Aufnahme auf die SD-Karte (Ordner fahrten/auto_001, auto_002 ... im Format der Simulation).
@@ -244,7 +258,56 @@ def neuer_zustand():
     return {"breite": array("f", [0.0] * MAX_ZEILEN), "gerade": 0}
 
 
-def auswerten(out, n, zustand=None):
+def seite(buf, w, y, x, richtung, b):
+    """Kante bei (x, y); richtung -1 = linke Kante (die Linie liegt links davon), +1 = rechte.
+    Vergleicht die Helligkeit innen (Richtung Bildmitte) mit der hinter der schwarzen Linie.
+    -> 1: innen heller (so sieht es auf der Spur aus: weisse Spur | Linie | Boden),
+      -1: hinter der Linie heller (Auto steht neben der Spur: Boden | Linie | weisse Spur),
+       0: unklar (Bildrand, beide Seiten aehnlich, z. B. Nachbarspur)."""
+    row = y * w
+    s = 0
+    k = 3
+    while k < 7:
+        xx = x - richtung * k
+        if xx < 0 or xx >= w:
+            return 0
+        s += buf[row + xx]
+        k += 1
+    innen = s >> 2
+    tief = buf[row + x]
+    xx = x + richtung
+    ende = x + richtung * (int(0.12 * b) + 6)
+    while xx != ende:
+        if xx < 0 or xx >= w:
+            return 0
+        v = buf[row + xx]
+        if v < tief:
+            tief = v
+        elif v - tief > ((innen - tief) >> 1):
+            break               # hinter der Linie wird es wieder hell
+        xx += richtung
+    else:
+        return 1                # hinter der Linie bleibt es dunkel
+    s = 0
+    k = 1
+    while k < 5:
+        x2 = xx + richtung * k
+        if x2 < 0 or x2 >= w:
+            return 0
+        s += buf[row + x2]
+        k += 1
+    aussen = s >> 2
+    abst = innen >> 3
+    if abst < AUSSEN_ABSTAND:
+        abst = AUSSEN_ABSTAND
+    if aussen > innen + abst:
+        return -1
+    if innen > aussen + abst:
+        return 1
+    return 0
+
+
+def auswerten(out, n, zustand=None, buf=None):
     """-> (gueltig, [nah, mitte, fern], qualitaet, kreuzung, start_naechstes_bild)
 
     Von unten nach oben:
@@ -263,6 +326,7 @@ def auswerten(out, n, zustand=None):
     """
     tab = zustand["breite"] if zustand is not None else None
     zeilen = []                 # (y, mitte, breite, gut)
+    pruef = []                  # (y, l, r, breite) jeder 3. angenommenen Zeile: Auto neben der Spur?
     gute = 0
     halbe = 0
     start = -1
@@ -391,6 +455,8 @@ def auswerten(out, n, zustand=None):
         if start < 0:
             start = int(m)          # unterste Zeile: Startpunkt fuers naechste Bild
         y_akz = y
+        if len(zeilen) % 3 == 0:
+            pruef.append((y, l, r, b))
         zeilen.append((y, m, b, gut))
 
     # Pro Zielzeile alle Zeilen im Fenster +-3 Schritte nehmen (gute bevorzugt), Zeilen mit
@@ -425,6 +491,35 @@ def auswerten(out, n, zustand=None):
     # gueltig: genug Zeilen, und mind. 2 mit beiden Linien. In engen Kurven reicht auch eine
     # lange Kette mit nur einer Linie (Breite dann aus der auf Geraden gelernten Tabelle).
     gueltig = (gute + halbe) >= 5 and (gute >= 2 or (KETTE and halbe >= KETTE_MIN)) and werte[0] is not None
+    # Steht das Auto neben der Strecke? Dann sieht es die Randlinie von aussen (hinter der Linie
+    # ist es heller als davor). Ohne diese Pruefung baut die Kette aus der Randlinie eine "Spur"
+    # auf dem Boden daneben, und das Auto faehrt dort weiter (04.12.).
+    innen = aussen = 0
+    if AUSSEN_PRUEFEN and buf is not None and gueltig:
+        for (y, l, r, b) in pruef:
+            if l != KEINE:
+                v = seite(buf, W, y, l, -1, b)
+                if v > 0:
+                    innen += 1
+                elif v < 0:
+                    aussen += 1
+            if r != KEINE:
+                v = seite(buf, W, y, r, 1, b)
+                if v > 0:
+                    innen += 1
+                elif v < 0:
+                    aussen += 1
+        if aussen >= AUSSEN_MIN and aussen > innen:
+            gueltig = False
+    if zustand is not None:
+        zustand["seiten"] = (innen, aussen)
+        if gute >= 2:
+            zustand["nur_kette"] = 0
+        elif gueltig:
+            k = zustand.get("nur_kette", 0) + 1
+            zustand["nur_kette"] = k
+            if k > KETTE_MAX_BILDER:
+                gueltig = False
     if not gueltig:
         werte = [0, 0, 0]
     qualitaet = (100 * gute) // n if n else 0
@@ -498,7 +593,7 @@ def verarbeite(buf, scanner, out, start, zustand=None):
     """Ein Bild komplett auswerten (wird auch von der Simulation am PC benutzt).
     -> (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
     n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out, maske_wert())
-    gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand)
+    gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand, buf)
     if zustand is not None and SPRUNG_MAX > 0:
         # Vergleich mit dem letzten Bild: grosse Spruenge in Schritten nachziehen
         alt = zustand.get("werte")
@@ -845,8 +940,10 @@ def run():
             fps = bilder * 1000 / time.ticks_diff(jetzt, t_info)
             t_info = jetzt
             bilder = 0
-            print("%4.1f Bilder/s | %s | K64: %s%s" % (fps, letzte.strip(), k64_status or "-",
-                                                       " | AUFNAHME %d" % aufn.n if aufn_aktiv else ""))
+            sei = zustand.get("seiten") or (0, 0)
+            print("%4.1f Bilder/s | %s | innen/aussen %d/%d | K64: %s%s" % (
+                fps, letzte.strip(), sei[0], sei[1], k64_status or "-",
+                " | AUFNAHME %d" % aufn.n if aufn_aktiv else ""))
 
 
 if __name__ == "__main__":

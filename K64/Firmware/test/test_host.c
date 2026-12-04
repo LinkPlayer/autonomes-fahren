@@ -361,6 +361,10 @@ static void test_logic(void)
     CHECK(s.out.esc_us == ESC_NEUTRAL_US);
     sim_run(&s, 250);
     CHECK(s.L.run == RUN_READY);
+    /* FAHREN im Stand: Raeder gerade, auch wenn die Kamera Lenken verlangt (04.12.) */
+    s.in.steer_cmd = 1.0f;
+    sim_run(&s, 5);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
 
     /* Start -> Countdown -> Fahrt, Rampe */
     s.in.sw1_pressed = true;
@@ -369,8 +373,12 @@ static void test_logic(void)
     sim_run(&s, START_DELAY_MS / 10 - 2);
     CHECK(s.L.run == RUN_COUNTDOWN);
     CHECK(s.out.esc_us == ESC_NEUTRAL_US);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
     sim_run(&s, 2);
     CHECK(s.L.run == RUN_DRIVING);
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_RIGHT_US);   /* beim Fahren folgt die Lenkung der Kamera */
+    s.in.steer_cmd = 0.0f;
     sim_run(&s, 10); /* 100 ms Rampe -> Gas ~0.08 */
     CHECK(s.out.thr > 0.05f && s.out.thr < 0.12f);
     sim_run(&s, 200); /* nach 2 s voll */
