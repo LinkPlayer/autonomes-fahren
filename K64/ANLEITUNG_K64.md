@@ -190,7 +190,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 4. **Bildrate prüfen:** Das Terminal zeigt `Bilder/s`. Unter 20 Bildern/s `SCHRITT = 4` setzen. Steht beim Start „Viper nicht verfuegbar“, läuft die langsame Python-Version; das sagt auch `viper_test.py`.
 5. Wenn alles passt, `main.py` als `main.py` auf das Laufwerk der Kamera kopieren. Dann startet sie ohne PC.
 6. **Aufnahme auf die SD-Karte (seit 04.12. als einzelne JPG-Bilder):** Standardmäßig aus (`AUFNAHME = 0`).
-   - `AUFNAHME = 3` (so ist `main_aufnahme.py` eingestellt): nimmt auf, solange die Kamera die Linie sieht, und 2 s danach. Zum Ausschalten das Auto hochheben, warten bis die blaue Kamera-LED aus ist, dann ausschalten. `AUFNAHME = 2` nimmt immer auf. `AUFNAHME = 1` nur, solange der K64 in FAHREN oder LENKTEST ist (und 2 s danach); dafür muss die Kamera die Statuszeilen vom K64 bekommen (Terminal zeigt `K64: $S,…`, nicht `K64: -`).
+   - `AUFNAHME = 3` (so ist `main_aufnahme.py` eingestellt): nimmt auf, solange die Kamera die Linie sieht, und 2 s danach. Zum Ausschalten das Auto hochheben, warten bis die blaue Kamera-LED aus ist, dann ausschalten. `AUFNAHME = 2` nimmt immer auf. `AUFNAHME = 1` nur, solange der K64 in FAHREN oder LENKTEST ist (und 2 s danach); dafür muss die Kamera die Statuszeilen vom K64 bekommen (Terminal zeigt `K64: $S,…`, nicht `K64: -`). `K64: -` ist normal, solange nur die Kamera am USB hängt und das Board aus ist.
    - Seit 04.12. nachmittags: Die Aufnahme beginnt frühestens 2 s nach dem Start (`AUFNAHME_START_MS`). Dauert das Speichern eines Bildes länger als 120 ms (`AUFNAHME_STAU_MS`), schaltet sie sich ab, damit eine langsame Karte nie das Fahren stört (der K64 hält nach 150 ms ohne Kamera an). Fehlt die Karte unter `/sdcard`, versucht die Kamera einmal, sie selbst einzuhängen. Auf der Karte entsteht `kamera_log.txt` mit Start, Karte, Anlege- und Speicherzeiten und dem Grund, warum die Aufnahme ausging.
    - Gespeichert wird jedes 2. Bild (`AUFNAHME_JEDES = 2`, ca. 23 Bilder/s) als `b00000.jpg`, `b00001.jpg` …, dazu `bilder.csv` mit allen Werten und `meta.json`. Pro Einschalten ein Ordner: `fahrten/auto_001`, `auto_002` … Etwa 0,5 MB pro Sekunde.
    - **Wichtig:** Steckt eine SD-Karte, startet die Kamera die `main.py` **von der Karte**. Also: Karte einstecken, USB an, `main.py` mit `AUFNAHME = 2` über *Tools → Save open script to OpenMV Cam* speichern (landet dann auf der Karte). Ohne `main.py` auf der Karte läuft gar nichts.
@@ -234,10 +234,12 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 
 | LED | an | blinkt | aus |
 |---|---|---|---|
-| 1 | – | langsam: läuft · schnell: Startphase (3 s) | Programm hängt / kein Strom |
-| 2 | Linie erkannt | Kamera sendet, aber keine Linie | keine Nachrichten von der Kamera |
-| 3 | Motor freigegeben | schnell: Countdown | Motor gesperrt / Betriebsart ohne Motor |
-| 4 | fährt | wurde gestoppt (Grund im Log) | bereit |
+| 1 (gelb) | – | langsam: läuft · schnell: Startphase (3 s) | Programm hängt / kein Strom |
+| 2 (rot) | Linie erkannt | Kamera sendet, aber keine Linie | keine Nachrichten von der Kamera |
+| 3 (blau) | Motor freigegeben | schnell: Countdown | Motor gesperrt / Betriebsart ohne Motor |
+| 4 (orange) | fährt | wurde gestoppt (Grund im Log) | bereit |
+
+Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12. fast 50 s), steckt meist eine langsame oder beschädigte SD-Karte in der Kamera: Ohne Karte ging es deutlich schneller.
 
 **Not-Stopp in der Software** (Motor sofort Neutral, bleibt aus bis zum nächsten SW1). Einen echten Not-Aus-Schalter hat das Auto nicht; der Kippschalter der Stromversorgung ist das harte Aus:
 - SW1 oder SW2
