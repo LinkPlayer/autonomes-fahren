@@ -68,10 +68,15 @@
 #define CTRL_KP              2.0f  /* Simulation 2026-11-30: 1.2 zu schwach fuer enge Kurven (R 0,6 m) */
 #define CTRL_KD              0.08f /* Sekunden */
 #define CTRL_D_FILTER_HZ     8.0f  /* Glaettung des D-Anteils */
-/* Gewichte der drei Vorausschau-Punkte der Kamera (nah / mittel / fern), Summe = 1 */
-#define CTRL_W_NEAR          0.2f
-#define CTRL_W_MID           0.5f
-#define CTRL_W_FAR           0.3f
+/* Gewichte der drei Vorausschau-Punkte der Kamera (nah / mittel / fern), Summe = 1.
+   04.12.: vorher 0.2/0.5/0.3. Damit schnitt das Auto auf der echten Strecke die engen
+   Kurven (Mitte R 47 cm, innen 20 cm) und fuhr innen ueber die Linie. Simulation
+   (Regressionstest, alle Strecken bis 1,1 m/s): mit 0.5/0.35/0.15 mittlere Abweichung
+   -20..-45 %, groesste Abweichung auf der Regelwerk-Strecke 126 -> 78 mm. Mehr "fern"
+   erst wieder, wenn das Auto schneller faehrt und pendelt. */
+#define CTRL_W_NEAR          0.5f
+#define CTRL_W_MID           0.35f
+#define CTRL_W_FAR           0.15f
 /* Kamera schickt Versatz in Promille der halben Spurbreite -> 0.001 macht daraus -1..1 */
 #define CTRL_ERR_SCALE       0.001f
 /* Poti 2 verstellt im Modus FAHREN Kp (DIP4 aus) oder Kd (DIP4 an):
