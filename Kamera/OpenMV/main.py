@@ -51,6 +51,10 @@ AUTO_OBEN = 165       # Stossstange beginnt bei Zeile ~171
 # der Linie aus den Punkten darueber/darunter). Vorher fehlte dann "nah" -> Auto blieb stehen.
 KETTE = True          # False = aus (alte Kamera in der Simulation)
 KETTE_MIN = 10        # so viele Zeilen mit nur einer Linie reichen fuer "gueltig" (ohne 2 gute Zeilen)
+KANTE_FEST = 3        # eine Kante gilt erst nach so vielen Zeilen in Folge als "bekannt". Vorher darf
+                      # eine andere Kante sie ersetzen (04.12.: das fast waagrechte Ende der Insel wurde
+                      # in der untersten Zeile gefunden, danach galt die echte Inselkante als "unstetig"
+                      # und wurde fuer das ganze Bild verworfen -> Flackern zwischen zwei Deutungen)
 KETTE_MAX_BILDER = 100 # hoechstens so viele Bilder in Folge nur mit der Kette gueltig (ca. 2-3 s), dann
                       # muss wieder ein Bild mit beiden Linien kommen. Notbremse, falls die Pruefung
                       # "neben der Strecke" (AUSSEN_PRUEFEN) einmal nicht greift. Auf der Strecke
@@ -344,6 +348,7 @@ def auswerten(out, n, zustand=None, buf=None):
     y_l = y_r = 0
     s_l = s_r = 0.0             # Steigung der Kanten (Pixel pro Zeile), um sie weiterzufuehren
     l_weg = r_weg = False
+    l_n = r_n = 0               # so viele Zeilen hat die Kante schon (ab KANTE_FEST gilt sie als bekannt)
     y_gut = Y_START + SCHRITT    # letzte gute Zeile
     y_akz = Y_START + SCHRITT    # letzte angenommene Zeile (gut oder halb)
     for i in range(n):
@@ -360,18 +365,32 @@ def auswerten(out, n, zustand=None, buf=None):
         neu = len(zeilen) > 0 and y_akz - y > 3 * SCHRITT and not auto_luecke
         # Kante muss dort liegen, wo die Kante von unten (gerade weitergefuehrt) hinkommt.
         # So werden z. B. die gebogenen Randlinien einer Kreuzung nicht fuer die Spur gehalten.
+        # Eine Kante mit erst 1-2 Zeilen (z. B. das waagrechte Ende einer Linie) ist noch nicht sicher:
+        # Passt die naechste nicht dazu, faengt die Kante dort neu an, statt verworfen zu werden.
         if l != KEINE and l_alt >= 0:
             d = y_l - y
             tol = 4 + (NEUSTART_TOL if neu and d > NEUSTART_TOL else d)
             v = l - (l_alt + s_l * (y - y_l))
             if v > tol or -v > tol or (l_weg and d > 4 * SCHRITT):
-                l = KEINE
+                if l_n >= KANTE_FEST:
+                    l = KEINE
+                else:
+                    l_alt = -1
+                    s_l = 0.0
+                    l_weg = False
+                    l_n = 0
         if r != KEINE and r_alt >= 0:
             d = y_r - y
             tol = 4 + (NEUSTART_TOL if neu and d > NEUSTART_TOL else d)
             v = r - (r_alt + s_r * (y - y_r))
             if v > tol or -v > tol or (r_weg and d > 4 * SCHRITT):
-                r = KEINE
+                if r_n >= KANTE_FEST:
+                    r = KEINE
+                else:
+                    r_alt = -1
+                    s_r = 0.0
+                    r_weg = False
+                    r_n = 0
         if l == KEINE and r == KEINE:
             if not (y >= AUTO_OBEN and AUTO_R > AUTO_L):   # im Auto-Bereich ist "leer" keine Kreuzung
                 leer += 1
@@ -435,16 +454,28 @@ def auswerten(out, n, zustand=None, buf=None):
             l_alt = l
             y_l = y
             l_weg = False
+            l_n += 1
         elif l_alt >= 0:
-            l_weg = True
+            if l_n >= KANTE_FEST:
+                l_weg = True
+            else:               # unsichere Kante gleich wieder weg: vergessen
+                l_alt = -1
+                s_l = 0.0
+                l_n = 0
         if r != KEINE:
             if r_alt >= 0 and y_r != y:
                 s_r = 0.5 * s_r + 0.5 * max(-4.0, min(4.0, (r - r_alt) / (y - y_r)))
             r_alt = r
             y_r = y
             r_weg = False
+            r_n += 1
         elif r_alt >= 0:
-            r_weg = True
+            if r_n >= KANTE_FEST:
+                r_weg = True
+            else:
+                r_alt = -1
+                s_r = 0.0
+                r_n = 0
         if gut:
             if luecke:
                 kreuzung = True
