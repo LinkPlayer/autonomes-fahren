@@ -24,7 +24,9 @@ X_MITTE = 150         # Bildspalte direkt vor der Fahrzeugmitte. Gemessen 02.12.
                       # zu weit links (Dylan 03.12.: "lenkt zu weit nach links"). Auf der Papierstrecke
                       # nachpruefen (ANLEITUNG_K64 Abschn. 9). Die Simulation nimmt ihren eigenen Wert (160).
 Y_START = 230         # unterste ausgewertete Bildzeile (darunter evtl. eigenes Auto im Bild)
-Y_ENDE = 70           # oberste ausgewertete Bildzeile
+Y_ENDE = 100          # oberste ausgewertete Bildzeile. 04.12.: vorher 70 (bis ca. 1,6 m voraus). Darueber
+                      # ist meist nur Umgebung (Tueren, Leute, die andere Seite der Strecke).
+                      # Simulation: Oval groesste Abweichung 116 -> 31 mm, sonst gleich oder besser.
 SCHRITT = 2           # jede 2. Zeile auswerten
 SCHWELLE = 30         # Mindest-Helligkeitsabfall weiss -> schwarz (0..255)
 KONTRAST = 70         # ... und die dunkle Seite hat hoechstens 70 % der Helligkeit der hellen
