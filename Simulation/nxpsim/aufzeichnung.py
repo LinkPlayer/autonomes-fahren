@@ -2,6 +2,7 @@
 
     <Fahrt>/meta.json      Quelle, Strecke, Kamera, Fahrzeug, Licht, Firmware-Einstellungen
     <Fahrt>/bilder.u8      alle Kamerabilder roh hintereinander (je 240 x 320 Byte)
+                           oder (Auto, seit 04.12.) b00000.jpg, b00001.jpg ... je ein Bild
     <Fahrt>/bilder.csv     pro Bild: Zeit, Ergebnis der Kamera ($L), bei Simulation Sollwerte
     <Fahrt>/takt.csv       alle 10 ms: K64 (Servo, ESC, Zustand ...) und Fahrzeug (Position ...)
     <Fahrt>/k64_log.txt    Log des K64 (wie im RTT Viewer)
@@ -126,6 +127,19 @@ class Fahrt:
         n = os.path.getsize(pfad) // (W * H) if os.path.exists(pfad) else 0
         self.bilder = np.memmap(pfad, dtype=np.uint8, mode="r", shape=(n, H, W)) if n else \
             np.zeros((0, H, W), np.uint8)
+        if not n:
+            # Aufnahme vom Auto mit einzelnen JPG-Dateien (b00000.jpg, b00001.jpg ...; seit 04.12.)
+            jpgs = sorted(f for f in os.listdir(ordner) if f.startswith("b") and f.lower().endswith(".jpg"))
+            if jpgs:
+                import cv2
+                bilder = []
+                for f in jpgs:
+                    b = cv2.imread(os.path.join(ordner, f), cv2.IMREAD_GRAYSCALE)
+                    if b is None or b.shape != (H, W):
+                        break           # letzte Datei evtl. unvollstaendig (Strom aus)
+                    bilder.append(b)
+                if bilder:
+                    self.bilder = np.stack(bilder)
         self.b = _lies_csv(os.path.join(ordner, "bilder.csv"))
         self.t = _lies_csv(os.path.join(ordner, "takt.csv"))
         lp = os.path.join(ordner, "k64_log.txt")

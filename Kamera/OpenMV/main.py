@@ -54,6 +54,9 @@ KETTE_MIN = 10        # so viele Zeilen mit nur einer Linie reichen fuer "guelti
 BREITE_UNTEN = 236    # Spurbreite (Pixel) einer Geraden in Zeile Y_START, solange noch nichts gelernt ist
 BREITE_STEIG = 0.86   # ... pro Zeile nach oben so viel schmaler (gemessen im Bild vom 04.12. 12:08)
 KETTE_S0 = 0.45       # Neigung der Randlinien (Pixel pro Zeile) auf einer Geraden
+SPRUNG_MAX = 200      # nah/mitte/fern aendern sich pro Bild hoechstens um so viel Promille (0 = aus).
+                      # Springt ein Wert (z. B. "mitte" beim Einfahren in die Kurve von gemessen auf
+                      # die Kette), wird daraus eine kurze Rampe statt eines Rucks (04.12.).
 AUTO_L, AUTO_R = 95, 212   # Auto mit Raedern und Kabeln: Spalte ~105-200
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden ist; Firmware 5.x: Positionen als Tupel)
 
@@ -62,7 +65,10 @@ DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden 
 AUFNAHME = 0          # 0 = aus (fuer Fahrten), 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer.
                       # Nur zur Fehlersuche einschalten, mit frisch formatierter oder neuer Karte:
                       # Eine langsame oder beschaedigte Karte kann die Kamera kurz aufhalten (03.12.).
-AUFNAHME_JEDES = 1    # jedes n-te Bild speichern (2 = halbe Datenmenge, falls die SD-Karte bremst)
+AUFNAHME_JEDES = 2    # jedes n-te Bild speichern (2 = ca. 23 Bilder/s)
+AUFNAHME_JPG = 1      # 1 = jedes Bild als eigene JPG-Datei (b00000.jpg ...), robust, wie andere Gruppen
+                      # 0 = alle Bilder roh in eine Datei bilder.u8 (beim 1. Versuch 03.12. kaputt)
+AUFNAHME_QUALITAET = 90    # JPG-Qualitaet (90: ca. 15-25 kB pro Bild)
 AUFNAHME_MIT_IDE = False   # mit USB/IDE nicht aufnehmen: Dann haengt die Karte auch am PC
 AUFNAHME_MAX_MB = 3000     # pro Einschalten hoechstens so viel (30 Bilder/s = 2,3 MB/s)
 AUFNAHME_NACHLAUF_MS = 2000
@@ -493,6 +499,15 @@ def verarbeite(buf, scanner, out, start, zustand=None):
     -> (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
     n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out, maske_wert())
     gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand)
+    if zustand is not None and SPRUNG_MAX > 0:
+        # Vergleich mit dem letzten Bild: grosse Spruenge in Schritten nachziehen
+        alt = zustand.get("werte")
+        if gueltig:
+            if alt is not None:
+                werte = [a + max(-SPRUNG_MAX, min(SPRUNG_MAX, w - a)) for w, a in zip(werte, alt)]
+            zustand["werte"] = werte
+        else:
+            zustand["werte"] = None
     ziel = gueltig and ziellinie(buf, out, n)
     flags = (1 if gueltig else 0) | (2 if kreuzung else 0) | (4 if ziel else 0)
     return n, gueltig, werte, qualitaet, kreuzung, flags, (start_neu if gueltig else X_MITTE)
@@ -531,9 +546,12 @@ def _leer_loeschen(ordner):
     """Ordner einer frueheren Aufnahme ohne Bilder entfernen."""
     import os
     try:
-        if os.stat(ordner + "/bilder.u8")[6] > 0:
+        namen = os.listdir(ordner)
+        if "b00000.jpg" in namen:
             return
-        for name in os.listdir(ordner):
+        if "bilder.u8" in namen and os.stat(ordner + "/bilder.u8")[6] > 0:
+            return
+        for name in namen:
             os.remove(ordner + "/" + name)
         os.rmdir(ordner)
     except OSError:
@@ -563,7 +581,8 @@ class Aufnahme:
         f = open(self.ordner + "/meta.json", "w")
         f.write(json.dumps(meta))
         f.close()
-        self.f_bild = open(self.ordner + "/bilder.u8", "wb")
+        self.jpg = bool(AUFNAHME_JPG)
+        self.f_bild = None if self.jpg else open(self.ordner + "/bilder.u8", "wb")
         self.f_csv = open(self.ordner + "/bilder.csv", "w")
         self.f_csv.write("idx,t_ms,bild_nr,gueltig,flags,nah,mitte,fern,qualitaet,"
                          "dauer_ms,schreib_ms,nachricht,k64_status\n")
@@ -574,26 +593,31 @@ class Aufnahme:
         self.t_sichern = 0
         self.schreib_ms = 0
 
-    def bild(self, buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms, nachricht, k64_status):
+    def bild(self, img, buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms, nachricht,
+             k64_status):
         import time
         t_a = time.ticks_ms()
         if self.t0 is None:
             self.t0 = jetzt
             self.t_sichern = jetzt
-        self.f_bild.write(buf)
+        if self.jpg:
+            img.save(self.ordner + "/b%05d.jpg" % self.n, quality=AUFNAHME_QUALITAET)
+        else:
+            self.f_bild.write(buf)
         self.f_csv.write('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,"%s","%s"\n' % (
             self.n, time.ticks_diff(jetzt, self.t0), bild_nr, 1 if gueltig else 0, flags,
             werte[0], werte[1], werte[2], qualitaet, dauer_ms, self.schreib_ms,
             nachricht.strip(), k64_status.strip()))
         self.n += 1
-        self.mb += len(buf) / 1000000.0
+        self.mb += 0.025 if self.jpg else len(buf) / 1000000.0
         if time.ticks_diff(jetzt, self.t_sichern) >= 2000:
             self.sichern(jetzt)
         self.schreib_ms = time.ticks_diff(time.ticks_ms(), t_a)
 
     def sichern(self, jetzt):
         """Gepuffertes auf die Karte schreiben: Bei Stromausfall bleibt alles bis hierhin."""
-        self.f_bild.flush()
+        if self.f_bild is not None:
+            self.f_bild.flush()
         self.f_csv.flush()
         self.t_sichern = jetzt
 
@@ -619,7 +643,7 @@ def aufnahme_starten():
                                  "AUTO_OBEN": AUTO_OBEN, "AUTO_L": AUTO_L, "AUTO_R": AUTO_R,
                                  "Y_NAH": Y_NAH, "Y_MITTE": Y_MITTE, "Y_FERN": Y_FERN},
             "main_py": {"BILD_DREHEN": BILD_DREHEN},
-            "aufnahme": {"art": AUFNAHME, "jedes": AUFNAHME_JEDES}}
+            "aufnahme": {"art": AUFNAHME, "jedes": AUFNAHME_JEDES, "jpg": AUFNAHME_JPG}}
     try:
         import omv
         meta["firmware"] = omv.version_string()
@@ -760,7 +784,7 @@ def run():
                 aufn_aktiv = False
             try:
                 if aufn_aktiv and bild_nr % AUFNAHME_JEDES == 0:
-                    aufn.bild(buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms,
+                    aufn.bild(img, buf, jetzt, bild_nr, gueltig, flags, werte, qualitaet, dauer_ms,
                               letzte, k64_status)
                 if war_aktiv and not aufn_aktiv:
                     aufn.sichern(jetzt)

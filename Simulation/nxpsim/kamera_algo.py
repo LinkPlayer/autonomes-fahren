@@ -24,7 +24,7 @@ MAIN_PY = os.environ.get("NXPSIM_MAIN_PY") or os.path.normpath(
 PARAMETER = ["X_MITTE", "Y_START", "Y_ENDE", "SCHRITT", "SCHWELLE", "KONTRAST", "MIN_BREITE", "HALB_MAX",
              "LUECKE_MIN", "ZIEL_BIS", "NEUSTART_TOL", "NEUSTART_BREITE",
              "Y_NAH", "Y_MITTE", "Y_FERN", "AUTO_OBEN", "AUTO_L", "AUTO_R", "KETTE", "KETTE_MIN",
-             "BREITE_UNTEN"]
+             "BREITE_UNTEN", "SPRUNG_MAX"]
 
 # X_MITTE in main.py gilt fuer das echte Auto (gemessene Einbaulage der Kamera). Die Kamera der
 # Simulation sitzt ideal in der Fahrzeugmitte, fuer sie ist dieser Wert richtig:
