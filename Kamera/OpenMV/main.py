@@ -18,27 +18,35 @@
 BAUD = 115200
 BILD_DREHEN = False   # True, wenn die Kamera auf dem Kopf montiert ist (dreht um 180 Grad)
 W, H = 320, 240       # QVGA
-X_MITTE = 150         # Bildspalte direkt vor der Fahrzeugmitte. Gemessen 02.12. (Massband): nah 143,
-                      # fern 150 -> Kamera sitzt etwas rechts und schaut leicht nach rechts. Mit diesem
-                      # Einbau im Kameramodell nachgerechnet: 150 gibt mittig e = 0, 160 lenkte ca. 9 Grad
-                      # zu weit links (Dylan 03.12.: "lenkt zu weit nach links"). Auf der Papierstrecke
-                      # nachpruefen (ANLEITUNG_K64 Abschn. 9). Die Simulation nimmt ihren eigenen Wert (160).
-Y_START = 230         # unterste ausgewertete Bildzeile (darunter evtl. eigenes Auto im Bild)
-Y_ENDE = 100          # oberste ausgewertete Bildzeile. 04.12.: vorher 70 (bis ca. 1,6 m voraus). Darueber
-                      # ist meist nur Umgebung (Tueren, Leute, die andere Seite der Strecke).
-                      # Simulation: Oval groesste Abweichung 116 -> 31 mm, sonst gleich oder besser.
+# 04.12. (Teststrecke): Kamera deutlich steiler nach unten geneigt. Das eigene Auto ist jetzt
+# unten im Bild (Stossstange ab Zeile ~171, Vorderraeder Zeile ~187-210), daneben die Randlinien.
+# Alle Zeilen/Spalten unten sind fuer diese Neigung eingestellt (aus dem Screenshot 12:08).
+# Die Simulation hat noch die alte Kamera und nimmt ihre eigenen Werte (nxpsim/kamera_algo.py).
+X_MITTE = 148         # Bildspalte der Fahrzeugmitte: Mitte von Stossstange und Vorderraedern im Bild.
+                      # Pruefen: Auto mittig und gerade auf eine Gerade, LENKTEST -> Lenkwert etwa 0
+                      # (ANLEITUNG_K64 Abschn. 9). Vorher (alte Neigung) 150.
+Y_START = 230         # unterste ausgewertete Bildzeile (neben dem Auto, siehe AUTO_...)
+Y_ENDE = 36           # oberste ausgewertete Bildzeile, ca. 70-80 cm voraus (vorher 100 bei alter Neigung)
 SCHRITT = 2           # jede 2. Zeile auswerten
 SCHWELLE = 30         # Mindest-Helligkeitsabfall weiss -> schwarz (0..255)
 KONTRAST = 70         # ... und die dunkle Seite hat hoechstens 70 % der Helligkeit der hellen
                       # (verhindert Fehlkanten durch Rauschen, Glanzflecken und Schatten)
 MIN_BREITE = 24       # schmaler als das (Pixel) ist keine Spur
 HALB_MAX = 24         # so viele Zeilen ueber der letzten guten Zeile darf eine einzelne Kante reichen
-ZIEL_BIS = 160        # Start-/Ziellinie nur zwischen Y_START und dieser Zeile suchen (ca. 19-42 cm vor der Hinterachse)
+ZIEL_BIS = 110        # Start-/Ziellinie nur bis zu dieser Zeile suchen (nah vor der Stossstange; Zeilen mit
+                      # dem eigenen Auto werden dabei uebersprungen). Alte Neigung: 160.
 LUECKE_MIN = 7        # Kreuzung: so viele ausgewertete Zeilen in Folge ganz ohne Kanten (weniger: Rauschen meldet Kreuzungen)
 NEUSTART_TOL = 8      # Nach einer Luecke (mind. 2 Zeilen verworfen) muessen BEIDE Kanten wieder da sein,
 NEUSTART_BREITE = 20  # hoechstens 4 + NEUSTART_TOL Pixel neben der Fortsetzung, Breite hoechstens 20 % daneben.
                       # Sonst haelt die Auswertung Tuerrahmen/Kisten hinter dem Spurende fuer die Spur (04.12.)
-Y_NAH, Y_MITTE, Y_FERN = 210, 160, 120   # Zeilen fuer die drei Versatzwerte
+Y_NAH, Y_MITTE, Y_FERN = 158, 110, 56    # Zeilen fuer die drei Versatzwerte (alte Neigung: 210, 160, 120).
+                      # Etwa dieselben Abstaende wie vorher (gleiche Spurbreite im Bild): nah direkt vor
+                      # der Stossstange, fern ca. 65 cm voraus. Damit passen Kp und Gewichte im K64 weiter.
+# Das eigene Auto im Bild: ab Zeile AUTO_OBEN (nach unten) zwischen den Spalten AUTO_L und AUTO_R.
+# Dort wird keine Kante gesucht; links und rechts davon schon (Randlinien neben dem Auto).
+# Grosszuegig wegen Raeder, Kabel und Reflexen. AUTO_OBEN = 240 schaltet das aus.
+AUTO_OBEN = 165       # Stossstange beginnt bei Zeile ~171
+AUTO_L, AUTO_R = 95, 212   # Auto mit Raedern und Kabeln: Spalte ~105-200
 DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden ist; Firmware 5.x: Positionen als Tupel)
 
 # Aufnahme auf die SD-Karte (Ordner fahrten/auto_001, auto_002 ... im Format der Simulation).
@@ -71,15 +79,30 @@ def nachricht_L(seq, flags, nah, mitte, fern, qualitaet):
 # Referenz in normalem Python. Die schnelle Viper-Version unten macht GENAU dasselbe.
 # out bekommt pro Zeile drei Werte: y, linke Kante, rechte Kante (KEINE = nicht gefunden).
 
-def zeilen_scan_py(buf, w, y0, y1, step, thr, kon, start, out):
+def maske_wert():
+    """Auto-Ausschnitt als eine Zahl fuer die Zeilensuche: Zeile | links << 9 | rechts << 18."""
+    return (AUTO_OBEN & 0x1FF) | ((AUTO_L & 0x1FF) << 9) | ((AUTO_R & 0x1FF) << 18)
+
+
+def zeilen_scan_py(buf, w, y0, y1, step, thr, kon, start, out, maske=0):
+    mo = maske & 0x1FF              # ab dieser Zeile ist das eigene Auto im Bild ...
+    ml = (maske >> 9) & 0x1FF       # ... zwischen diesen Spalten: dort nicht suchen
+    mr = (maske >> 18) & 0x1FF
     center = start
     lastw = 0
     n = 0
     y = y0
     while y > y1:
         row = y * w
+        xl = center
+        xr = center
+        if y >= mo and mr > ml:
+            if xl > ml:
+                xl = ml
+            if xr < mr:
+                xr = mr
         left = KEINE
-        x = center
+        x = xl
         while x >= 2:
             a = buf[row + x]
             b = buf[row + x - 2]
@@ -88,7 +111,7 @@ def zeilen_scan_py(buf, w, y0, y1, step, thr, kon, start, out):
                 break
             x -= 1
         right = KEINE
-        x = center
+        x = xr
         while x < w - 2:
             a = buf[row + x]
             b = buf[row + x + 2]
@@ -118,17 +141,27 @@ def zeilen_scan_py(buf, w, y0, y1, step, thr, kon, start, out):
 
 _VIPER_SRC = """
 @micropython.viper
-def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, kon: int, start: int, out) -> int:
+def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, kon: int, start: int, out, maske: int) -> int:
     p = ptr8(buf)
     o = ptr16(out)
+    mo = maske & 0x1FF
+    ml = (maske >> 9) & 0x1FF
+    mr = (maske >> 18) & 0x1FF
     center = start
     lastw = 0
     n = 0
     y = y0
     while y > y1:
         row = y * w
+        xl = center
+        xr = center
+        if y >= mo and mr > ml:
+            if xl > ml:
+                xl = ml
+            if xr < mr:
+                xr = mr
         left = 0xFFFF
-        x = center
+        x = xl
         while x >= 2:
             a = int(p[row + x])
             b = int(p[row + x - 2])
@@ -137,7 +170,7 @@ def zeilen_scan_vp(buf, w: int, y0: int, y1: int, step: int, thr: int, kon: int,
                 break
             x -= 1
         right = 0xFFFF
-        x = center
+        x = xr
         while x < w - 2:
             a = int(p[row + x])
             b = int(p[row + x + 2])
@@ -176,8 +209,9 @@ def baue_scanner(testbild):
         vp = g["zeilen_scan_vp"]
         o1 = array("H", [0] * (3 * MAX_ZEILEN))
         o2 = array("H", [0] * (3 * MAX_ZEILEN))
-        n1 = zeilen_scan_py(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o1)
-        n2 = vp(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o2)
+        mw = maske_wert()
+        n1 = zeilen_scan_py(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o1, mw)
+        n2 = vp(testbild, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, X_MITTE, o2, mw)
         if n1 == n2 and list(o1[:3 * n1]) == list(o2[:3 * n2]):
             print("Zeilensuche: Viper (schnell)")
             return vp
@@ -398,6 +432,8 @@ def ziellinie(buf, out, n):
             r0 = r
         if l0 < 0:
             continue
+        if y >= AUTO_OBEN and AUTO_R > AUTO_L:
+            continue                    # eigenes Auto im Bild: dort keine Querstriche suchen
         row = y * W
         b = r0 - l0
         hell = 0
@@ -423,7 +459,7 @@ def ziellinie(buf, out, n):
 def verarbeite(buf, scanner, out, start, zustand=None):
     """Ein Bild komplett auswerten (wird auch von der Simulation am PC benutzt).
     -> (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
-    n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out)
+    n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out, maske_wert())
     gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand)
     ziel = gueltig and ziellinie(buf, out, n)
     flags = (1 if gueltig else 0) | (2 if kreuzung else 0) | (4 if ziel else 0)
@@ -548,6 +584,7 @@ def aufnahme_starten():
                                  "MIN_BREITE": MIN_BREITE, "HALB_MAX": HALB_MAX,
                                  "LUECKE_MIN": LUECKE_MIN, "ZIEL_BIS": ZIEL_BIS,
                                  "NEUSTART_TOL": NEUSTART_TOL, "NEUSTART_BREITE": NEUSTART_BREITE,
+                                 "AUTO_OBEN": AUTO_OBEN, "AUTO_L": AUTO_L, "AUTO_R": AUTO_R,
                                  "Y_NAH": Y_NAH, "Y_MITTE": Y_MITTE, "Y_FERN": Y_FERN},
             "main_py": {"BILD_DREHEN": BILD_DREHEN},
             "aufnahme": {"art": AUFNAHME, "jedes": AUFNAHME_JEDES}}
@@ -727,6 +764,8 @@ def run():
             for y, v in ((Y_NAH, werte[0]), (Y_MITTE, werte[1]), (Y_FERN, werte[2])):
                 img.draw_line((X_MITTE, y, X_MITTE + v * 40 // 1000, y), color=(255, 255, 255), thickness=2)
             img.draw_line((X_MITTE, Y_START, X_MITTE, Y_ENDE), color=(128, 128, 128))
+            if AUTO_OBEN < H and AUTO_R > AUTO_L:
+                img.draw_rectangle((AUTO_L, AUTO_OBEN, AUTO_R - AUTO_L, H - AUTO_OBEN), color=(128, 128, 128))
 
         # Status vom K64 mitlesen (Anzeige, Aufnahme und wann aufgenommen wird)
         k = uart.any()

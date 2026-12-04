@@ -23,11 +23,16 @@ MAIN_PY = os.environ.get("NXPSIM_MAIN_PY") or os.path.normpath(
 
 PARAMETER = ["X_MITTE", "Y_START", "Y_ENDE", "SCHRITT", "SCHWELLE", "KONTRAST", "MIN_BREITE", "HALB_MAX",
              "LUECKE_MIN", "ZIEL_BIS", "NEUSTART_TOL", "NEUSTART_BREITE",
-             "Y_NAH", "Y_MITTE", "Y_FERN"]
+             "Y_NAH", "Y_MITTE", "Y_FERN", "AUTO_OBEN", "AUTO_L", "AUTO_R"]
 
 # X_MITTE in main.py gilt fuer das echte Auto (gemessene Einbaulage der Kamera). Die Kamera der
 # Simulation sitzt ideal in der Fahrzeugmitte, fuer sie ist dieser Wert richtig:
 SIM_X_MITTE = 160
+# Seit 04.12. ist die echte Kamera steiler geneigt (eigenes Auto unten im Bild), main.py ist darauf
+# eingestellt. Die Kamera der Simulation hat noch die alte Neigung; fuer sie gelten diese Werte
+# (Stand vor dem Umbau, ohne Auto-Ausschnitt). Erst aendern, wenn das Kameramodell neu vermessen ist.
+SIM_KAMERA = {"X_MITTE": SIM_X_MITTE, "Y_START": 230, "Y_ENDE": 100, "ZIEL_BIS": 160,
+              "Y_NAH": 210, "Y_MITTE": 160, "Y_FERN": 120, "AUTO_OBEN": 240, "AUTO_L": 0, "AUTO_R": 0}
 
 _modul = None
 
@@ -48,7 +53,7 @@ def standard_parameter():
 
 def sim_parameter(parameter=None):
     """Kamera-Parameter fuer die simulierte, ideal eingebaute Kamera (X_MITTE = SIM_X_MITTE)."""
-    p = {"X_MITTE": SIM_X_MITTE}
+    p = dict(SIM_KAMERA)
     if parameter:
         p.update(parameter)
     return p
