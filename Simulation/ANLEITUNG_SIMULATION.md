@@ -136,7 +136,7 @@ Die Ansichten sind dieselben wie im Simulator. Die Verläufe zeigen hier die gan
 
 ### Aufnahmen vom echten Auto
 
-- **Aufnahme auf der SD-Karte der Kamera (seit 03.12.):** Mit `AUFNAHME = 1` legt `main.py` in FAHREN und LENKTEST auf der Karte `fahrten/auto_001`, `auto_002` … an, direkt in diesem Format. Standardmäßig ist die Aufnahme aus. Den Ordner mit dem Kartenleser auf den PC kopieren und öffnen: `python auswertung.py E:\fahrten\auto_001`. Anleitung zur Aufnahme: `K64/ANLEITUNG_K64.md`, Abschnitt 9.
+- **Aufnahme auf der SD-Karte der Kamera (seit 03.12.):** Mit `AUFNAHME` ≠ 0 legt `main.py` auf der Karte `fahrten/auto_001`, `auto_002` … an, direkt in diesem Format (Bilder als JPG, seit 08.12. in Unterordnern `t000`, `t001` …; `AUFNAHME = 4` nur während der Fahrt). Standardmäßig ist die Aufnahme aus. Den Ordner mit dem Kartenleser auf den PC kopieren und öffnen: `python auswertung.py E:\fahrten\auto_001`. Anleitung zur Aufnahme: `K64/ANLEITUNG_K64.md`, Abschnitt 9.
   - Jedes Bild wird mit der aktuellen `main.py` und den aufgezeichneten Parametern (`meta.json`) nachgerechnet. Am Anfang einer Aufnahme und nach Pausen können die Werte um ein paar Promille von den aufgezeichneten abweichen, weil die Kamera vorher schon eine Spurbreite gelernt hatte.
   - Der Lenk-Verlauf zeigt den Lenkbefehl des K64 aus seinen `$S`-Zeilen (10× pro Sekunde). Servo-Puls, Zustand und der Fehler `e` stehen im Textfeld.
   - In `bilder.csv` stehen außerdem `dauer_ms` (Rechenzeit der Kamera für das Bild) und `schreib_ms` (wie lange das Speichern des vorigen Bilds gedauert hat).

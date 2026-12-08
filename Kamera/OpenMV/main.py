@@ -92,10 +92,15 @@ DEBUG_ZEICHNEN = True # Kanten/Mitte ins Bild malen (nur wenn die IDE verbunden 
 AUFNAHME = 0          # 0 = aus (fuer Fahrten), 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer,
                       # 3 = solange die Kamera die Linie sieht (und 2 s danach). 3 braucht keinen K64-Status:
                       # Auto hochheben -> nach 2 s Pause (blaue LED aus) -> dann gefahrlos ausschalten.
+                      # 4 = nur waehrend der Fahrt: K64 in FAHREN, ab dem Countdown bis 2 s nach dem Halt
+                      # (braucht den K64-Status, Terminal zeigt "K64: $S,...").
                       # Nur zur Fehlersuche einschalten, mit frisch formatierter oder neuer Karte:
                       # Eine langsame oder beschaedigte Karte kann die Kamera kurz aufhalten (03.12.).
 AUFNAHME_JEDES = 2    # jedes n-te Bild speichern (2 = ca. 23 Bilder/s)
 AUFNAHME_JPG = 1      # 1 = jedes Bild als eigene JPG-Datei (b00000.jpg ...), robust, wie andere Gruppen
+AUFNAHME_ORDNER_BILDER = 250  # so viele Bilder je Unterordner (t000, t001 ...). Viele Dateien in einem Ordner
+                      # machen das Speichern langsam (08.12.: 12 ms am Anfang, 29 ms nach 1400 Bildern,
+                      # die Kamera fiel dadurch von 43 auf 33 Bilder/s)
                       # 0 = alle Bilder roh in eine Datei bilder.u8 (beim 1. Versuch 03.12. kaputt)
 AUFNAHME_QUALITAET = 90    # JPG-Qualitaet (90: ca. 15-25 kB pro Bild)
 AUFNAHME_MIT_IDE = False   # mit USB/IDE nicht aufnehmen: Dann haengt die Karte auch am PC
@@ -454,13 +459,17 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
         # Kreuzung die Randlinie eines Seitenarms weit oben zur "Fortsetzung" und das Auto bog ab.)
         if y >= AUTO_OBEN:
             l_durch = r_durch = True
+            l_roh = r_roh = KEINE   # neben dem Auto findet die Suche oft eine falsche Kante (Linie verdeckt)
         else:               # dieselbe Kante: in jeder Zeile da und hoechstens 3 Schritte versetzt
             l_durch = l_durch and l != KEINE and (l_roh == KEINE or -3 * SCHRITT <= l - l_roh <= 3 * SCHRITT)
             r_durch = r_durch and r != KEINE and (r_roh == KEINE or -3 * SCHRITT <= r - r_roh <= 3 * SCHRITT)
-        l_roh = l
-        r_roh = r
-        auto_l = l_durch and y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
-        auto_r = r_durch and y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
+            l_roh = l
+            r_roh = r
+        # Pro Kante: Sie lag zuletzt neben dem Auto (bzw. es gab noch keine Zeile) und laeuft darueber weiter.
+        # (08.12. nachmittags: vorher zaehlte die letzte Zeile irgendeiner Kante. Reichte die Innenkante am
+        # Bildrand 2 Zeilen ueber das Auto, ging die Aussenkante verloren -> mitte/fern fehlten 1 Bild lang.)
+        auto_l = l_durch and AUTO_R > AUTO_L and (y_l >= AUTO_OBEN if l_alt >= 0 else y_akz >= AUTO_OBEN)
+        auto_r = r_durch and AUTO_R > AUTO_L and (y_r >= AUTO_OBEN if r_alt >= 0 else y_akz >= AUTO_OBEN)
         auto_luecke = auto_l or auto_r
         neu = len(zeilen) > 0 and y_akz - y > 3 * SCHRITT and not auto_luecke
         # Kante muss dort liegen, wo die Kante von unten (gerade weitergefuehrt) hinkommt.
@@ -574,8 +583,10 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
             b = b_erw
             gut = False
         elif KETTE and not kr and y >= Y_MITTE - 3 * SCHRITT and (
-                (l != KEINE and (y_l - y <= 2 * SCHRITT or auto_l)) or
-                (r != KEINE and (y_r - y <= 2 * SCHRITT or auto_r))):
+                (l != KEINE and ((l_alt >= 0 and y_l - y <= 2 * SCHRITT) or auto_l)) or
+                (r != KEINE and ((r_alt >= 0 and y_r - y <= 2 * SCHRITT) or auto_r))):
+            # (Eine Kante, die in diesem Bild noch nie angenommen wurde, reicht nicht: Vorher galt jede neue
+            # Einzelkante als "Kette", z. B. die Ecke des Teppichs an der Kreuzung -> nah +1000, Lenkruck.)
             # Enge Kurve: Die andere Linie ist aus dem Bild, die eine Linie laeuft aber Zeile fuer
             # Zeile weiter (Kette). Mitte = halbe Spurbreite einer Geraden, quer zur Linie gemessen:
             # Je schraeger die Linie im Bild liegt (Neigung s aus den Zeilen darunter), desto weiter
@@ -703,9 +714,11 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
 
     # Kreuzung: Fehlen nah/mitte (Auto mitten in der Kreuzung, vorne nur der gerade Arm), gelten die Werte
     # aus dem letzten Bild weiter. Den fernen Wert des Arms ueberall einzusetzen gaebe einen Ruck.
+    # Hoechstens 3 * KREUZUNG_BILDER Bilder (ca. 1,6 s; 08.12.: die Kreuzung dauerte bis zu 1,1 s, nach 0,55 s
+    # sprang nah sonst auf den fernen Wert des Arms).
     if zustand is not None:
         h = zustand.get("halten", 0)
-        if kr and werte[0] is None and zustand.get("letzte") is not None and h < KREUZUNG_BILDER:
+        if kr and werte[0] is None and zustand.get("letzte") is not None and h < 3 * KREUZUNG_BILDER:
             werte[0] = zustand["letzte"][0]
             if werte[1] is None:
                 werte[1] = zustand["letzte"][1]
@@ -881,8 +894,10 @@ def aufnahme_noetig(art, k64, k64_frisch, gueltig=False):
         return True
     if art == 3:
         return gueltig
-    if art != 1 or k64 is None or not k64_frisch:
+    if art not in (1, 4) or k64 is None or not k64_frisch:
         return False
+    if art == 4:
+        return k64[0] == 0 and k64[1] in (2, 3)   # FAHREN: Countdown oder Fahrt
     return k64[0] in (0, 2)   # FAHREN (auch stehend) oder LENKTEST: Die Kamera lenkt
 
 
@@ -891,7 +906,7 @@ def _leer_loeschen(ordner):
     import os
     try:
         namen = os.listdir(ordner)
-        if "b00000.jpg" in namen:
+        if "b00000.jpg" in namen or "t000" in namen:
             return
         if "bilder.u8" in namen and os.stat(ordner + "/bilder.u8")[6] > 0:
             return
@@ -948,7 +963,11 @@ class Aufnahme:
             self.t0 = jetzt
             self.t_sichern = jetzt
         if self.jpg:
-            img.save(self.ordner + "/b%05d.jpg" % self.n, quality=AUFNAHME_QUALITAET)
+            teil = self.ordner + "/t%03d" % (self.n // AUFNAHME_ORDNER_BILDER)
+            if self.n % AUFNAHME_ORDNER_BILDER == 0:
+                import os
+                os.mkdir(teil)
+            img.save(teil + "/b%05d.jpg" % self.n, quality=AUFNAHME_QUALITAET)
         else:
             self.f_bild.write(buf)
         self.f_csv.write('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,"%s","%s"\n' % (
@@ -1037,7 +1056,8 @@ def aufnahme_starten():
                                  "AUTO_OBEN": AUTO_OBEN, "AUTO_L": AUTO_L, "AUTO_R": AUTO_R,
                                  "Y_NAH": Y_NAH, "Y_MITTE": Y_MITTE, "Y_FERN": Y_FERN},
             "main_py": {"BILD_DREHEN": BILD_DREHEN},
-            "aufnahme": {"art": AUFNAHME, "jedes": AUFNAHME_JEDES, "jpg": AUFNAHME_JPG}}
+            "aufnahme": {"art": AUFNAHME, "jedes": AUFNAHME_JEDES, "jpg": AUFNAHME_JPG,
+                         "ordner_bilder": AUFNAHME_ORDNER_BILDER}}
     try:
         import omv
         meta["firmware"] = omv.version_string()

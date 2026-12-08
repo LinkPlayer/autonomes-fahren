@@ -128,13 +128,20 @@ class Fahrt:
         self.bilder = np.memmap(pfad, dtype=np.uint8, mode="r", shape=(n, H, W)) if n else \
             np.zeros((0, H, W), np.uint8)
         if not n:
-            # Aufnahme vom Auto mit einzelnen JPG-Dateien (b00000.jpg, b00001.jpg ...; seit 04.12.)
-            jpgs = sorted(f for f in os.listdir(ordner) if f.startswith("b") and f.lower().endswith(".jpg"))
+            # Aufnahme vom Auto mit einzelnen JPG-Dateien (b00000.jpg, b00001.jpg ...; seit 04.12.),
+            # seit 08.12. in Unterordnern t000, t001 ... (je AUFNAHME_ORDNER_BILDER Bilder)
+            jpgs = [(f, os.path.join(ordner, f)) for f in os.listdir(ordner)
+                    if f.startswith("b") and f.lower().endswith(".jpg")]
+            for t in os.listdir(ordner):
+                if t.startswith("t") and os.path.isdir(os.path.join(ordner, t)):
+                    jpgs += [(f, os.path.join(ordner, t, f)) for f in os.listdir(os.path.join(ordner, t))
+                             if f.startswith("b") and f.lower().endswith(".jpg")]
+            jpgs.sort()
             if jpgs:
                 import cv2
                 bilder = []
-                for f in jpgs:
-                    b = cv2.imread(os.path.join(ordner, f), cv2.IMREAD_GRAYSCALE)
+                for f, pfad in jpgs:
+                    b = cv2.imread(pfad, cv2.IMREAD_GRAYSCALE)
                     if b is None or b.shape != (H, W):
                         break           # letzte Datei evtl. unvollstaendig (Strom aus)
                     bilder.append(b)
