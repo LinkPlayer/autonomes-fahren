@@ -68,6 +68,15 @@ SPRUNG_MAX = 0        # nah/mitte/fern aendern sich pro Bild hoechstens um so vi
                       # Springt ein Wert (z. B. "mitte" beim Einfahren in die Kurve von gemessen auf
                       # die Kette), wird daraus eine kurze Rampe statt eines Rucks (04.12.).
 AUTO_L, AUTO_R = 95, 212   # Auto mit Raedern und Kabeln: Spalte ~105-200
+# Kreuzung in X-Form (08.12., Acht): Kurz vor der Kreuzung enden die Inseln mitten im Bild, und die
+# Randlinien biegen in die Seitenarme ab. Vorher folgte die Auswertung dann der einen Linie in den rechten
+# Arm (Auto bog ab). Jetzt gilt "Kreuzung", wenn auf beiden Seiten die Kante mitten im Bild endet oder die
+# letzte einzelne Kante nach aussen abknickt. Dann folgt die Auswertung keiner einzelnen Linie mehr, sondern
+# sucht den geraden Arm gegenueber (beide Kanten, so breit wie die Spur) und lenkt dorthin.
+KREUZUNG_BILDER = 25  # so viele Bilder nach dem letzten Anzeichen bleibt "Kreuzung" an (ca. 0,5 s)
+RAND = 10             # endet eine Kante naeher als das am Bildrand oder am Auto, hat sie nur das Bild verlassen
+ARM_MIN = 4           # so viele Zeilen in Folge braucht der gerade Arm
+ARM_BREITE = 25       # Breite des Arms hoechstens so viel Prozent neben der Spurbreite einer Geraden
 AUSSEN_PRUEFEN = True # Auto neben der Strecke erkennen und "ungueltig" melden (dann haelt der K64 an).
                       # Geprueft wird an den Kanten: Innen (zur Bildmitte) muss es heller sein als hinter
                       # der schwarzen Linie. Steht das Auto neben der Strecke, ist es umgekehrt: innen
@@ -263,9 +272,11 @@ def baue_scanner(testbild):
 
 def neuer_zustand():
     """Was sich die Auswertung von Bild zu Bild merkt: die Spurbreite pro Zeile, gelernt auf
-    geraden Stuecken (damit werden die Versatzwerte in Kurven richtig skaliert)."""
+    geraden Stuecken (damit werden die Versatzwerte in Kurven richtig skaliert). Dazu an Kreuzungen:
+    "kreuzung" (so viele Bilder gelten noch die Kreuzungsregeln), "arm" (Richtung des geraden Arms
+    als Mitte = a + b * Zeile), "letzte" (nah/mitte des letzten gueltigen Bildes), "halten"."""
     from array import array
-    return {"breite": array("f", [0.0] * MAX_ZEILEN), "gerade": 0}
+    return {"breite": array("f", [0.0] * MAX_ZEILEN), "gerade": 0, "kreuzung": 0, "arm": None}
 
 
 def seite(buf, w, y, x, richtung, b):
@@ -317,7 +328,75 @@ def seite(buf, w, y, x, richtung, b):
     return 0
 
 
-def auswerten(out, n, zustand=None, buf=None):
+def frei_im_bild(x, y):
+    """True: Stelle (x, y) liegt frei im Bild, nicht am Bildrand und nicht am eigenen Auto. Endet dort eine
+    Kante, ist die Linie zu Ende (Insel, Ecke einer Kreuzung) und nicht nur aus dem Bild gelaufen."""
+    if x < RAND or x > W - 1 - RAND:
+        return False
+    if AUTO_R > AUTO_L and y >= AUTO_OBEN - RAND and AUTO_L - RAND < x < AUTO_R + RAND:
+        return False
+    return True
+
+
+def breite_gerade(tab, i, y):
+    """Spurbreite einer Geraden in Zeile y (Index i): gelernt, sonst aus BREITE_UNTEN, sonst 0 (unbekannt)."""
+    if tab is not None and 0 <= i < len(tab) and tab[i] > 0:
+        return tab[i]
+    if BREITE_UNTEN > 0:
+        return BREITE_UNTEN - BREITE_STEIG * (Y_START - y)
+    return 0.0
+
+
+_ARM_OUT = None
+
+
+def arm_suchen(buf, scanner, tab, y_von, am, bm):
+    """Gerader Arm einer Kreuzung: Zeilen ab y_von nach oben einzeln absuchen, Start bei der vorhergesagten
+    Mitte am + bm * y (bzw. der Mitte der Zeile darunter, solange sie zum Arm passt). Ein eigener Start ist
+    noetig, weil die normale Suche ueber der Kreuzung oft mitten auf einer Insel beginnt und sie nicht sieht.
+    -> laengste Folge [(y, l, r), ...] mit beiden Kanten und der Breite einer Spur, oder None."""
+    global _ARM_OUT
+    if _ARM_OUT is None:
+        from array import array
+        _ARM_OUT = array("H", [0] * 3)
+    o = _ARM_OUT
+    maske = maske_wert()
+    beste = []
+    lauf = []
+    x = -1
+    y = y_von
+    while y > Y_ENDE:
+        x0 = x if x >= 0 else int(am + bm * y)
+        x0 = 2 if x0 < 2 else (W - 3 if x0 > W - 3 else x0)
+        scanner(buf, W, y, y - 1, 1, SCHWELLE, KONTRAST, x0, o, maske)
+        l = o[1]
+        r = o[2]
+        bg = breite_gerade(tab, (Y_START - y) // SCHRITT, y)
+        ok = (l != KEINE and r != KEINE and bg >= MIN_BREITE and
+              abs((r - l) - bg) <= ARM_BREITE * bg / 100)
+        # zur Zeile darunter passend: jede Kante stetig, Breite aendert sich nur wie bei einer Spur
+        if ok and lauf and (abs(l - lauf[-1][1]) > 3 * SCHRITT or abs(r - lauf[-1][2]) > 3 * SCHRITT or
+                            abs((r - l) - (lauf[-1][2] - lauf[-1][1])) > 2 * SCHRITT):
+            if len(lauf) > len(beste):
+                beste = lauf
+            lauf = []
+        if ok:
+            lauf.append((y, l, r))
+            x = (l + r) >> 1
+        else:
+            if len(lauf) > len(beste):
+                beste = lauf
+            lauf = []
+            x = -1
+            if len(beste) >= 3 * ARM_MIN:
+                break           # langer Arm gefunden und zu Ende: Rest nicht mehr absuchen (Rechenzeit)
+        y -= SCHRITT
+    if len(lauf) > len(beste):
+        beste = lauf
+    return beste if len(beste) >= ARM_MIN else None
+
+
+def auswerten(out, n, zustand=None, buf=None, scanner=None):
     """-> (gueltig, [nah, mitte, fern], qualitaet, kreuzung, start_naechstes_bild)
 
     Von unten nach oben:
@@ -349,6 +428,15 @@ def auswerten(out, n, zustand=None, buf=None):
     s_l = s_r = 0.0             # Steigung der Kanten (Pixel pro Zeile), um sie weiterzufuehren
     l_weg = r_weg = False
     l_n = r_n = 0               # so viele Zeilen hat die Kante schon (ab KANTE_FEST gilt sie als bekannt)
+    sm = sym = 0.0              # Ausgleichsgerade Mitte(y) der guten Zeilen (Richtung der Spur)
+    y_gut0 = -1                 # unterste gute Zeile
+    l_fehlt = r_fehlt = 0       # so viele Zeilen fehlt die bekannte Kante schon
+    offen_l = offen_r = False   # Kante endet mitten im Bild (Insel zu Ende, Ecke einer Kreuzung)
+    knick = False               # letzte einzelne Kante knickt nach aussen ab (Seitenarm)
+    knick_n = 0
+    kr = zustand is not None and zustand.get("kreuzung", 0) > 0   # Kreuzungsregeln an
+    kr_hier = False             # Kreuzung in diesem Bild erkannt
+    l_durch = r_durch = True    # Kante ueber dem Auto bisher in jeder Zeile gefunden
     y_gut = Y_START + SCHRITT    # letzte gute Zeile
     y_akz = Y_START + SCHRITT    # letzte angenommene Zeile (gut oder halb)
     for i in range(n):
@@ -361,7 +449,16 @@ def auswerten(out, n, zustand=None, buf=None):
         # (Kreuzung, Spurende, Spur aus dem Bild). Dann gelten strengere Regeln (unten).
         # Ausnahme: Die Luecke kommt vom eigenen Auto (letzte angenommene Zeile im Auto-Bereich,
         # dort ist die Linie oft hinter dem Ausschnitt versteckt). Dann geht die Linie einfach weiter.
-        auto_luecke = y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
+        # (08.12.: nur, wenn die Kante ueber dem Auto Zeile fuer Zeile weiterlaeuft. Sonst wurde an der
+        # Kreuzung die Randlinie eines Seitenarms weit oben zur "Fortsetzung" und das Auto bog ab.)
+        if y >= AUTO_OBEN:
+            l_durch = r_durch = True
+        else:
+            l_durch = l_durch and l != KEINE
+            r_durch = r_durch and r != KEINE
+        auto_l = l_durch and y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
+        auto_r = r_durch and y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
+        auto_luecke = auto_l or auto_r
         neu = len(zeilen) > 0 and y_akz - y > 3 * SCHRITT and not auto_luecke
         # Kante muss dort liegen, wo die Kante von unten (gerade weitergefuehrt) hinkommt.
         # So werden z. B. die gebogenen Randlinien einer Kreuzung nicht fuer die Spur gehalten.
@@ -391,6 +488,47 @@ def auswerten(out, n, zustand=None, buf=None):
                     s_r = 0.0
                     r_weg = False
                     r_n = 0
+        # Bekannte Kante fehlt: nicht gefunden, oder statt ihr eine Kante weiter aussen (eine Kante weiter
+        # innen ist z. B. ein Querstrich der Ziellinie, die Spur geht dahinter weiter). Endet sie mitten im
+        # Bild? Nach 3 Zeilen ohne sie wird nachgesehen, wo sie jetzt waere. Am Bildrand/Auto hat sie nur das
+        # Bild verlassen. Lief sie zuletzt schon schraeg (mehr als 0,9 Pixel pro Zeile), biegt sie in einer
+        # Kurve weg (Insel einer Schleife, Scheitel einer engen Kurve). Nur eine fast gerade Kante, die
+        # abbricht, ist eine Oeffnung.
+        if l == KEINE and l_alt >= 0 and l_n >= KANTE_FEST:
+            xp = l_alt + s_l * (y - y_l)
+            if out[3 * i + 1] == KEINE or out[3 * i + 1] < xp:
+                l_fehlt += 1
+                if l_fehlt == 3 and -0.9 <= s_l <= 0.9 and frei_im_bild(xp, y):
+                    offen_l = True
+        else:
+            l_fehlt = 0
+        if r == KEINE and r_alt >= 0 and r_n >= KANTE_FEST:
+            xp = r_alt + s_r * (y - y_r)
+            if out[3 * i + 2] == KEINE or out[3 * i + 2] > xp:
+                r_fehlt += 1
+                if r_fehlt == 3 and -0.9 <= s_r <= 0.9 and frei_im_bild(xp, y):
+                    offen_r = True
+        else:
+            r_fehlt = 0
+        # Nur noch eine Kante, und die andere Seite ist offen: Knickt diese Kante nach aussen ab (2 Zeilen
+        # lang), ist es die Randlinie eines Seitenarms -> ab hier keine Zeilen mit nur einer Kante mehr.
+        if (l == KEINE) != (r == KEINE) and not knick:
+            if l != KEINE and offen_r and l_alt >= 0 and y_l != y:
+                sk = 0.5 * s_l + 0.5 * max(-4.0, min(4.0, (l - l_alt) / (y - y_l)))
+                knick_n = knick_n + 1 if sk > 0.2 else 0
+            elif r != KEINE and offen_l and r_alt >= 0 and y_r != y:
+                sk = 0.5 * s_r + 0.5 * max(-4.0, min(4.0, (r - r_alt) / (y - y_r)))
+                knick_n = knick_n + 1 if sk < -0.2 else 0
+            if knick_n >= 2:
+                knick = True
+        if not kr_hier and ((offen_l and offen_r) or knick):
+            kr_hier = True
+            kr = True
+        if knick and (l == KEINE or r == KEINE):
+            continue
+        if kr and (neu or (not zeilen and y < Y_NAH - 4 * SCHRITT)):
+            continue            # Kreuzung: Spur, die erst weit vorne beginnt, nur ueber die Suche nach dem
+                                # geraden Arm (unten), sonst wird ein Seitenarm zur Spur
         if l == KEINE and r == KEINE:
             if not (y >= AUTO_OBEN and AUTO_R > AUTO_L):   # im Auto-Bereich ist "leer" keine Kreuzung
                 leer += 1
@@ -421,16 +559,20 @@ def auswerten(out, n, zustand=None, buf=None):
         if l != KEINE and r != KEINE:
             if r - l < MIN_BREITE:
                 continue
+            if kr:              # Kreuzung: viel breiter als eine Spur ist die Kreuzungsflaeche selbst
+                bg = breite_gerade(tab, i, y)
+                if bg >= MIN_BREITE and r - l > 1.5 * bg:
+                    continue
             m = (l + r) * 0.5
             b = r - l
             gut = True
-        elif b_erw >= MIN_BREITE and y_gut - y <= HALB_MAX:
+        elif b_erw >= MIN_BREITE and y_gut - y <= HALB_MAX and (gute > 0 or not kr):
             m = l + b_erw * 0.5 if l != KEINE else r - b_erw * 0.5
             b = b_erw
             gut = False
-        elif KETTE and y >= Y_MITTE - 3 * SCHRITT and (
-                (l != KEINE and (y_l - y <= 2 * SCHRITT or auto_luecke)) or
-                (r != KEINE and (y_r - y <= 2 * SCHRITT or auto_luecke))):
+        elif KETTE and not kr and y >= Y_MITTE - 3 * SCHRITT and (
+                (l != KEINE and (y_l - y <= 2 * SCHRITT or auto_l)) or
+                (r != KEINE and (y_r - y <= 2 * SCHRITT or auto_r))):
             # Enge Kurve: Die andere Linie ist aus dem Bild, die eine Linie laeuft aber Zeile fuer
             # Zeile weiter (Kette). Mitte = halbe Spurbreite einer Geraden, quer zur Linie gemessen:
             # Je schraeger die Linie im Bild liegt (Neigung s aus den Zeilen darunter), desto weiter
@@ -486,6 +628,10 @@ def auswerten(out, n, zustand=None, buf=None):
             s2 += y * y
             sb += b
             syb += y * b
+            sm += m
+            sym += y * m
+            if y_gut0 < 0:
+                y_gut0 = y
         else:
             halbe += 1
         luecke = False
@@ -495,6 +641,40 @@ def auswerten(out, n, zustand=None, buf=None):
         if len(zeilen) % 3 == 0:
             pruef.append((y, l, r, b))
         zeilen.append((y, m, b, gut))
+
+    # Kreuzung: den geraden Arm gegenueber suchen (ueber der letzten angenommenen Zeile). Richtung: die
+    # guten Zeilen dieses Bildes (Spur vor der Kreuzung), sonst der Arm aus dem letzten Bild, sonst geradeaus.
+    arm = None
+    gute_haupt = gute           # gute Zeilen der normalen Suche (ohne Arm)
+    if kr and scanner is not None and buf is not None:
+        if s0 >= 5 and y_gut0 - y_gut >= 20:
+            dn = s0 * s2 - s1 * s1
+            bm = (s0 * sym - s1 * sm) / dn if dn > 1.0 else 0.0
+            bm = -1.0 if bm < -1.0 else (1.0 if bm > 1.0 else bm)
+            am = (sm - bm * s1) / s0
+        elif zustand is not None and zustand.get("arm") is not None:
+            am, bm = zustand["arm"]
+        else:
+            am, bm = X_MITTE, 0.0
+        arm = arm_suchen(buf, scanner, tab, (y_akz if zeilen else Y_START + SCHRITT) - SCHRITT, am, bm)
+        if arm is not None:
+            a0 = a1 = a2 = am_s = aym = 0.0
+            for (y, l, r) in arm:
+                m = (l + r) * 0.5
+                zeilen.append((y, m, r - l, True))
+                if len(zeilen) % 3 == 0:
+                    pruef.append((y, l, r, r - l))
+                a0 += 1
+                a1 += y
+                a2 += y * y
+                am_s += m
+                aym += y * m
+            gute += len(arm)
+            dn = a0 * a2 - a1 * a1
+            bm = (a0 * aym - a1 * am_s) / dn if dn > 1.0 else 0.0
+            bm = -1.0 if bm < -1.0 else (1.0 if bm > 1.0 else bm)
+            if zustand is not None:
+                zustand["arm"] = ((am_s - bm * a1) / a0, bm)
 
     # Pro Zielzeile alle Zeilen im Fenster +-3 Schritte nehmen (gute bevorzugt), Zeilen mit
     # unpassender Breite (Rauschen, Glanz) verwerfen und den Median der Mitten benutzen.
@@ -518,6 +698,17 @@ def auswerten(out, n, zustand=None, buf=None):
                 break
         werte.append(wert)
 
+    # Kreuzung: Fehlen nah/mitte (Auto mitten in der Kreuzung, vorne nur der gerade Arm), gelten die Werte
+    # aus dem letzten Bild weiter. Den fernen Wert des Arms ueberall einzusetzen gaebe einen Ruck.
+    if zustand is not None:
+        h = zustand.get("halten", 0)
+        if kr and werte[0] is None and zustand.get("letzte") is not None and h < KREUZUNG_BILDER:
+            werte[0] = zustand["letzte"][0]
+            if werte[1] is None:
+                werte[1] = zustand["letzte"][1]
+            zustand["halten"] = h + 1
+        elif werte[0] is not None:
+            zustand["halten"] = 0
     # fehlende Werte von weiter unten uebernehmen (fern <- mitte <- nah) und umgekehrt
     for i in (1, 2):
         if werte[i] is None:
@@ -557,8 +748,24 @@ def auswerten(out, n, zustand=None, buf=None):
             zustand["nur_kette"] = k
             if k > KETTE_MAX_BILDER:
                 gueltig = False
+    if zustand is not None:
+        zustand["arm_zeilen"] = arm
+        k = zustand.get("kreuzung", 0)
+        if kr_hier:
+            k = KREUZUNG_BILDER
+        elif gute_haupt >= 10 and y_gut0 >= Y_NAH and arm is None and not (offen_l or offen_r):
+            k = 0               # wieder normale Spur direkt vor dem Auto, kein Arm und keine Oeffnung mehr
+        elif k > 0:
+            k -= 1
+        zustand["kreuzung"] = k
+        if k == 0:
+            zustand["arm"] = None
+    if kr:
+        kreuzung = True
     if not gueltig:
         werte = [0, 0, 0]
+    elif zustand is not None:
+        zustand["letzte"] = (werte[0], werte[1])
     qualitaet = (100 * gute) // n if n else 0
 
     # Spurbreite lernen, wenn das Bild nach gerader Spur aussieht: fast alle Zeilen gut,
@@ -630,7 +837,7 @@ def verarbeite(buf, scanner, out, start, zustand=None):
     """Ein Bild komplett auswerten (wird auch von der Simulation am PC benutzt).
     -> (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
     n = scanner(buf, W, Y_START, Y_ENDE, SCHRITT, SCHWELLE, KONTRAST, start, out, maske_wert())
-    gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand, buf)
+    gueltig, werte, qualitaet, kreuzung, start_neu = auswerten(out, n, zustand, buf, scanner)
     if zustand is not None and SPRUNG_MAX > 0:
         # Vergleich mit dem letzten Bild: grosse Spruenge in Schritten nachziehen
         alt = zustand.get("werte")
@@ -1039,6 +1246,11 @@ def run():
             img.draw_line((X_MITTE, Y_START, X_MITTE, Y_ENDE), color=(128, 128, 128))
             if AUTO_OBEN < H and AUTO_R > AUTO_L:
                 img.draw_rectangle((AUTO_L, AUTO_OBEN, AUTO_R - AUTO_L, H - AUTO_OBEN), color=(128, 128, 128))
+            arm = zustand.get("arm_zeilen")
+            if arm:             # Kreuzung: Rahmen um den geraden Arm, auf den das Auto zufaehrt
+                x0 = min([a[1] for a in arm])
+                x1 = max([a[2] for a in arm])
+                img.draw_rectangle((x0, arm[-1][0], x1 - x0, arm[0][0] - arm[-1][0] + 1), color=(255, 255, 255))
 
         # Status vom K64 mitlesen (Anzeige, Aufnahme und wann aufgenommen wird)
         k = uart.any()

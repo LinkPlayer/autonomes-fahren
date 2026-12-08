@@ -196,9 +196,10 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    - **Wichtig:** Steckt eine SD-Karte, startet die Kamera die `main.py` **von der Karte**. Also: Karte einstecken, USB an, `main.py` mit `AUFNAHME = 2` über *Tools → Save open script to OpenMV Cam* speichern (landet dann auf der Karte). Ohne `main.py` auf der Karte läuft gar nichts.
    - Nur ohne USB: Ist die IDE verbunden, nimmt die Kamera nicht auf. Die blaue LED der Kamera leuchtet, solange aufgenommen wird.
    - Ausschalten: nach der Fahrt 3 s warten (die Kamera sichert alle 2 s).
-   - Auslesen: Karte in den Kartenleser, den Ordner `fahrten/auto_…` auf den PC kopieren, `python Simulation/auswertung.py <Ordner>`. Die Simulation liest die JPG-Bilder direkt.
+   - Auslesen: Karte in den Kartenleser, den Ordner `fahrten/auto_…` auf den PC kopieren, `python Simulation/auswertung.py <Ordner>`. Die Simulation liest die JPG-Bilder direkt. Zum Weitergeben (z. B. an Claude) den Ordner vorher zippen (Rechtsklick → Senden an → ZIP-komprimierter Ordner): eine Datei statt Hunderter Bilder.
    - Bremst die Karte (Bildrate im Terminal unter ca. 25), `AUFNAHME_JEDES = 3`. Alte Art (alles roh in `bilder.u8`): `AUFNAHME_JPG = 0`.
-   - **Bisher (03.12. und 04.12.) kam keine Aufnahme zustande, und das Auto war nach dem Einschalten ca. 30 s „tot“.** Ursache noch offen. Bekannt aus dem OpenMV-Forum: Manche Karten sind beim Einschalten nach ca. 1 s noch nicht bereit. Dann startet die Kamera die `main.py` aus dem **internen Speicher** und nimmt nichts auf. Wird der Strom während des Schreibens abgeschaltet, kann das Dateisystem der Karte kaputtgehen. Deshalb: eine andere, frisch formatierte Karte nehmen (FAT32, z. B. mit dem „SD Card Formatter“), vor dem Ausschalten das Auto hochheben und 3 s warten. Zum Fahren die Karte herausnehmen.
+   - **Am 03./04.12. kam keine Aufnahme zustande**, und das Auto war nach dem Einschalten ca. 30–50 s „tot“. Ursache war die alte Karte. Mit der neuen Lexar 32 GB (08.12.) startet die Kamera nach 4,6 s. Ein Bild zu speichern dauert im Mittel 15 ms (höchstens 28 ms), die Kamera schafft dabei weiter 45 Bilder/s. Das sind etwa 0,25 MB pro Sekunde (10–12 kB pro Bild). Die Karte kann deshalb auch beim normalen Fahren stecken bleiben. Wird der Strom während des Schreibens abgeschaltet, kann das Dateisystem der Karte kaputtgehen: vor dem Ausschalten das Auto hochheben und 3 s warten.
+   - Weniger Bilder (`AUFNAHME_JEDES = 4`) reichen für einen groben Überblick (wo biegt das Auto falsch ab?). Für die Fehlersuche bei 2 bleiben: Viele Ausreißer dauern nur ein einziges gespeichertes Bild (08.12.: 5 in 16 s Fahrt).
 
 ## 10. Erste Fahrt („eine 0“)
 
@@ -265,6 +266,8 @@ Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12
 | Räder lenken falsch herum | `SERVO_LEFT_US`/`SERVO_RIGHT_US` vertauscht oder `BILD_DREHEN` (Abschnitt 9) |
 | Auto fährt neben der Strecke weiter (an der Wand entlang, durch den Flur) | `main.py` von vor dem 04.12. 14 Uhr: Die „Kette“ nahm die Randlinie auch von außen. Neue `main.py` mit `AUSSEN_PRUEFEN = True` nehmen. Test: Auto neben die Strecke stellen → Kamera-LED rot, Terminal `innen/aussen` z. B. `0/12` |
 | Auto hält auf der Strecke an, Terminal zeigt viele „aussen“ | Umgebung heller als die Spur (z. B. Papierstrecke auf weißen Fliesen) → `AUSSEN_PRUEFEN = False` |
+| Auto biegt an einer Kreuzung ab oder schlingert hindurch (Acht) | `main.py` von vor dem 08.12.: Sie folgte an X-Kreuzungen einer einzelnen Randlinie in den Seitenarm. Neue `main.py` mit Kreuzungsmodus nehmen. Test mit USB vor der Kreuzung: Im IDE-Bild steht ein weißer Rahmen um den geraden Arm gegenüber. Biegt es trotzdem ab: mit `main_aufnahme.py` aufnehmen und die Bilder der Kreuzung ansehen |
+| Welche `main.py` läuft eigentlich? | Steckt eine SD-Karte, läuft die `main.py` **von der Karte**, nicht die aus dem internen Speicher (08.12.: Auf der Karte lag noch die Datei vom 04.12. 14:25, ohne die Flacker-Abhilfe von 14:30). Nach jedem Update die Datei auf der Karte mit der vom Laptop vergleichen (Größe/Datum) |
 | Lenkung zappelt, wenn man das Auto hochhebt | Firmware von vor dem 04.12.: Lenkte in FAHREN auch im Stand. Neue `car_logic.c` flashen |
 | Build-Fehler „multiple definition of UART4_RX_TX_IRQHandler“ | Die HE-ARC-Datei `Interfaces/iUart.c` wurde mitkopiert → löschen (unsere `Car/cam_uart.c` ersetzt sie) |
 | Build-Fehler „multiple definition of main“ | erzeugte `source/nxpcup_k64.c` noch da → löschen |
@@ -300,7 +303,7 @@ Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12
 ## 14. Nächste Schritte
 
 - Kamera-Kalibrierung → Versatz in mm statt Pixeln, `X_MITTE` genau bestimmen.
-- Meilenstein „8“: Kreuzungen erkennen. Die Kamera setzt schon ein Kreuzungs-Flag (Versuch); der K64 soll dort die Lenkung halten.
+- Meilenstein „8“: Seit 08.12. fährt die Kamera an Kreuzungen selbst geradeaus (Kreuzungsmodus, sucht den geraden Arm gegenüber). Noch auf der Strecke testen; das Kreuzungs-Bit könnte der K64 später zum Langsamerfahren nutzen.
 - In Kurven langsamer fahren (Gas abhängig vom Lenkwinkel), Bremsen über den Fahrtregler.
 - Ultraschall für den Würfel (Stopp vor dem Hindernis).
 - Fahrtenschreiber: Kamera speichert Bilder + K64-Status → Auswertung am PC.
