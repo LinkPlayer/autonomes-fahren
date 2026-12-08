@@ -74,6 +74,9 @@ AUTO_L, AUTO_R = 95, 212   # Auto mit Raedern und Kabeln: Spalte ~105-200
 # letzte einzelne Kante nach aussen abknickt. Dann folgt die Auswertung keiner einzelnen Linie mehr, sondern
 # sucht den geraden Arm gegenueber (beide Kanten, so breit wie die Spur) und lenkt dorthin.
 KREUZUNG_BILDER = 25  # so viele Bilder nach dem letzten Anzeichen bleibt "Kreuzung" an (ca. 0,5 s)
+KREUZUNG_BLIND = 12   # so viele Bilder darf die Kamera mitten in der Kreuzung ohne Spur die letzten Werte
+                      # weiter melden (ca. 0,27 s, gerade drueber). Danach "ungueltig", der K64 haelt nach
+                      # weiteren 300 ms an. 08.12.: noetig waren hoechstens ca. 6 Bilder (0,13 s).
 RAND = 10             # endet eine Kante naeher als das am Bildrand oder am Auto, hat sie nur das Bild verlassen
 ARM_MIN = 4           # so viele Zeilen in Folge braucht der gerade Arm
 ARM_BREITE = 25       # Breite des Arms hoechstens so viel Prozent neben der Spurbreite einer Geraden
@@ -691,11 +694,14 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
                 zustand["arm"] = ((am_s - bm * a1) / a0, bm)
 
     # Pro Zielzeile alle Zeilen im Fenster +-3 Schritte nehmen (gute bevorzugt), Zeilen mit
-    # unpassender Breite (Rauschen, Glanz) verwerfen und den Median der Mitten benutzen.
+    # unpassender Breite (Rauschen, Glanz) verwerfen und den Median der Mitten benutzen. Ist dort nichts,
+    # das Fenster auf +-6 und zuletzt +-12 Schritte vergroessern. (08.12.: In Kurven endete die Kette oft
+    # knapp unter dem Fenster von "fern". Dann wurde "mitte" kopiert, und sobald die Kette eine Zeile
+    # weiter reichte, sprang fern von ca. 400 auf 1400 -> Lenkruck.)
     werte = []
     for ziel in (Y_NAH, Y_MITTE, Y_FERN):
         wert = None
-        for fenster in (3 * SCHRITT, 6 * SCHRITT):
+        for fenster in (3 * SCHRITT, 6 * SCHRITT, 12 * SCHRITT):
             kand = [(m, b) for (y, m, b, g) in zeilen if g and -fenster <= y - ziel <= fenster]
             if len(kand) < 2:
                 kand = [(m, b) for (y, m, b, g) in zeilen if -fenster <= y - ziel <= fenster]
@@ -769,8 +775,11 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
         k = zustand.get("kreuzung", 0)
         if kr_hier:
             k = KREUZUNG_BILDER
-        elif gute_haupt >= 10 and y_gut0 >= Y_NAH and arm is None and not (offen_l or offen_r):
-            k = 0               # wieder normale Spur direkt vor dem Auto, kein Arm und keine Oeffnung mehr
+        elif (gute_haupt >= 10 and y_gut0 >= Y_NAH and y_gut <= Y_MITTE and arm is None and
+              not (offen_l or offen_r)):
+            k = 0               # wieder normale Spur vom Auto bis weit nach vorne, kein Arm, keine Oeffnung
+                                # (08.12.: nur Zeilen neben dem Auto reichten vorher; mitten auf der
+                                # Kreuzung sahen die Ecken des Teppichs dort wie eine Spur aus)
         elif k > 0:
             k -= 1
         zustand["kreuzung"] = k
@@ -778,10 +787,20 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
             zustand["arm"] = None
     if kr:
         kreuzung = True
+    # Mitten in der Kreuzung gar keine Spur (90-Grad-Kreuzung: links und rechts nur weiss): die letzten Werte
+    # weiter melden, damit das Auto gerade drueberfaehrt, hoechstens KREUZUNG_BLIND Bilder lang.
+    if zustand is not None:
+        b = zustand.get("blind", 0)
+        if gueltig:
+            zustand["blind"] = 0
+        elif kr and zustand.get("letzte") is not None and b < KREUZUNG_BLIND:
+            gueltig = True
+            werte = list(zustand["letzte"])
+            zustand["blind"] = b + 1
     if not gueltig:
         werte = [0, 0, 0]
     elif zustand is not None:
-        zustand["letzte"] = (werte[0], werte[1])
+        zustand["letzte"] = (werte[0], werte[1], werte[2])
     qualitaet = (100 * gute) // n if n else 0
 
     # Spurbreite lernen, wenn das Bild nach gerader Spur aussieht: fast alle Zeilen gut,
