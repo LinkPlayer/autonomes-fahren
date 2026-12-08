@@ -437,6 +437,7 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
     kr = zustand is not None and zustand.get("kreuzung", 0) > 0   # Kreuzungsregeln an
     kr_hier = False             # Kreuzung in diesem Bild erkannt
     l_durch = r_durch = True    # Kante ueber dem Auto bisher in jeder Zeile gefunden
+    l_roh = r_roh = KEINE       # Kanten der Zeile darunter, wie gefunden (vor der Pruefung)
     y_gut = Y_START + SCHRITT    # letzte gute Zeile
     y_akz = Y_START + SCHRITT    # letzte angenommene Zeile (gut oder halb)
     for i in range(n):
@@ -453,9 +454,11 @@ def auswerten(out, n, zustand=None, buf=None, scanner=None):
         # Kreuzung die Randlinie eines Seitenarms weit oben zur "Fortsetzung" und das Auto bog ab.)
         if y >= AUTO_OBEN:
             l_durch = r_durch = True
-        else:
-            l_durch = l_durch and l != KEINE
-            r_durch = r_durch and r != KEINE
+        else:               # dieselbe Kante: in jeder Zeile da und hoechstens 3 Schritte versetzt
+            l_durch = l_durch and l != KEINE and (l_roh == KEINE or -3 * SCHRITT <= l - l_roh <= 3 * SCHRITT)
+            r_durch = r_durch and r != KEINE and (r_roh == KEINE or -3 * SCHRITT <= r - r_roh <= 3 * SCHRITT)
+        l_roh = l
+        r_roh = r
         auto_l = l_durch and y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
         auto_r = r_durch and y_akz >= AUTO_OBEN and AUTO_R > AUTO_L
         auto_luecke = auto_l or auto_r
