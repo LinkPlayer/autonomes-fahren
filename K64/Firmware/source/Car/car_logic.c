@@ -14,6 +14,9 @@
 #if (ESC_FWD_SIGN != 1) && (ESC_FWD_SIGN != -1)
 #error "ESC_FWD_SIGN muss +1 oder -1 sein"
 #endif
+#if POTI_LENKUNG && ((FAHR_GAS_FEST_US <= ESC_FWD_START_US) || (FAHR_GAS_FEST_US > ESC_FWD_MAX_US))
+#error "FAHR_GAS_FEST_US muss groesser als ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US sein"
+#endif
 #if (SERVO_LEFT_US < SERVO_ABS_MIN_US) || (SERVO_LEFT_US > SERVO_ABS_MAX_US) || \
     (SERVO_RIGHT_US < SERVO_ABS_MIN_US) || (SERVO_RIGHT_US > SERVO_ABS_MAX_US) ||  \
     (SERVO_CENTER_US < SERVO_ABS_MIN_US) || (SERVO_CENTER_US > SERVO_ABS_MAX_US)
@@ -144,6 +147,25 @@ float logic_tune_factor(float pot)
         return 0.5f + pot;              /* 0.5 .. 1.0 */
     }
     return 1.0f + (pot - 0.5f) * 2.0f;  /* 1.0 .. 2.0 */
+}
+
+float logic_kd_factor(float pot)
+{
+    pot = clampf(pot, 0.0f, 1.0f);
+    if (pot < POT_DEADZONE)
+    {
+        return 0.0f;                    /* Linksanschlag: kein D-Anteil */
+    }
+    return 2.0f * pot;                  /* Mitte 1.0, Rechtsanschlag 2.0 */
+}
+
+float logic_gas_fest_pot(void)
+{
+    /* Poti-1-Stellung, die nach logic_pot_deadzone() und logic_thr_to_us() genau
+       ESC_NEUTRAL_US + FAHR_GAS_FEST_US ergibt */
+    float thr = (float)(FAHR_GAS_FEST_US - ESC_FWD_START_US) / (float)(ESC_FWD_MAX_US - ESC_FWD_START_US);
+    thr = clampf(thr, 0.0f, 1.0f);
+    return POT_DEADZONE + thr * (1.0f - POT_DEADZONE);
 }
 
 float logic_pot_deadzone(float pot)

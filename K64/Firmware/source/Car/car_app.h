@@ -57,6 +57,7 @@ typedef struct
     float kp_poti;            /* zuletzt mit Poti 2 (DIP4 aus) eingestellter Kp */
     float kd_poti;            /* zuletzt mit Poti 2 (DIP4 an) eingestellter Kd */
     float glaett_s;           /* Lenk-Glaettung (s von gerade bis voll), 0 = aus */
+    bool poti_lenkung;        /* Poti 1 = Kp, Poti 2 = Kd, Gas fest (POTI_LENKUNG; Simulation: aus) */
     Button sw1, sw2;
     /* Logik und Ausgaenge */
     Logic logic;

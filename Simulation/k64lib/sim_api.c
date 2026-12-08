@@ -154,6 +154,7 @@ SIM_API int sim_new(uint32_t now_ms)
             g_sim[h].log_lost = 0;
             g_sim[h].tx_n = 0;
             car_app_init(&g_sim[h].app, now_ms, sim_log_fn, &g_sim[h]);
+            g_sim[h].app.poti_lenkung = false; /* Simulation: Poti 1 = Gas der Gas-Stufen, Poti 2 = Kp */
             return h;
         }
     }
@@ -178,6 +179,7 @@ SIM_API void sim_reset(int h, uint32_t now_ms)
         s->log_lost = 0;
         s->tx_n = 0;
         car_app_init(&s->app, now_ms, sim_log_fn, s);
+        s->app.poti_lenkung = false;
     }
 }
 

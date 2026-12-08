@@ -179,13 +179,13 @@ static void test_proto(void)
     }
 
     /* Statuszeile: Format und Pruefsumme */
-    n = camproto_format_status(st, sizeof st, 7, 0, 3, 0, -150, 1455, 1560, 1184);
+    n = camproto_format_status(st, sizeof st, 7, 0, 3, 0, -150, 1455, 1560, 1184, 130, 80, 120);
     CHECK(n == (int)strlen(st));
-    CHECK(strncmp(st, "$S,7,0,3,0,-150,1455,1560,1184*", 31) == 0);
+    CHECK(strncmp(st, "$S,7,0,3,0,-150,1455,1560,1184,130,80,120*", 42) == 0);
     {
         unsigned cs = 0;
-        sscanf(st + 31, "%2X", &cs);
-        CHECK(cs == camproto_checksum(st + 1, 29));
+        sscanf(st + 42, "%2X", &cs);
+        CHECK(cs == camproto_checksum(st + 1, 40));
         CHECK(st[n - 1] == '\n');
     }
 }
@@ -754,6 +754,7 @@ static void test_app_poti2(void)
     io.vbat = 7.3f;
     io.pot2 = 0.5f;
     car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = false;                      /* alte Belegung (POTI_LENKUNG 0, Simulation) */
     io.dip[2] = true;                            /* LENKTEST */
     tick_n(&a, &t, &io, &out, 5);
     CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f && fabsf(a.kd - CTRL_KD) < 1e-6f);
@@ -794,6 +795,92 @@ static void test_app_poti2(void)
 #endif
 }
 
+/* POTI_LENKUNG (08.12.): Poti 1 = Kp, Poti 2 = Kd, Gas in FAHREN fest */
+static void send_n(CarApp *a, uint32_t *t, CarInputs *io, CarAppOut *out, int *seq, uint32_t bis)
+{
+    for (; *t <= bis; *t += 10)
+    {
+        if (*t % 30 == 0)
+        {
+            app_send(a, *t, (*seq)++, 1, 0);
+        }
+        car_app_tick(a, *t, io, out);
+    }
+}
+
+static void test_app_poti_lenkung(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t = 0;
+    int seq = 0;
+
+    CHECK(fabsf(logic_kd_factor(0.0f)) < 1e-6f && fabsf(logic_kd_factor(0.5f) - 1.0f) < 1e-6f &&
+          fabsf(logic_kd_factor(1.0f) - 2.0f) < 1e-6f);
+    CHECK(logic_thr_to_us(logic_pot_deadzone(logic_gas_fest_pot())) == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 7.3f;
+    io.pot1 = 0.5f;
+    io.pot2 = 0.5f;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = true;
+    io.dip[2] = true;                            /* LENKTEST */
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f && fabsf(a.kd - CTRL_KD) < 1e-6f);
+    io.pot1 = 1.0f;
+    io.pot2 = 0.0f;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - 2.0f * CTRL_KP) < 1e-4f && a.kd == 0.0f);
+    CHECK(a.glaett_s == LENK_GLAETT_S);
+    io.pot1 = 0.0f;
+    io.pot2 = 1.0f;
+    io.dip[3] = true;                            /* DIP4: nur die Lenk-Glaettung an */
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - 0.5f * CTRL_KP) < 1e-4f && fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+    CHECK(a.pd.kp == a.kp && a.pd.kd == a.kd);
+    CHECK(a.glaett_s == LENK_GLAETT_DIP4_S);
+    io.dip[3] = false;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(a.glaett_s == LENK_GLAETT_S && fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+
+    /* FAHREN: Geschwindigkeit fest, egal wo Poti 1 steht */
+    io.dip[2] = false;
+    io.dip[0] = true;
+    io.pot1 = 0.9f;
+    io.pot2 = 0.5f;
+    send_n(&a, &t, &io, &out, &seq, t + 3500);
+    CHECK(a.logic.run == RUN_READY);
+    io.sw1 = true;
+    send_n(&a, &t, &io, &out, &seq, t + 50);
+    io.sw1 = false;
+    send_n(&a, &t, &io, &out, &seq, t + 2500);
+    CHECK(a.logic.run == RUN_DRIVING);
+    CHECK(out.esc_us == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
+    CHECK(fabsf(a.kp - 1.8f * CTRL_KP) < 1e-3f);  /* Poti 1 bei 0.9 -> Kp x 1.8 */
+    io.pot1 = 0.0f;                               /* Linksanschlag: Gas bleibt trotzdem */
+    send_n(&a, &t, &io, &out, &seq, t + 200);
+    CHECK(a.logic.run == RUN_DRIVING && out.esc_us == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
+    /* Status an die Kamera enthaelt Kp und Kd */
+    {
+        int i, ok = 0;
+        for (i = 0; i < 20 && !ok; i++)
+        {
+            t += 10;
+            car_app_tick(&a, t, &io, &out);
+            if (out.status_len > 0)
+            {
+                char erwartet[32];
+                int n = snprintf(erwartet, sizeof erwartet, ",%d,%d,%d*", (int)(a.kp * 100.0f + 0.5f),
+                                 (int)(a.kd * 1000.0f + 0.5f), (int)(a.glaett_s * 1000.0f + 0.5f));
+                ok = (n > 0 && strstr(out.status, erwartet) != NULL);
+            }
+        }
+        CHECK(ok);
+    }
+}
+
 int main(void)
 {
     test_fmt();
@@ -806,6 +893,7 @@ int main(void)
     test_ziel();
     test_glaett();
     test_app_poti2();
+    test_app_poti_lenkung();
     printf("%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

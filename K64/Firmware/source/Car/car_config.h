@@ -91,6 +91,22 @@
    LENK_GLAETT_MAX_S) */
 #define CTRL_POT2_DIP4          1
 
+/* Beide Potis fuer die Lenkung (08.12., Wunsch Dylan), solange das Auto mit fester Geschwindigkeit
+   faehrt. Gilt in FAHREN und LENKTEST:
+     1 = Poti 1 verstellt Kp: Mitte = CTRL_KP, Linksanschlag 0.5 x, Rechtsanschlag 2 x
+           (mit CTRL_KP 2.0: links 1.0, Mitte 2.0, rechts 4.0; am 08.12. am besten ca. 1.3, Fahrt 6),
+         Poti 2 verstellt Kd: Linksanschlag 0 (kein D-Anteil), Mitte = CTRL_KD, Rechtsanschlag 2 x,
+         Geschwindigkeit fest = FAHR_GAS_FEST_US (im MOTORTEST bleibt Poti 1 das Gas),
+         DIP4 an = Lenk-Glaettung LENK_GLAETT_DIP4_S an, DIP4 aus = LENK_GLAETT_S (normal 0 = aus).
+         CTRL_TUNE_WITH_POT2 und CTRL_POT2_DIP4 gelten dann nicht.
+     0 = wie vorher: Poti 1 = Geschwindigkeit, Poti 2 = Kp bzw. mit DIP4 an Kd (siehe oben).
+   Die Simulation stellt das immer auf 0 (dort ist Poti 1 das Gas der Gas-Stufen). */
+#define POTI_LENKUNG            1
+/* Feste Geschwindigkeit bei POTI_LENKUNG 1: Abstand zu ESC_NEUTRAL_US in us, groesser als
+   ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US. 70 = 1070 us, so schnell fuhr das Auto am 08.12.
+   bei allen Fahrten (Poti 1 knapp ueber dem Anfahrpunkt). */
+#define FAHR_GAS_FEST_US       70
+
 /* Lenk-Glaettung (Idee Dylan 04.12.): Der Servo bekommt den neuen Lenkwert nicht sofort, sondern
    naehert sich ihm "Stueckchen fuer Stueckchen". Jeder Schritt (alle 10 ms) ist begrenzt.
    Angegeben als Zeit von gerade bis voll eingeschlagen (s). 0 = aus (Servo bekommt jeden Wert
@@ -104,6 +120,8 @@
 #define LENK_GLAETT_S           0.0f
 /* CTRL_POT2_DIP4 = 2: Poti 2 Linksanschlag = aus, Mitte = 0.125 s, Rechtsanschlag = 0.25 s */
 #define LENK_GLAETT_MAX_S       0.25f
+/* POTI_LENKUNG 1: Lenk-Glaettung mit DIP4 an (08.12., zum Vergleichen auf der Strecke: DIP4 an/aus) */
+#define LENK_GLAETT_DIP4_S      0.12f
 
 /* ================================================================== */
 /* Start-/Ziellinie (Kamera setzt Flag "Ziel", Bit 2)                  */

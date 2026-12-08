@@ -204,16 +204,20 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 
 ## 10. Erste Fahrt („eine 0“)
 
-1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Poti 1 ganz zurück, Poti 2 in die Mitte.** Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.; vorher lenkten sie schon im Stand und zappelten beim Hochheben).
+1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). Firmware ab 08.12. (`POTI_LENKUNG 1`): **Poti 1 = Kp, etwa bei 15 %** (Kp ≈ 1,3), **Poti 2 = Kd in die Mitte**, DIP4 aus. Ältere Firmware: Poti 1 ganz zurück (Gas), Poti 2 in die Mitte. Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.; vorher lenkten sie schon im Stand und zappelten beim Hochheben).
 2. **LED2** muss dauerhaft leuchten (Linie erkannt).
 3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
-4. Poti 1 zügig auf ca. 0,15 drehen (`ESC` ca. 1073), dann langsam weiter, bis das Auto langsam fährt. Auf dem Boden braucht der Motor mehr Gas als in der Luft. Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz). Dann SW2, Poti zurück, neu starten.
+4. Firmware ab 08.12.: Das Auto fährt nach dem Countdown von selbst mit festem Tempo los (`FAHR_GAS_FEST_US` = 70 → `ESC 1070`, so fuhr es am 08.12.). Läuft der Motor auf dem Boden nicht an: SW2, in `car_config.h` `FAHR_GAS_FEST_US` um 5 erhöhen, neu flashen. Ältere Firmware: Poti 1 zügig auf ca. 0,15 drehen (`ESC` ca. 1073), dann langsam weiter, bis das Auto langsam fährt. Auf dem Boden braucht der Motor mehr Gas als in der Luft. Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz). Dann SW2, Poti zurück, neu starten.
 5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
-6. **Einstellen:**
-   - **DIP4 aus: Poti 2 = Kp. DIP4 an: Poti 2 = Kd.** Mitte = Wert aus `car_config.h` (Kp 2,0 / Kd 0,08), Linksanschlag halb so viel, Rechtsanschlag doppelt so viel. Seit der Firmware vom 04.12. abends bleibt der jeweils andere Wert erhalten: Erst mit DIP4 aus Kp einstellen, dann DIP4 an und Kd einstellen. Nach dem Umlegen von DIP4 gilt sofort die Poti-2-Stellung für den anderen Wert. Ältere Firmware: Mit DIP4 an galt für Kp wieder `CTRL_KP`.
-   - Pendelt das Auto: Poti 2 (= Kp) etwas zurück, oder mit DIP4 an Kd etwas auf. Kd nicht zu hoch: Der D-Anteil reagiert auf jeden Sprung der Kamera-Werte und macht die Lenkung dann ruckig (Simulation 04.12.: Kd 0,32 mit Flackern 2× so ruckig wie Kd 0,08).
+6. **Einstellen (Firmware ab 08.12., `POTI_LENKUNG 1`):**
+   - **Poti 1 = Kp:** Linksanschlag 1,0 · Mitte 2,0 (`CTRL_KP`) · Rechtsanschlag 4,0. Am 08.12. war ca. 1,3 am ruhigsten (Poti 1 knapp über dem Linksanschlag, Fahrt 6). Mit 1,0 und mit 1,9 zuckte es mehr.
+   - **Poti 2 = Kd:** Linksanschlag 0 (kein D-Anteil) · Mitte 0,08 (`CTRL_KD`) · Rechtsanschlag 0,16.
+   - **DIP4 an = Lenk-Glättung an** (0,12 s von gerade bis voll, `LENK_GLAETT_DIP4_S`), DIP4 aus = aus. Zum Vergleichen einfach zwischen zwei Fahrten umlegen. Voller Einschlag bleibt möglich, er ist nur nach 0,12 s da statt sofort (der Servo selbst braucht ca. 0,1 s).
+   - Die eingestellten Werte stehen im Log (`Kp=… Kd=… Glaett=…`) und in jeder Aufnahme der Kamera: In `bilder.csv` endet die `$S`-Zeile mit Kp × 100, Kd in ms und Glättung in ms (z. B. `…,130,80,0*4E`).
+   - Alte Belegung (Poti 1 = Gas, Poti 2 = Kp, mit DIP4 an Kd): `POTI_LENKUNG 0`. Dann gilt: Nach dem Umlegen von DIP4 gilt sofort die Poti-2-Stellung für den anderen Wert.
+   - Pendelt das Auto: Kp (Poti 1) etwas zurück, oder Kd (Poti 2) etwas auf. Kd nicht zu hoch: Der D-Anteil reagiert auf jeden Sprung der Kamera-Werte und macht die Lenkung dann ruckig (Simulation 04.12.: Kd 0,32 mit Flackern 2× so ruckig wie Kd 0,08). Zuckt es ohne zu pendeln: Kd (Poti 2) etwas zurück.
    - Pendelt es erst bei mehr Tempo: Das ist normal, weil das Auto während der Verzögerung von Kamera und Servo weiter fährt. Kp etwas zurück.
-   - **Lenkung ruckig:** `LENK_GLAETT_S` in `car_config.h` (seit 04.12. abends). Der Servo nähert sich dem neuen Wert dann Stück für Stück, jeder Schritt ist begrenzt. Der Wert ist die Zeit von gerade bis voll eingeschlagen. 0 = aus, zum Ausprobieren 0,12. Ab ca. 0,2 kommt das Auto bei mehr Tempo nicht mehr sicher um die Kurve, ab 0,26 gar nicht. Sehr langsames Gleiten wie im Testprogramm `Antrieb.c` (ca. 5 s) geht gar nicht. Mit `CTRL_POT2_DIP4 = 2` stellt Poti 2 mit DIP4 an die Glättung statt Kd ein.
+   - **Lenkung ruckig:** zuerst die neue `main.py` (08.12., Sprünge der Kamerawerte behoben), dann DIP4 an (Glättung). Die Glättung (seit 04.12. abends): Der Servo nähert sich dem neuen Wert Stück für Stück, jeder Schritt ist begrenzt. Der Wert ist die Zeit von gerade bis voll eingeschlagen: `LENK_GLAETT_DIP4_S` (mit DIP4 an) bzw. `LENK_GLAETT_S` (immer), 0 = aus. Ab ca. 0,2 kommt das Auto bei mehr Tempo nicht mehr sicher um die Kurve, ab 0,26 gar nicht. Sehr langsames Gleiten wie im Testprogramm `Antrieb.c` (ca. 5 s) geht gar nicht.
    - Schneidet es Kurven nicht und trägt nach außen: Kp erhöhen.
    - Schneidet es enge Kurven innen (Räder über der inneren Linie): mehr Gewicht auf „nah“ (`CTRL_W_NEAR/MID/FAR` in `car_config.h`, Summe 1). Seit 04.12. 0,5 / 0,35 / 0,15 statt 0,2 / 0,5 / 0,3.
    - Die angezeigten Kp/Kd-Werte aus dem Log am Ende in `car_config.h` übernehmen.
@@ -226,11 +230,11 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 |---|---|---|
 | 1 | Motor gesperrt | Motor freigegeben |
 | 2+3 | siehe Betriebsarten | |
-| 4 | FAHREN: Poti 2 = Kp · SERVO-KAL: Taster | FAHREN: Poti 2 = Kd · SERVO-KAL: Schwenk-Test |
+| 4 | FAHREN: Glättung aus (alte Belegung: Poti 2 = Kp) · SERVO-KAL: Taster | FAHREN: Glättung 0,12 s an (alte Belegung: Poti 2 = Kd) · SERVO-KAL: Schwenk-Test |
 
 | DIP2 | DIP3 | Betriebsart | Kurz |
 |---|---|---|---|
-| aus | aus | **FAHREN** | Kamera lenkt, SW1 = Start, Poti 1 = Gas |
+| aus | aus | **FAHREN** | Kamera lenkt, SW1 = Start, Poti 1 = Kp, Poti 2 = Kd, Tempo fest (ab 08.12.; alte Belegung: Poti 1 = Gas) |
 | an | aus | **SERVO-KAL** | SW1/SW2 = Servo ±10 µs |
 | aus | an | **LENKTEST** | Kamera lenkt, Motor immer aus |
 | an | an | **MOTORTEST** | geradeaus, SW1 = Start, Poti 1 = Gas |
@@ -269,6 +273,7 @@ Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12
 | Auto hält auf der Strecke an, Terminal zeigt viele „aussen“ | Umgebung heller als die Spur (z. B. Papierstrecke auf weißen Fliesen) → `AUSSEN_PRUEFEN = False` |
 | Auto biegt an einer Kreuzung ab oder schlingert hindurch (Acht) | `main.py` von vor dem 08.12.: Sie folgte an X-Kreuzungen einer einzelnen Randlinie in den Seitenarm. Neue `main.py` mit Kreuzungsmodus nehmen. Test mit USB vor der Kreuzung: Im IDE-Bild steht ein weißer Rahmen um den geraden Arm gegenüber. Biegt es trotzdem ab: mit `main_aufnahme.py` aufnehmen und die Bilder der Kreuzung ansehen |
 | Lenkung schlägt kurz voll aus und gleich zurück („Anfall“), vor allem beim Verlassen der Kreuzung | `main.py` von vor dem 08.12. 13 Uhr: Eine einzelne fremde Kante (z. B. die Teppichecke rechts neben der Kreuzung) wurde als „Kette“ genommen → `nah` sprang auf ca. +1000. In Schleifen fehlten manchmal 1 Bild lang `mitte`/`fern`. Neue `main.py` nehmen |
+| Lenkung zuckt oft kurz (einzelne Rucke), an der 90-Grad-Kreuzung extrem (voll rechts, dann voll links) | `main.py` von vor dem 08.12. abends: In Kurven sprang `mitte` um ein Drittel (zwei verschiedene Spurbreiten gemischt), `fern` sprang beim Wiederauftauchen um bis zu 1000, an der Kreuzung galt die ferne Kante des Seitenarms als Randlinie, und hinter der Kreuzung folgte die Kette einer fremden Kante. Neue `main.py` nehmen. Danach: Kd (Poti 2) etwas zurück; als Notpflaster DIP4 an (Glättung) |
 | Auto hält jedes Mal mitten auf der Kreuzung an (LED: Linie weg), fährt nach Neustart normal weiter | `main.py` vom 08.12. 13 Uhr: Der Kreuzungsmodus endete zu früh, danach sah die Kamera 0,3 s keine Spur. Neue `main.py` nehmen. Hält es dann noch an: in `main.py` `KREUZUNG_BLIND` erhöhen (12 Bilder ≈ 0,27 s „blind geradeaus“; größer heißt auch: länger ohne Spur, bevor der K64 anhält) |
 | Welche `main.py` läuft eigentlich? | Steckt eine SD-Karte, läuft die `main.py` **von der Karte**, nicht die aus dem internen Speicher (08.12.: Auf der Karte lag noch die Datei vom 04.12. 14:25, ohne die Flacker-Abhilfe von 14:30). Nach jedem Update die Datei auf der Karte mit der vom Laptop vergleichen (Größe/Datum) |
 | Lenkung zappelt, wenn man das Auto hochhebt | Firmware von vor dem 04.12.: Lenkte in FAHREN auch im Stand. Neue `car_logic.c` flashen |

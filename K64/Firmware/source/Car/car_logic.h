@@ -110,6 +110,8 @@ float logic_cam_error(const CamMsg *m);
 float logic_tune_factor(float pot);   /* 0..1 -> 0.5..2.0, Mitte = 1.0 */
 float logic_glaett_from_pot(float pot); /* 0..1 -> 0 (aus) .. LENK_GLAETT_MAX_S */
 float logic_pot_deadzone(float pot);  /* kleine Werte -> 0 */
+float logic_kd_factor(float pot);     /* 0..1 -> 0 (Linksanschlag) .. 2.0, Mitte = 1.0 */
+float logic_gas_fest_pot(void);       /* Poti-1-Wert fuer FAHR_GAS_FEST_US (POTI_LENKUNG) */
 CarMode logic_mode_from_dip(bool dip2, bool dip3);
 const char *logic_mode_name(CarMode m);
 const char *logic_run_name(RunState r);

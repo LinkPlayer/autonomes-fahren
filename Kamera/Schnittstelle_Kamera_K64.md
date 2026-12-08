@@ -45,8 +45,10 @@ Fehlt eine Zeile, schickt die Kamera den Wert der nächstnäheren.
 ## K64 → Kamera: `$S` (Status), 10 Mal pro Sekunde
 
 ```
-$S,<seq>,<modus>,<zustand>,<stopgrund>,<lenkung>,<servo_us>,<esc_us>,<ubat_cV>*<CS>\n
+$S,<seq>,<modus>,<zustand>,<stopgrund>,<lenkung>,<servo_us>,<esc_us>,<ubat_cV>,<kp_x100>,<kd_ms>,<glaett_ms>*<CS>\n
 ```
+
+Beispiel: `$S,79,0,3,0,-84,1386,1070,733,130,80,0*7A` (Prüfsumme hier nur als Platzhalter)
 
 | Feld | Bedeutung |
 |---|---|
@@ -56,8 +58,9 @@ $S,<seq>,<modus>,<zustand>,<stopgrund>,<lenkung>,<servo_us>,<esc_us>,<ubat_cV>*<
 | `lenkung` | Lenkbefehl in Promille, −1000 (voll links) .. 1000 (voll rechts) |
 | `servo_us`, `esc_us` | aktuelle Pulsbreiten |
 | `ubat_cV` | Akkuspannung in 1/100 V (1184 = 11,84 V) |
+| `kp_x100`, `kd_ms`, `glaett_ms` | seit 08.12.: eingestellter Kp × 100 (130 = 1,30), Kd in ms (80 = 0,08 s), Lenk-Glättung in ms (0 = aus). Damit steht in jeder Aufnahme, mit welchen Werten gefahren wurde. Ältere Firmware schickt die drei Felder nicht. |
 
-Die Kamera zeigt die letzte `$S`-Zeile im OpenMV-Terminal an. Später kann sie die Zeile mit den Bildern aufzeichnen (Fahrtenschreiber).
+Die Kamera zeigt die letzte `$S`-Zeile im OpenMV-Terminal an und schreibt sie bei der Aufnahme zu jedem Bild in `bilder.csv`. Gebraucht werden nur `modus` und `zustand` (wann aufgenommen wird); weitere Felder am Ende stören die Kamera nicht.
 
 ## Verhalten des K64
 

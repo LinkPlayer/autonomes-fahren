@@ -68,9 +68,12 @@ int camproto_parse_line(const char *s, int n, CamMsg *out);
 /* XOR-Pruefsumme ueber n Zeichen */
 uint8_t camproto_checksum(const char *s, int n);
 
-/* Statuszeile K64 -> Kamera bauen. Gibt die Laenge zurueck (ohne 0). */
+/* Statuszeile K64 -> Kamera bauen. Gibt die Laenge zurueck (ohne 0).
+   kp_x100 = Kp * 100, kd_ms = Kd in Millisekunden, glaett_ms = Lenk-Glaettung in Millisekunden
+   (seit 08.12., fuer die Aufnahmen der Kamera) */
 int camproto_format_status(char *dst, int cap, uint8_t seq, uint8_t mode, uint8_t run,
                            uint8_t stop_reason, int16_t steer_permille, uint16_t servo_us,
-                           uint16_t esc_us, uint16_t ubat_centivolt);
+                           uint16_t esc_us, uint16_t ubat_centivolt, uint16_t kp_x100,
+                           uint16_t kd_ms, uint16_t glaett_ms);
 
 #endif
