@@ -29,7 +29,8 @@ Branch `v2.0`. Version 1.0 bleibt unverändert (`Kamera/OpenMV/main.py`, Firmwar
 ## Stand 12.12.
 
 - **Geometrie (`geometrie/kalibrierung_aus_aufnahmen.py`):** vorläufige Kalibrierung aus den Aufnahmen auto_002–008 (`geometrie/kamera_auto_vorlaeufig.json`). Quer zur Fahrt gut bestimmt (die Spur misst in jeder Zeile 506–516 mm, Rest 0,6 px). Wie weit jede Zeile vor dem Auto liegt, hängt an der Kamerahöhe; angenommen sind 360 mm (dann nah/mitte/fern ≈ 30/48/95 cm vor der Hinterachse). **Eine Messung der Höhe oder die Kalibrierung auf der Matte legt das fest.**
-- **Simulation:** Ihre Standardkamera sah viel weiter voraus als die echte (Zeile „fern“ 2,7 m statt ca. 0,95 m). Mit `--kamera ../Version2/geometrie/kamera_auto_vorlaeufig.json` rechnet der Regressionstest mit der echten Geometrie. 1.0 fährt damit deutlich schlechter (Oval e_mit 34–42 mm statt 15–19 mm, Acht raus). Das ist der Maßstab für 2.0.
+- **Simulation:** Ihre Standardkamera ist die alte Einbaulage (flacher, ohne Auto im Bild); dafür benutzt sie eigene Zeilen (210/160/120, ohne Kette), die etwa 25/42/66 cm vorausschauen. Neu: `regressionstest.py --kamera ../Version2/geometrie/kamera_auto_vorlaeufig.json` rechnet mit der echten Geometrie **und** den Einstellungen des echten Autos (Zeilen 158/110/56, Kette, Auto-Ausschnitt). 1.0 bleibt damit überall in der Spur, liegt aber im Mittel weiter neben der Mitte (Oval 29–35 mm statt 14–19 mm, Kurs 47–51 statt 21–26, Beispiel 35–39 statt 21–24) und die Kamera irrt sich bei „mitte“/„fern“ öfter (Oval F_mit 110–133 ‰ statt 71–74 ‰; an den Kreuzungen der Acht liegt „fern“ weit daneben). Das ist der Maßstab für 2.0 (`Version2/pruefstand/`).
+  - Korrektur zum Commit caec791: Dort stand, die Simulation habe 2,7 m vorausgeschaut und 1.0 verlasse mit echter Geometrie die Acht. Beides war falsch (Zeilen der alten Kamera auf die neue angewendet).
 
 ## Ordner
 

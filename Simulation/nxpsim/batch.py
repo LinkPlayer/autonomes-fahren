@@ -115,8 +115,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     liste = szenarien(a.strecke, a.gas, a.licht, a.dauer, a.seed)
     if a.kamera:
+        # echte Kamera: dann auch main.py mit den Einstellungen des echten Autos (nicht den alten Sim-Werten)
         for _n, e in liste:
             e.kamera_kalibrierung = os.path.abspath(a.kamera)
+            e.kamera_wie_auto = True
     if a.lenkung > 0:
         # voller Ausschlag der Firmware (Mittel aus links und rechts) = a.lenkung Grad
         cfg = firmware_config()

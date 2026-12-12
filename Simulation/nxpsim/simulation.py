@@ -48,6 +48,9 @@ class SimEinstellungen:
     kamera_latenz_ms: float = 35.0          # Belichtung -> Nachricht komplett beim K64
     kamera_rechenzeit_ms: float = 12.0      # Viper ca. 5-15 ms, Python ca. 40-80 ms
     kamera_parameter: dict = field(default_factory=dict)   # z. B. {"SCHWELLE": 40}
+    # True: main.py mit den Einstellungen des echten Autos (Zeilen, Kette, Auto-Ausschnitt) statt der
+    # alten Simulationswerte. Nur sinnvoll zusammen mit kamera_kalibrierung der echten Kamera (2.0, 12.12.).
+    kamera_wie_auto: bool = False
     gas: float = 0.3                        # Poti 1
     pot2: float = 0.5                       # Poti 2 (Mitte = Faktor 1)
     dip: list = field(default_factory=lambda: [True, False, False, False])
@@ -109,7 +112,19 @@ class Simulation:
                                       e.montage_roll_grad, e.montage_x_mm)
         self.kamera = km
         self.renderer = KameraRenderer(km, self.welt, L)
-        self.algo = KameraAlgo(sim_parameter(e.kamera_parameter))
+        if e.kamera_wie_auto:
+            # Spalte, in der die Fahrzeugmitte in Hoehe der Zeile "nah" im Bild liegt (Kamera der Simulation)
+            from .kamera_algo import standard_parameter
+            y_nah = standard_parameter()["Y_NAH"]
+            u = float(km.K[0, 2])
+            for _ in range(3):
+                _x, d = km.bild_zu_boden(np.array([u]), np.array([float(y_nah)]))
+                u = float(km.boden_zu_bild(np.array([0.0]), np.array([d[0]]))[0][0])
+            par = {"X_MITTE": int(round(u))}
+            par.update(e.kamera_parameter)
+            self.algo = KameraAlgo(par)
+        else:
+            self.algo = KameraAlgo(sim_parameter(e.kamera_parameter))
         self.cfg = firmware_config()
         self.k64 = K64(0)
         if e.kp >= 0 or e.kd >= 0:
