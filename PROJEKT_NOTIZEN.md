@@ -81,6 +81,7 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - **Aufgabenteilung (entschieden 29.11.):** Kamera = nur Bildauswertung, schickt Versatz. **K64 = PD-Regler, Servo, Fahrtregler, Not-Stopp, Bedienung, Log.** Grund: Kamera-CPU frei für Bilder, Hardware-PWM/Timer auf dem K64, K64 hält an, wenn die Kamera hängt; Sensoren (Hall, ToF) hängen später auch am K64.
 - **Schnittstelle Kamera ↔ K64 v1:** UART 115200 8N1, Kamera P4/P5 ↔ J12 Pin 4/5, GND Pin 1. Pro Bild `$L,seq,flags,nah,mitte,fern,qual*CS` (Versatz in Promille der halben Spurbreite, + = rechts); K64 → Kamera `$S,...` 10×/s. 150 ms ohne Nachricht / 300 ms ohne Linie → Not-Stopp. Details: `Kamera\Schnittstelle_Kamera_K64.md`.
 - **Regler:** PD. I-Anteil nur bedingt (nur bei kleinem Lenkwinkel, begrenzt, Reset bei Linienverlust). D leicht glätten.
+- **Version 2.0 (entschieden 12.12., Branch `v2.0`, Ordner `Version2/`):** 1.0 bleibt unverändert daneben. Die Kamera schätzt ein **Spurmodell** (seitliche Lage, Richtung, Krümmung alle 25 cm fest am Boden, Unsicherheit) mit einem Kalman-Filter. Pro Bild wird das Modell mit der Bewegung des Autos vorhergesagt („fern wird mitte wird nah“, Dylans Formel) und mit allen Kanten verglichen. Kanten werden gezielt dort gesucht, wo das Modell die Randlinien erwartet. Ausgabe weiter `nah`/`mitte`/`fern` (Zielpunkte 26/39/60 cm, passend zu Kp ≈ 1,3), K64 und Protokoll bleiben gleich. Bewegung vorerst aus dem `$S`-Status (Servo) und einem angenommenen Tempo; später Gyro (K64) und Hall. Später (Stufe 2) könnte der K64 direkt mit Lage, Richtung und Krümmung regeln. Details: `Version2/README.md`.
 - **Kamera-Code:**
   - OpenMV-Firmware 5 → neues `csi`-Modul statt `sensor`.
   - Pixel → Boden mit Linse + **voller Drehmatrix** aus `pose.json`, nicht nur Pitch.
@@ -203,6 +204,11 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 - [x] Regelwerk 2026/27 gelesen, Beispielstrecke ausgemessen, Start-/Ziellinie erkannt (Flag-Bit 2) und gezählt
 - [ ] Echte Streckenteile nachmessen und mit dem Regelwerk-Bild vergleichen (`nxpsim/strecke.py`)
 - [ ] Nach der Ziellinie: langsamer werden und vor dem Würfel halten (braucht ToF/Ultraschall oder Würfel-Erkennung in der Kamera)
+- [ ] **2.0: Kamerahöhe (Linse über Boden), Abstand Linse – Hinterachse und Neigung messen** (Dylan). Bisher ist die Höhe angenommen (360 mm); davon hängt ab, wie weit vorn jede Bildzeile liegt (`Version2/geometrie/`).
+- [ ] **2.0: Tempo bei `FAHR_GAS_FEST_US` 70 (1070 µs) messen** (Zeit für 3 m, mehrmals) → `TEMPO_MM_S` in `Version2/kamera/main_v2.py`. In der Simulation geht es mit 15 % Fehler gut, mit 35 % nicht mehr.
+- [ ] **2.0: Rechenzeit auf der Kamera messen** (`main_v2.py` auf der Papierstrecke, Räder in der Luft, Regler-Stecker ab; Terminal zeigt Bilder/s und ms pro Bild). Unter ca. 25 Bilder/s: 2.0 schneller machen (Viper, weniger Kanten, ulab).
+- [ ] 2.0 auf der Strecke: erst LENKTEST, dann langsam fahren; Aufnahme mitlaufen lassen.
+- [ ] Gyro U27 (FXAS21002C) in der Firmware: Drehrate an die Kamera schicken (Protokoll mit `Schnittstelle_Kamera_K64.md`, beide Seiten), dann braucht 2.0 das Tempo nur noch für die Strecke, nicht mehr für die Drehung.
 
 ## 9. Dateien
 
@@ -237,6 +243,10 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
 | `K64\ANLEITUNG_K64.md` | Installation, Flashen, Kalibrieren, erste Fahrt, Spickzettel, Fehlersuche |
 | `K64\Firmware\source\` | Firmware (in MCUXpresso-Projekt `source` kopieren) |
 | `K64\Firmware\test\` | PC-Tests, Regelkreis-Simulation, Kreuztest |
+| `Version2\README.md` | Version 2.0: wie sie funktioniert, Ergebnisse, Aufgaben |
+| `Version2\kamera\` | 2.0: `spurmodell.py`, `kantensuche.py`, `v2.py` (Kern), `main_v2.py` (Kamera, Entwurf), `programm_v2.py` (PC) |
+| `Version2\pruefstand\` | 2.0: `pruefe.py` (Aufnahmen + Simulation), `test_spurmodell.py`, `test_main_v2.py`, Ergebnisse als JSON |
+| `Version2\werkzeug\` | 2.0: Schattenbetrieb, Ansichten von Modell und Kanten |
 
 ## 10. Verlauf
 
@@ -414,3 +424,13 @@ Quelle: https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027
   - Verworfen: Bezug immer die Breite der Geraden (Formel `BREITE_UNTEN`/`BREITE_STEIG`, passt auf der echten Strecke auf 3 %): Werte in Kurven ca. 1,5× größer, Rucke 5 → 23.
   - **Firmware:** `POTI_LENKUNG 1`: Poti 1 = Kp (1,0 … 2,0 … 4,0), Poti 2 = Kd (0 … 0,08 … 0,16), Tempo fest `FAHR_GAS_FEST_US` 70 (= 1070 µs), DIP4 an = Lenk-Glättung 0,12 s (`LENK_GLAETT_DIP4_S`; Dylans Idee „Begrenzung von Schritt zu Schritt“ vom 04.12.), ohne die alte DIP4-Falle. MOTORTEST: Poti 1 bleibt Gas. `$S` hat drei Felder mehr: Kp × 100, Kd in ms, Glättung in ms (Schnittstelle_Kamera_K64.md), damit jede Aufnahme die Einstellung enthält. Die Simulation stellt `poti_lenkung` aus (dort bleibt Poti 1 das Gas). PC-Tests 194 ok, Kreuztest ok, DLL neu.
   - **Regressionstest** (gegen den Stand cecad9f): nirgends raus. Acht: e_mit 28/30/27 → 24/23/22 mm, e_max 93/101/122 → 98/67/65 mm. Oval: e_mit 15/13/12 → 19/16/14 mm (wegen `FERN_HOCHRECHNEN`). Kurs und Beispiel fast gleich. Kamerafehler `F_nah`/`F_fern` meist kleiner.
+- **12.12.2026 (1): Version 2.0 begonnen (Branch `v2.0`).** Dylan (12.12. 03:15): Strecke gerade nicht verfügbar, so viel wie möglich vorbereiten, 2.0 getrennt von 1.0 ins GitHub. Vorher besprochen (08.12. abends): Spurmodell mit Gedächtnis statt Einzelbild, Vorhersage fern → mitte → nah über die Bewegung als Kontrolle, physikalische Größen, nicht träge, aus 1.0 lernen statt wegwerfen.
+  - **Geometrie aus den Aufnahmen** (`Version2/geometrie/`): Quer zur Fahrt gut bestimmt (Spur 506–516 mm in jeder Zeile). Die Abstände entlang der Fahrt hängen an der Kamerahöhe (Familie gleich guter Lösungen); angenommen 360 mm → Zeilen nah/mitte/fern ≈ 30/48/95 cm vor der Hinterachse. Höhe messen (To-do).
+  - **Simulation mit der echten Kamera** (`--kamera`, `kamera_wie_auto`): 1.0 bleibt überall in der Spur, liegt aber weiter neben der Mitte als mit der alten Simulationskamera (z. B. Oval 29–35 mm). Korrektur: Eine frühere Aussage (Simulation schaue 2,7 m voraus, 1.0 verlasse die Acht) war falsch.
+  - **Prüfstand** (`Version2/pruefstand/pruefe.py`, 19 Brennpunkte aus `auto_004`–`auto_006`) und **Schattenbetrieb** (1.0 fährt, 2.0 rechnet mit, Fehler gegen die Wahrheit).
+  - Entwurf 1 (Spur als x für jedes y) und Entwurf 2 (Kette entlang der Spur) verworfen: in engen Kurven bzw. an der Kreuzung der Acht schlechter als 1.0 (Gründe in `Version2/README.md`).
+- **12.12.2026 (2): Spurmodell mit Kalman-Filter (Entwurf 3), gezielte Kantensuche.** Ablauf und Gründe in `Version2/README.md`. Wichtige Funde unterwegs: Stützstellen der Krümmung müssen fest am Boden liegen (mitgeschoben wurde das Modell fälschlich immer sicherer); Fehler benachbarter Kanten hängen zusammen (höchstens 30 Kanten Information pro Bild); hinter einer Kurve schwang die Krümmung über und drehte das Modell in der Kreuzung weg (Vorwissen „glatt“). Zielpunkte 26/39/60 cm statt der Zeilenabstände von 1.0, damit der unveränderte K64-Regler (Kp 1,3) wie Pure Pursuit lenkt; mit 30/48/95 cm schnitt das Auto die Kurven im Mittel 11 cm.
+  - **Simulation, 2.0 lenkt** (Bewegung aus Servo-Wert im `$S`-Status + angenommenem Tempo, also ohne Firmware-Änderung möglich), 12 Fälle: nirgends raus, Rucke über 100 µs 0 (1.0: 1–9), Abstand zur Mitte im Mittel 13–26 mm (1.0: 27–51), größter 37–48 mm, einmal 114 mm (Beispielstrecke Gas 0,45, 1.0: 103). Tempo-Annahme 15 % daneben: gut; 35 %: je einmal raus (Acht, Kurs). Ganz ohne Bewegung deutlich schlechter.
+  - **Echte Aufnahmen** offen nachgerechnet (Bewegung aus dem Servo, 500 mm/s angenommen): Rucke über 50 µs im nachgerechneten Servo 0 (1.0: 10–69 pro Fahrt), Sprünge über 40 mm 0–1 (1.0: 1–15). Das eingezeichnete Modell passt an Kreuzung und Kurve in `auto_005`. Schwach: `auto_002` Bild 526–546 (Auto fuhr mit 1.0 falsch um die Insel, nur eine Kante sichtbar): 2.0 meldet 1 s „ungültig“.
+  - **Kamera:** `Version2/kamera/main_v2.py` (Entwurf) lässt 1.0 als `kamera_1.py` laufen und ersetzt nur die Auswertung; mit Ersatz-Modulen am PC getestet, auf der Kamera noch nie gelaufen. Rechenzeit am PC ca. 4 ms pro Bild mehr als 1.0, auf der Kamera unbekannt (To-do).
+  - Commits auf `v2.0`: caec791, 83a467d, 0ca9f67, d158c6e, 102a048, 66582bd und Doku. 1.0 unverändert.
