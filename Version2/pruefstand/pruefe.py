@@ -172,7 +172,9 @@ def lauf_aufnahme(job):
 
 # ------------------------------------------------------------------ Simulation
 def lauf_sim(job):
-    programm, kamera, strecke, gas, dauer = job
+    programm, kamera, strecke, gas, dauer = job[:5]
+    bewegung = job[5] if len(job) > 5 else "wahr"
+    tempo = job[6] if len(job) > 6 else None
     sys.path.insert(0, SIMULATION)
     import nxpsim.kamera_algo as ka
     ka.MAIN_PY = programm
@@ -187,19 +189,17 @@ def lauf_sim(job):
     sim = Simulation(e)
     if os.path.abspath(sim.algo.m.__file__) != os.path.abspath(programm):
         raise RuntimeError("Simulation hat das falsche Programm geladen: %s" % sim.algo.m.__file__)
-    if str(getattr(sim.algo.m, "VERSION", "1")).startswith("2"):
-        # 2.0: Bewegung seit dem letzten Bild aus der wahren Fahrzeuglage (spaeter: Gyro + Hall der Simulation)
+    ist_2 = str(getattr(sim.algo.m, "VERSION", "1")).startswith("2")
+    if ist_2:
+        # 2.0: Bewegung seit dem letzten Bild (Quelle siehe schatten_sim.Bewegung: wahr, sensor, k64, ohne)
+        from schatten_sim import Bewegung
+        quelle = Bewegung(sim, bewegung, tempo)
         alt_bild = sim.algo.bild
-        letzte = {"pose": None}
 
         def bild_mit_bewegung(img, *a, **k):
-            x, y, psi = sim.fz.pose_hinterachse()
-            if letzte["pose"] is not None:
-                x0, y0, p0 = letzte["pose"]
-                ds = math.hypot(x - x0, y - y0)
-                vor = (x - x0) * math.cos(p0) + (y - y0) * math.sin(p0)
-                sim.algo.zustand["bewegung"] = {"ds_mm": ds if vor >= 0 else -ds, "dpsi_rad": psi - p0}
-            letzte["pose"] = (x, y, psi)
+            bew = quelle.naechste()
+            if bew is not None:
+                sim.algo.zustand["bewegung"] = bew
             return alt_bild(img, *a, **k)
         sim.algo.bild = bild_mit_bewegung
     z = sim.lauf()
@@ -220,6 +220,17 @@ def lauf_sim(job):
                     n100 += 1
     b = sim.bilder_info
     gueltig = np.array([x["gueltig"] for x in b])
+    if ist_2 and hasattr(sim.algo.m, "_abstaende_fuer"):
+        # 2.0 meldet Zielpunkte im Abstand L (nicht Zeilen): Wahrheit dazu aus der Strecke
+        from schatten_sim import wahrer_zielpunkt
+        m = sim.algo.m
+        d, x_auto = m._abstaende_fuer(m.Y_NAH, m.Y_MITTE, m.Y_FERN, m.X_MITTE)
+        idx = None
+        for x in b:
+            idx = sim.strecke.naechster(x["x_mm"], x["y_mm"], idx_hint=idx).idx
+            for k, L in zip(("nah", "mitte", "fern"), d):
+                zp = wahrer_zielpunkt(sim.strecke, (x["x_mm"], x["y_mm"], x["psi"]), idx, L)
+                x["wahr_" + k] = np.nan if zp is None else max(-2000.0, min(2000.0, (zp[0] - x_auto) / MM_PRO_PROMILLE))
     fehler = {}
     for k in ("nah", "mitte", "fern"):
         f = np.array([abs(x[k] - x["wahr_" + k]) * MM_PRO_PROMILLE for x in b if x["gueltig"] and np.isfinite(x["wahr_" + k])])
@@ -274,6 +285,9 @@ def main():
     ap.add_argument("--aus", default="")
     ap.add_argument("--vergleich", default="")
     ap.add_argument("--tempo", type=float, default=None, help="angenommenes Tempo in den Aufnahmen (mm/s), nur 2.0")
+    ap.add_argument("--bewegung", default="wahr", choices=("wahr", "sensor", "k64", "ohne"),
+                    help="Simulation, nur 2.0: woher die Bewegung kommt (siehe schatten_sim.Bewegung)")
+    ap.add_argument("--sim-tempo", type=float, default=None, help="Simulation, --bewegung k64: angenommenes Tempo (mm/s)")
     a = ap.parse_args()
     programm = os.path.abspath(a.programm)
     print("Programm:", programm)
@@ -289,7 +303,8 @@ def main():
     if a.sim:
         for st in T.SIM_STRECKEN:
             for g in T.SIM_GAS:
-                jobs.append(("s", (programm, os.path.abspath(a.kamera), st, g, T.SIM_DAUER_S)))
+                jobs.append(("s", (programm, os.path.abspath(a.kamera), st, g, T.SIM_DAUER_S, a.bewegung,
+                                   a.sim_tempo)))
     t0 = time.time()
     with ProcessPoolExecutor(max(1, a.prozesse)) as ex:
         futs = [(art, ex.submit(lauf_aufnahme if art == "a" else lauf_sim, job)) for art, job in jobs]

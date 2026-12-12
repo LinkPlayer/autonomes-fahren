@@ -4,7 +4,7 @@ So laesst sich 2.0 Bild fuer Bild gegen die Wahrheit und gegen 1.0 pruefen, ohne
 aendert (im geschlossenen Kreis faehrt das Auto mit 2.0 sofort anders, dann sind Fehler schwer zu finden).
 
 Aufruf: python schatten_sim.py --strecke oval --gas 0.35 [--programm ../kamera/programm_v2.py] [--aus x.pkl]
-Bewegung fuer 2.0: wahr (aus der Fahrzeuglage) oder sensor (Gyro + Hall der Simulation).
+Bewegung fuer 2.0 (--bewegung): wahr, sensor, k64 oder ohne (siehe class Bewegung).
 
 Wahrheit: 1.0 wird mit dem wahren Versatz in seinen Bildzeilen verglichen, 2.0 mit dem wahren Punkt der Spurmitte
 im Abstand nah/mitte/fern von der Hinterachse (so rechnet 2.0). Auf der Geraden ist beides gleich.
@@ -28,7 +28,59 @@ KAMERA_JSON = os.path.join(REPO, "Version2", "geometrie", "kamera_auto_vorlaeufi
 PROGRAMM_2 = os.path.join(REPO, "Version2", "kamera", "programm_v2.py")
 
 
-def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=KAMERA_JSON, seed=1):
+TEMPO_BEI_GAS = {0.25: 800.0, 0.35: 1000.0, 0.45: 1170.0}   # Simulation, gleichmaessige Fahrt (mm/s)
+LENK_MAX_GRAD, RADSTAND_MM = 35.0, 210.0
+
+
+class Bewegung:
+    """Bewegung des Autos seit dem letzten Kamerabild fuer 2.0, aus verschiedenen Quellen:
+    wahr    genau aus der Fahrzeuglage der Simulation
+    sensor  Gyro der Simulation (mit Rauschen und Nullpunktfehler) + Tempo (Platzhalter fuer Hall-Sensoren)
+    k64     was die Kamera heute schon bekommt: Servo-Wert aus dem $S-Status (10x/s, ca. 0,1 s alt),
+            Lenkwinkel wie beim echten Auto (35 Grad bei 385 us), Fahrradmodell, Tempo nur angenommen
+    ohne    keine Angabe (das Modell weiss nur, dass sich etwas bewegt)"""
+
+    def __init__(self, sim, art="wahr", tempo_mm_s=None, verzug_ms=100.0):
+        self.sim, self.art, self.verzug = sim, art, verzug_ms
+        self.tempo = tempo_mm_s if tempo_mm_s is not None else TEMPO_BEI_GAS.get(round(sim.e.gas, 2), 1000.0)
+        self.pose = None
+        self.t = None
+
+    def naechste(self):
+        sim = self.sim
+        x, y, psi = sim.fz.pose_hinterachse()
+        t = sim.t_ms
+        alt_pose, alt_t = self.pose, self.t
+        self.pose, self.t = (x, y, psi), t
+        if alt_pose is None or self.art == "ohne":
+            return None
+        if self.art == "wahr":
+            x0, y0, p0 = alt_pose
+            return {"ds_mm": math.hypot(x - x0, y - y0), "dpsi_rad": psi - p0}
+        takt = [w for w in sim.takt if alt_t < w["t_ms"] <= t]
+        if self.art == "sensor":
+            dpsi = sum(math.radians(w["gyro_gps"]) * 0.010 for w in takt)
+            ds = sum(w["v"] * 10.0 for w in takt)
+            return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.03 * ds + 0.5,
+                    "sigma_dpsi_rad": 0.03 * abs(dpsi) + 0.002}
+        # k64: Servo-Wert, wie ihn der letzte $S-Status (alle 100 ms, verzug alt) gemeldet hat
+        if sim.takt and sim.takt[-1]["run"] != 3:
+            return {"ds_mm": 0.0, "dpsi_rad": 0.0}
+        t_status = math.floor((t - self.verzug) / 100.0) * 100.0
+        servo = 1355.0
+        for w in reversed(sim.takt):
+            if w["t_ms"] <= t_status:
+                servo = w["servo_us"]
+                break
+        d = LENK_MAX_GRAD * (servo - 1355.0) / 385.0 if servo >= 1355 else -LENK_MAX_GRAD * (1355.0 - servo) / 375.0
+        ds = self.tempo * (t - alt_t) / 1000.0
+        dpsi = ds * math.tan(math.radians(d)) / RADSTAND_MM
+        return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.3 * ds + 1.0,
+                "sigma_dpsi_rad": 0.3 * abs(dpsi) + 0.01}
+
+
+def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=KAMERA_JSON, seed=1,
+         tempo_mm_s=None):
     from nxpsim.batch import LICHT_VORLAGEN
     from nxpsim.simulation import SimEinstellungen, Simulation
     e = SimEinstellungen(strecke=strecke, gas=gas, dauer_s=dauer, seed=seed)
@@ -40,7 +92,7 @@ def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=
     z2 = P.neuer_zustand()
     out2 = array("H", [0] * (3 * P.MAX_ZEILEN))
     st2 = [sim.algo.par["X_MITTE"]]
-    letzte = {"pose": None, "hall": None, "t": None}
+    quelle = Bewegung(sim, bewegung, tempo_mm_s)
     reihe = []
     alt_bild = sim.algo.bild
 
@@ -49,22 +101,9 @@ def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=
         for name, wert in sim.algo.par.items():
             setattr(P, name, int(wert))
         x, y, psi = sim.fz.pose_hinterachse()
-        if letzte["pose"] is not None:
-            x0, y0, p0 = letzte["pose"]
-            if bewegung == "wahr":
-                ds = math.hypot(x - x0, y - y0)
-                dpsi = psi - p0
-            else:
-                # Sensoren der Simulation: Hall-Pulse (Weg) und Gyro (Drehrate) seit dem letzten Bild
-                t = sim.t_ms
-                takt = [w for w in sim.takt if w["t_ms"] > letzte["t"]]
-                dpsi = sum(math.radians(w["gyro_gps"]) * 0.010 for w in takt)
-                ds = sum(w["v"] * 10.0 for w in takt)       # Platzhalter: v statt Hall
-                letzte["t"] = t
-            z2["bewegung"] = {"ds_mm": ds, "dpsi_rad": dpsi}
-        else:
-            letzte["t"] = sim.t_ms
-        letzte["pose"] = (x, y, psi)
+        bew = quelle.naechste()
+        if bew is not None:
+            z2["bewegung"] = bew
         buf = bytearray(np.ascontiguousarray(img, dtype=np.uint8).tobytes())
         n, g, w, q, kr, fl, st = P.verarbeite(buf, P.zeilen_scan_py, out2, st2[0], z2)
         st2[0] = st
@@ -147,10 +186,11 @@ def main():
     ap.add_argument("--gas", type=float, default=0.35)
     ap.add_argument("--dauer", type=float, default=30.0)
     ap.add_argument("--programm", default=PROGRAMM_2)
-    ap.add_argument("--bewegung", default="wahr", choices=("wahr", "sensor"))
+    ap.add_argument("--bewegung", default="wahr", choices=("wahr", "sensor", "k64", "ohne"))
+    ap.add_argument("--tempo", type=float, default=None, help="k64: angenommenes Tempo (mm/s)")
     ap.add_argument("--aus", default="")
     a = ap.parse_args()
-    reihe, zus = lauf(a.strecke, a.gas, a.dauer, os.path.abspath(a.programm), a.bewegung)
+    reihe, zus = lauf(a.strecke, a.gas, a.dauer, os.path.abspath(a.programm), a.bewegung, tempo_mm_s=a.tempo)
     erg = auswertung(reihe)
     print("%s gas %.2f, %d Bilder (1.0 faehrt, e_mit %.0f mm)" % (a.strecke, a.gas, len(reihe), zus["abweichung_mittel_mm"]))
     print("%-9s %14s %14s %10s %8s %9s" % ("", "Fehler Median", "Fehler 95 %", "Spr.>25mm", "Verzug", "ungueltig"))

@@ -35,6 +35,8 @@ Zahlen intern skaliert (SKALA), damit die Rechnung auch mit 32-Bit-Gleitkomma (K
 """
 import math
 
+GRAD = 0.017453292519943295      # pi / 180 (math.radians fehlt in manchen MicroPython-Versionen)
+
 try:
     from boden import boden  # noqa: F401  (fuer Aufrufer)
 except ImportError:
@@ -44,8 +46,10 @@ HALB = 255.0                 # halbe Spurbreite zwischen den Innenkanten, mm
 KNOTEN_MM = 250.0            # Abstand der Kruemmungs-Stuetzstellen entlang der Spur
 N_KNOTEN = 8                 # Kruemmung bei s = 0, 250, ..., 1750 mm
 N = 2 + N_KNOTEN
-SCHRITT = 25.0               # Abtastung der Kurve entlang der Spur, mm
-M = 80                       # Abschnitte: Kurve bis 2000 mm
+SCHRITT = 50.0               # Abtastung der Kurve entlang der Spur, mm (Sehnenfehler in R 475: 0,7 mm)
+M = 40                       # Abschnitte: Kurve bis 2000 mm
+KANTEN_MAX = 60              # hoechstens so viele Kanten pro Bild verrechnen (gleichmaessig ausgewaehlt): mehr bringt
+                             # wegen N_EFF keine Information, kostet auf der Kamera aber Rechenzeit
 SKALA = [100.0, 0.1] + [0.001] * N_KNOTEN    # interne Einheiten: 100 mm, 0,1 rad, 1/m
 
 # Anfangsunsicherheit (1 Sigma)
@@ -72,7 +76,7 @@ KAP_MAX = 1.0 / 350.0        # engere Kurven gibt es auf der Strecke nicht (Kurv
 KAP_VORWISSEN = 3.0 / 1000.0 # schwaches Vorwissen "eher gerade" (1 Sigma, 1/mm) fuer jede Stuetzstelle: wo das Bild
                              # nichts sagt (weit voraus, hinter dem Bildrand), wird die Spur gerade statt zur Spirale
 NEU_ANTEIL = 0.5             # neue Stuetzstelle am fernen Ende: halbe Kruemmung der letzten (unbekannt, eher gerader)
-KAP_GLATT = 2.5 / 1000.0     # Vorwissen "kein Ueberschwingen": 2. Differenz der Kruemmung (1 Sigma, 1/mm). Ein Sprung
+KAP_GLATT = 1.5 / 1000.0     # Vorwissen "kein Ueberschwingen": 2. Differenz der Kruemmung (1 Sigma, 1/mm). Ein Sprung
                              # gerade -> Kurve (2,1 1/m) bleibt moeglich, ein Hin und Her (-2, +1, 0) wird teuer.
 HUBER = 1.5                  # ab 1,5 Sigma zaehlt eine Kante weniger
 ITER = 2                     # Kalman-Update zweimal (Kurve ist nicht linear)
@@ -179,15 +183,23 @@ def lot(kurve, px, py, i0=None):
     quer = Abstand mit Vorzeichen (+ = rechts der Kurve). None, wenn das Lot vor dem Anfang oder hinter dem Ende
     der Kurve liegt."""
     xs, ys = kurve[0], kurve[1]
+    best, bd = 0, 1e30
+    if i0 is not None:
+        # erst in der Naehe der letzten Kante suchen (Kanten kommen Zeile fuer Zeile, die Stelle wandert langsam)
+        for i in range(max(0, i0 - 4), min(M + 1, i0 + 5)):
+            dx, dy = px - xs[i], py - ys[i]
+            dd = dx * dx + dy * dy
+            if dd < bd:
+                bd, best = dd, i
+        if best in (max(0, i0 - 4), min(M, i0 + 4)) and 0 < best < M:
+            i0 = None                               # Rand des Fensters: doch ueberall suchen
     if i0 is None:
-        best, bd = 0, 1e30
+        bd = 1e30
         for i in range(M + 1):
             dx, dy = px - xs[i], py - ys[i]
             dd = dx * dx + dy * dy
             if dd < bd:
                 bd, best = dd, i
-    else:
-        best = i0
     kandidaten = []
     for i in (best - 1, best):
         if 0 <= i < M:
@@ -202,15 +214,15 @@ def lot(kurve, px, py, i0=None):
         return None
     kandidaten.sort()
     _dd, i, f = kandidaten[0]
-    if (i == 0 and f < 0.0) or (i == M - 1 and f > 1.0):
-        return None
+    if (i == 0 and f < -0.2) or (i == M - 1 and f > 1.0):
+        return None                                 # (knapp vor dem Anfang zaehlt noch als Anfang)
     f = 0.0 if f < 0.0 else (1.0 if f > 1.0 else f)
     ths = kurve[2]
     t = ths[i] + f * (ths[i + 1] - ths[i])
     nx, ny = math.cos(t), -math.sin(t)
     qx = xs[i] + f * (xs[i + 1] - xs[i])
     qy = ys[i] + f * (ys[i + 1] - ys[i])
-    return i, f, (px - qx) * nx + (py - qy) * ny
+    return i, f, (px - qx) * nx + (py - qy) * ny, best
 
 
 def _jacobi(kurve, i, f):
@@ -300,8 +312,9 @@ class Spurmodell:
         self.letzte_kanten = []
 
     # ------------------------------------------------------------------ 1. Vorhersage
-    def vorhersagen(self, ds=None, dpsi=None):
-        """Bewegung seit dem letzten Bild: ds mm, dpsi rad (+ = links). Ohne Angabe nur Unsicherheit dazu."""
+    def vorhersagen(self, ds=None, dpsi=None, sigma_ds=None, sigma_dpsi=None):
+        """Bewegung seit dem letzten Bild: ds mm, dpsi rad (+ = links). Ohne Angabe nur Unsicherheit dazu.
+        sigma_ds / sigma_dpsi: wie ungenau die Bewegung ist (1 Sigma, mm / rad); ohne Angabe ODO_QUER/ODO_DREH."""
         if self.q is None:
             return
         n = N
@@ -314,6 +327,11 @@ class Spurmodell:
                 self.P[i][i] += Q[i] / (SKALA[i] * SKALA[i])
             return
         self._ds = abs(ds)
+        if ds == 0.0 and dpsi == 0.0:
+            # Auto steht: Spur bleibt, wo sie ist (nur etwas Unsicherheit fuer Lenkspiel und Wackeln)
+            self.P[0][0] += 0.25 / (SKALA[0] * SKALA[0])
+            self.P[1][1] += DREH_RAUSCHEN ** 2 / (SKALA[1] * SKALA[1])
+            return
         q, u = self.q, self.u
         kurve = abtasten(q, u, False)
         # neue Hinterachse im alten Fahrzeugsystem (Fahrt auf einem Kreisbogen), Lot auf die alte Kurve
@@ -322,7 +340,7 @@ class Spurmodell:
         if l is None:
             self.q = None
             return
-        i, f, quer = l
+        i, f, quer = l[0], l[1], l[2]
         s_f = (i + f) * SCHRITT
         th_f = kurve[2][i] + f * (kurve[2][i + 1] - kurve[2][i])
         neu = [quer, th_f + dpsi] + q[2:]
@@ -340,8 +358,12 @@ class Spurmodell:
         FP = [[sum(Fs[a][k] * P[k][b] for k in range(n) if Fs[a][k] != 0.0) for b in range(n)] for a in range(n)]
         Pn = [[sum(FP[a][k] * Fs[b][k] for k in range(n) if Fs[b][k] != 0.0) for b in range(n)] for a in range(n)]
         Q = [0.0] * n
-        Q[0] = (ODO_QUER * ds) ** 2 + 0.25
-        Q[1] = (ODO_DREH * abs(dpsi) + DREH_RAUSCHEN) ** 2
+        if sigma_dpsi is None:
+            sigma_dpsi = ODO_DREH * abs(dpsi) + DREH_RAUSCHEN
+        Q[0] = (ODO_QUER * ds) ** 2 + 0.25 + (0.5 * ds * sigma_dpsi) ** 2
+        if sigma_ds is not None:
+            Q[0] += (sigma_ds * math.sin(q[1])) ** 2
+        Q[1] = sigma_dpsi ** 2 + DREH_RAUSCHEN ** 2
         for j in range(N_KNOTEN):
             Q[2 + j] = KAP_RAUSCHEN ** 2 * (s_f / KNOTEN_MM)
         for a in range(n):
@@ -386,6 +408,9 @@ class Spurmodell:
         """kanten: Liste (x, y, seite[, verbunden]) in mm. seite -1 = linke Kante, +1 = rechte (wie der Scanner sie
         fand; nur fuer den Start benutzt, danach entscheidet das Modell, zu welcher Seite eine Kante passt).
         verbunden (Standard True): die Kante haengt ohne Luecke an den Kanten vor dem Auto."""
+        if len(kanten) > KANTEN_MAX:
+            schritt = len(kanten) / float(KANTEN_MAX)
+            kanten = [kanten[int(i * schritt)] for i in range(KANTEN_MAX)]
         if self.q is None:
             self._starten(kanten)
         else:
@@ -457,17 +482,21 @@ class Spurmodell:
             merken = self.merken and it == iterationen - 1
             if merken:
                 self.letzte_kanten = []
-            cos_richtung = math.cos(math.radians(RICHTUNG_GRAD))
+            cos_richtung = math.cos((RICHTUNG_GRAD) * GRAD)
+            i_alt = None
+            seite_alt = 0
             for kante in kanten:
                 ex, ey, seite = kante[0], kante[1], kante[2]
                 verbunden = len(kante) < 4 or kante[3]
                 richtung = kante[4] if len(kante) > 4 else None
-                l = lot(kurve, ex, ey)
+                l = lot(kurve, ex, ey, i_alt if seite == seite_alt else None)
+                seite_alt = seite
                 if l is None:
+                    i_alt = None
                     if merken:
                         self.letzte_kanten.append((ex, ey, 0, 0.0))     # 0 = kein Lot (ausserhalb der Kurve)
                     continue
-                i, f, quer = l
+                i, f, quer, i_alt = l
                 if scanner_seiten:
                     sgn = -1.0 if seite < 0 else 1.0
                 else:
@@ -583,7 +612,7 @@ class Spurmodell:
         kmax = max(kap[:5], key=abs)
         w = _hut(self.u)
         k0 = sum(w[k] * kap[k] for k in range(N_KNOTEN))
-        return {"d_mm": q[0], "th_grad": math.degrees(q[1]), "kap0_pro_m": k0 * 1000.0,
+        return {"d_mm": q[0], "th_grad": (q[1]) / GRAD, "kap0_pro_m": k0 * 1000.0,
                 "radius_mm": (1.0 / kmax) if abs(kmax) > 1e-6 else 0.0,
-                "sigma_d_mm": self.sigma_d(), "sigma_th_grad": math.degrees(math.sqrt(self.P[1][1]) * SKALA[1]),
+                "sigma_d_mm": self.sigma_d(), "sigma_th_grad": (math.sqrt(self.P[1][1]) * SKALA[1]) / GRAD,
                 "angenommen": self.angenommen, "abgelehnt": self.abgelehnt, "rms_mm": self.rms}
