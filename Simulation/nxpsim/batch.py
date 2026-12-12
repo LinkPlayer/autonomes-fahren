@@ -110,8 +110,13 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--prozesse", type=int, default=0)
     ap.add_argument("--csv", default="batch_ergebnis.csv")
+    ap.add_argument("--kamera", default="", help="Kalibrierung (pose.json mit lens) statt der Standardkamera, "
+                    "z. B. ../Version2/geometrie/kamera_auto_vorlaeufig.json")
     a = ap.parse_args(argv)
     liste = szenarien(a.strecke, a.gas, a.licht, a.dauer, a.seed)
+    if a.kamera:
+        for _n, e in liste:
+            e.kamera_kalibrierung = os.path.abspath(a.kamera)
     if a.lenkung > 0:
         # voller Ausschlag der Firmware (Mittel aus links und rechts) = a.lenkung Grad
         cfg = firmware_config()
