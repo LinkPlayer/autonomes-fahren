@@ -1,0 +1,175 @@
+"""Version 2.0, Kern fuer Kamera und PC: 1.0 (Scanner, Kreuzung, Ziellinie) + Spurmodell -> nah/mitte/fern.
+
+Laeuft unveraendert auf der Kamera (MicroPython, ohne numpy) und am PC (programm_v2.py, Simulation, Pruefstand).
+Das Programm von 1.0 wird als Modul uebergeben (M1); von dort kommen Scanner und Einstellungen.
+"""
+import math
+
+import kantensuche as KS
+import spurmodell as SM
+from boden import boden
+
+GRAD = 0.017453292519943295      # pi / 180 (math.radians fehlt in manchen MicroPython-Versionen)
+
+Y_FAHRZEUG = 170        # Zeile kurz vor der Stossstange: dort liegt die Fahrzeugmitte in Spalte X_MITTE
+# Zielpunkte: Punkt der Spurmitte im Abstand L von der Hinterachse, gemeldet als seitlicher Versatz wie bei 1.0.
+# Der K64 rechnet e = 0,5 nah + 0,35 mitte + 0,15 fern und lenkt u = Kp * e. Liegt das Auto auf einer Kreisbahn
+# (Radius R) in der Spurmitte, ist der Versatz eines Zielpunkts L^2 / 2R; der Regler wirkt dann wie "Pure Pursuit"
+# mit dem Abstand L_ers, L_ers^2 = 0,5 L_nah^2 + 0,35 L_mitte^2 + 0,15 L_fern^2, und faehrt Kurven ohne bleibenden
+# Fehler, wenn Kp dazu passt: L_ers^2 = 2 * Radstand / (Kp * Lenkwinkel je mm Versatz). Echtes Auto (34,5 Grad bei
+# u = 1, Radstand 210 mm, Kp 1,3): L_ers ~ 370 mm; Simulation: ~ 390 mm. Mit 260/390/600 mm: L_ers = 375 mm.
+# Mit den Zeilenabstaenden von 1.0 (299/483/951 mm) waere L_ers ~ 510 mm (und fern in Kurven abgeschnitten):
+# das Auto lenkt in Kurven zu stark und schneidet sie (Simulation: im Mittel 11 cm nach innen statt 5 cm).
+ZIEL_MM = (260.0, 390.0, 600.0)
+VERSION = "2.0-modell"
+
+
+_abstaende = {}
+
+
+def _abstaende_fuer(y_nah, y_mitte, y_fern, x_mitte):
+    """Abstaende der drei Zielpunkte (mm von der Hinterachse, ZIEL_MM) und Querlage der Fahrzeugmitte (mm).
+    (Die Zeilen von 1.0 bleiben Argumente, damit Aufrufer wie bisher fragen koennen.)"""
+    key = (y_nah, y_mitte, y_fern, x_mitte, ZIEL_MM)
+    if key not in _abstaende:
+        p = boden(Y_FAHRZEUG, x_mitte)
+        _abstaende[key] = (list(ZIEL_MM), p[0] if p else 0.0)
+    return _abstaende[key]
+
+
+GEZIELT = True          # Kanten dort suchen, wo das Modell sie erwartet (kantensuche.py), statt die ersten von innen
+GEZIELT_SIGMA = 40.0    # ... aber nur, wenn das Modell die seitliche Lage so genau kennt (mm, 1 Sigma)
+GEZIELT_MIN = 12        # ... und so viele Kanten findet; sonst die Kanten des Scanners von 1.0
+SPRUNG_MM = 120.0       # Kanten zweier Zeilen hintereinander (derselben Seite) hoechstens so weit auseinander ...
+LUECKE_ZEILEN = 3       # ... hoechstens so viele ausgewertete Zeilen ohne Kante dazwischen ...
+KNICK_GRAD = 35.0       # ... und kein Knick: eine Randlinie biegt sich auf 6 cm hoechstens ~16 Grad (innen in der
+KNICK_BASIS = 60.0      #     Kurve, R 22 cm). Ein Knick ist das Ende der Linie (Kreuzung, Seitenarm).
+NAH_MM = 450.0          # verbunden heisst auch: die Linie beginnt nah am Auto (sonst ist es ein loses Stueck weiter vorn)
+
+
+def kanten_aus_zeilen(out, n, keine):
+    """Kanten des Scanners von 1.0 als Bodenpunkte (x, y, seite, v)."""
+    kanten = []
+    for seite, spalte in ((-1, 1), (1, 2)):
+        for i in range(n):
+            u = out[3 * i + spalte]
+            if u != keine:
+                p = boden(out[3 * i], u)
+                if p is not None:
+                    kanten.append((p[0], p[1], seite, out[3 * i]))
+    return kanten
+
+
+def _richtung(a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.sqrt(dx * dx + dy * dy)
+    return (dx / n, dy / n) if n > 1e-9 else None
+
+
+def zusammenhang(kanten, schritt):
+    """(x, y, seite, v) -> (x, y, seite, verbunden, richtung).
+    verbunden = die Kante haengt ohne Luecke, ohne Sprung und ohne Knick an den Kanten derselben Seite naeher am Auto.
+    Was dahinter liegt, kann zu einem anderen Teil der Strecke gehoeren (Kreuzung: dort endet die eigene Randlinie
+    und geht in die der kreuzenden Spur ueber). richtung = Laufrichtung der Linie an der Kante (Einheitsvektor,
+    aus den Nachbarkanten derselben Seite) oder None."""
+    erg = []
+    cos_knick = math.cos((KNICK_GRAD) * GRAD)
+    for seite in (-1, 1):
+        pts = sorted([k for k in kanten if k[2] == seite], key=lambda k: -k[3])     # nah -> fern
+        n = len(pts)
+        # Abschnitte ohne Luecke und ohne Sprung
+        abschnitt = [0] * n
+        for i in range(1, n):
+            a, b = pts[i - 1], pts[i]
+            luecke = (a[3] - b[3]) // schritt - 1
+            neu = luecke > LUECKE_ZEILEN or (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 > SPRUNG_MM * SPRUNG_MM
+            abschnitt[i] = abschnitt[i - 1] + (1 if neu else 0)
+        # Richtung je Kante aus Nachbarn im selben Abschnitt (mindestens KNICK_BASIS mm vor und zurueck)
+        vor = [None] * n
+        nach = [None] * n
+        for i in range(n):
+            p = pts[i]
+            j = i
+            while j > 0 and abschnitt[j - 1] == abschnitt[i] and (pts[j][0] - p[0]) ** 2 + (pts[j][1] - p[1]) ** 2 < KNICK_BASIS ** 2:
+                j -= 1
+            k = i
+            while k < n - 1 and abschnitt[k + 1] == abschnitt[i] and (pts[k][0] - p[0]) ** 2 + (pts[k][1] - p[1]) ** 2 < KNICK_BASIS ** 2:
+                k += 1
+            if (pts[j][0] - p[0]) ** 2 + (pts[j][1] - p[1]) ** 2 >= (0.5 * KNICK_BASIS) ** 2:
+                vor[i] = _richtung(pts[j], p)
+            if (pts[k][0] - p[0]) ** 2 + (pts[k][1] - p[1]) ** 2 >= (0.5 * KNICK_BASIS) ** 2:
+                nach[i] = _richtung(p, pts[k])
+        # verbunden: erster Abschnitt bis zum ersten Knick, und nur wenn er nah am Auto beginnt
+        getrennt_ab = n if (n and pts[0][1] <= NAH_MM) else 0
+        for i in range(getrennt_ab):
+            if abschnitt[i] > 0:
+                getrennt_ab = i
+                break
+            r1, r2 = vor[i], nach[i]
+            if r1 and r2 and r1[0] * r2[0] + r1[1] * r2[1] < cos_knick:
+                getrennt_ab = i + 1
+                break
+        for i, k in enumerate(pts):
+            r1, r2 = vor[i], nach[i]
+            if r1 and r2:
+                if r1[0] * r2[0] + r1[1] * r2[1] < cos_knick:
+                    richtung = None                       # am Knick selbst: Richtung unklar
+                else:
+                    richtung = _richtung((0.0, 0.0), (r1[0] + r2[0], r1[1] + r2[1]))
+            else:
+                richtung = r1 or r2
+            erg.append((k[0], k[1], seite, i < getrennt_ab, richtung))
+    return erg
+
+
+def verarbeite(M1, buf, scanner, out, start, zustand):
+    """Ein Bild auswerten: 1.0 (Scanner, Kreuzung, Ziellinie, "neben der Strecke") + Spurmodell.
+    M1 = Modul von 1.0 (Einstellungen werden dort gelesen). zustand["bewegung"] (falls gesetzt) = Bewegung seit dem
+    letzten Bild: {"ds_mm", "dpsi_rad"[, "sigma_ds_mm", "sigma_dpsi_rad"]}.
+    -> wie 1.0: (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
+    if "g2" not in zustand:
+        zustand["g2"] = SM.Spurmodell()
+    # 1.0 auswerten (auf der Kamera hat main_v2.py M1.verarbeite ersetzt und das Original als verarbeite_1 gemerkt)
+    verarbeite_1 = getattr(M1, "verarbeite_1", None) or M1.verarbeite
+    n, g1, w1, q1, kr1, fl1, st1 = verarbeite_1(buf, scanner, out, start, zustand)
+    G = zustand["g2"]
+    bew = zustand.pop("bewegung", None)
+    if bew:
+        G.vorhersagen(float(bew.get("ds_mm", 0.0)), float(bew.get("dpsi_rad", 0.0)),
+                      bew.get("sigma_ds_mm"), bew.get("sigma_dpsi_rad"))
+    else:
+        G.vorhersagen(None, None)
+    kanten = None
+    if GEZIELT and G.q is not None and G.sigma_d() <= GEZIELT_SIGMA:
+        zeilen = [out[3 * i] for i in range(n)]
+        kanten = KS.suchen(buf, M1.W, M1.H, zeilen, G, M1.SCHWELLE, M1.KONTRAST,
+                           (M1.AUTO_OBEN, M1.AUTO_L, M1.AUTO_R))
+        if len(kanten) < GEZIELT_MIN:
+            kanten = None
+    zustand["gezielt"] = kanten is not None
+    if kanten is None:
+        kanten = kanten_aus_zeilen(out, n, M1.KEINE)
+    kanten = zusammenhang(kanten, M1.SCHRITT)
+    zustand["kanten_zuletzt"] = kanten
+    G.messen(kanten)
+    (d_nah, d_mitte, d_fern), x_auto = _abstaende_fuer(M1.Y_NAH, M1.Y_MITTE, M1.Y_FERN, M1.X_MITTE)
+    werte = []
+    for d in (d_nah, d_mitte, d_fern):
+        z = G.zielpunkt(d)
+        werte.append(None if z is None else int(max(-2000.0, min(2000.0, (z[0] - x_auto) * 1000.0 / SM.HALB))))
+    # fehlende Werte wie in 1.0 von nah nach fern auffuellen
+    for i in (1, 2):
+        if werte[i] is None:
+            werte[i] = werte[i - 1]
+    for i in (1, 0):
+        if werte[i] is None:
+            werte[i] = werte[i + 1]
+    innen, aussen = zustand.get("seiten", (0, 0))
+    draussen = aussen >= M1.AUSSEN_MIN and aussen > innen
+    gueltig = G.gueltig() and werte[0] is not None and not draussen
+    if not gueltig:
+        werte = [0, 0, 0]
+    zustand["v1"] = (g1, w1)          # Werte von 1.0 zum Vergleichen
+    flags = (1 if gueltig else 0) | (fl1 & 6)
+    qualitaet = min(100, G.angenommen)
+    return n, gueltig, werte, qualitaet, kr1, flags, st1

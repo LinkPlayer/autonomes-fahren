@@ -7,6 +7,12 @@ Je Zeile v: (x-Werte, y-Werte) in mm bei u = 0, 8, 16, ... , 319; 32767 = kein B
 Zwischen zwei Werten linear rechnen."""
 
 HOEHE_MM = 360.0
+# Boden -> Bild: P = R (Punkt - C), Fischauge (OpenCV): th = atan(r), th_d = th (1 + k1 th^2 + ...)
+KAMERA_R = (0.999937580, 0.008084094, 0.007712569, 0.011173017, -0.723492093, -0.690242244, 0.000000000, 0.690285332, -0.723537256)
+KAMERA_C = (0.000, 95.000, 360.000)
+KAMERA_F = (156.283754, 156.283754)
+KAMERA_MITTE = (139.809206, 119.500000)
+KAMERA_K = (-0.053454861, 0.000000000, 0.000000000, 0.000000000)
 RASTER = 8
 KEIN_WERT = 32767
 ZEILEN = {

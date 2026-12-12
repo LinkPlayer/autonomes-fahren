@@ -68,6 +68,17 @@ def main():
             RASTER, 2 * RASTER, KEIN_WERT))
         f.write('Zwischen zwei Werten linear rechnen."""\n\n')
         f.write("HOEHE_MM = %.1f\n" % kal["position_mm"]["z"])
+        # Gegenrichtung (Boden -> Bild) fuer die gezielte Kantensuche: Lage, Drehung und Linse der Kamera
+        R = [float(v) for v in np.asarray(km.R).ravel()]
+        C = [float(v) for v in np.asarray(km.C).ravel()]
+        K = np.asarray(km.K)
+        D = [float(v) for v in np.asarray(km.D).ravel()]
+        f.write("# Boden -> Bild: P = R (Punkt - C), Fischauge (OpenCV): th = atan(r), th_d = th (1 + k1 th^2 + ...)\n")
+        f.write("KAMERA_R = (%s)\n" % ", ".join("%.9f" % v for v in R))
+        f.write("KAMERA_C = (%s)\n" % ", ".join("%.3f" % v for v in C))
+        f.write("KAMERA_F = (%.6f, %.6f)\n" % (K[0, 0], K[1, 1]))
+        f.write("KAMERA_MITTE = (%.6f, %.6f)\n" % (K[0, 2], K[1, 2]))
+        f.write("KAMERA_K = (%s)\n" % ", ".join("%.9f" % v for v in D))
         f.write("RASTER = %d\nKEIN_WERT = %d\n" % (RASTER, KEIN_WERT))
         f.write("ZEILEN = {\n")
         for v, xs, ys, _fe in zeilen:
