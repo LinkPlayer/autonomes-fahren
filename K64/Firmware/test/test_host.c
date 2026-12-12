@@ -179,13 +179,13 @@ static void test_proto(void)
     }
 
     /* Statuszeile: Format und Pruefsumme */
-    n = camproto_format_status(st, sizeof st, 7, 0, 3, 0, -150, 1455, 1560, 1184);
+    n = camproto_format_status(st, sizeof st, 7, 0, 3, 0, -150, 1455, 1560, 1184, 130, 80, 120);
     CHECK(n == (int)strlen(st));
-    CHECK(strncmp(st, "$S,7,0,3,0,-150,1455,1560,1184*", 31) == 0);
+    CHECK(strncmp(st, "$S,7,0,3,0,-150,1455,1560,1184,130,80,120*", 42) == 0);
     {
         unsigned cs = 0;
-        sscanf(st + 31, "%2X", &cs);
-        CHECK(cs == camproto_checksum(st + 1, 29));
+        sscanf(st + 42, "%2X", &cs);
+        CHECK(cs == camproto_checksum(st + 1, 40));
         CHECK(st[n - 1] == '\n');
     }
 }
@@ -361,6 +361,10 @@ static void test_logic(void)
     CHECK(s.out.esc_us == ESC_NEUTRAL_US);
     sim_run(&s, 250);
     CHECK(s.L.run == RUN_READY);
+    /* FAHREN im Stand: Raeder gerade, auch wenn die Kamera Lenken verlangt (04.12.) */
+    s.in.steer_cmd = 1.0f;
+    sim_run(&s, 5);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
 
     /* Start -> Countdown -> Fahrt, Rampe */
     s.in.sw1_pressed = true;
@@ -369,8 +373,12 @@ static void test_logic(void)
     sim_run(&s, START_DELAY_MS / 10 - 2);
     CHECK(s.L.run == RUN_COUNTDOWN);
     CHECK(s.out.esc_us == ESC_NEUTRAL_US);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
     sim_run(&s, 2);
     CHECK(s.L.run == RUN_DRIVING);
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_RIGHT_US);   /* beim Fahren folgt die Lenkung der Kamera */
+    s.in.steer_cmd = 0.0f;
     sim_run(&s, 10); /* 100 ms Rampe -> Gas ~0.08 */
     CHECK(s.out.thr > 0.05f && s.out.thr < 0.12f);
     sim_run(&s, 200); /* nach 2 s voll */
@@ -658,6 +666,221 @@ static void test_app(void)
     CHECK(car_app_clamp_esc(0) == ESC_NEUTRAL_US - ESC_FWD_MAX_US);
 }
 
+/* ---- Lenk-Glaettung (Idee Dylan 04.12.) ------------------------------- */
+static void test_glaett(void)
+{
+    Sim s;
+    int i;
+    float voll = (float)(SERVO_LEFT_US - SERVO_CENTER_US);
+    float rechts = (float)(SERVO_CENTER_US - SERVO_RIGHT_US);
+    float schritt;
+    if (voll < 0.0f) voll = -voll;
+    if (rechts < 0.0f) rechts = -rechts;
+    if (rechts > voll) voll = rechts;
+
+    /* aus: LENKTEST folgt sofort */
+    sim_init(&s);
+    s.in.mode = MODE_LENKTEST;
+    s.in.steer_cmd = 1.0f;
+    s.in.glaett_s = 0.0f;
+    sim_run(&s, 2);
+    CHECK(s.out.servo_us == SERVO_RIGHT_US);
+
+    /* 0.2 s von gerade bis voll: je 10 ms hoechstens voll * 0.01 / 0.2 us */
+    sim_init(&s);
+    s.in.mode = MODE_LENKTEST;
+    s.in.steer_cmd = 0.0f;
+    s.in.glaett_s = 0.2f;
+    sim_run(&s, 3);
+    CHECK(s.out.servo_us == SERVO_CENTER_US);
+    s.in.steer_cmd = 1.0f;                       /* Sprung nach voll rechts */
+    schritt = voll * 0.01f / 0.2f;
+    {
+        int vorher = s.out.servo_us;
+        int ok = 1;
+        for (i = 0; i < 10; i++)
+        {
+            int d;
+            sim_run(&s, 1);
+            d = vorher - (int)s.out.servo_us;    /* rechts = kleinerer Puls */
+            if (d < 0 || (float)d > schritt + 1.0f) ok = 0;
+            vorher = s.out.servo_us;
+        }
+        CHECK(ok);
+        /* nach 0.1 s etwa die Haelfte des Wegs bis voll rechts */
+        CHECK(s.out.servo_us < SERVO_CENTER_US && s.out.servo_us > SERVO_RIGHT_US);
+        CHECK((float)(SERVO_CENTER_US - s.out.servo_us) <= 10.0f * schritt + 1.0f);
+    }
+    sim_run(&s, 30);                             /* nach insgesamt 0.4 s: angekommen */
+    CHECK(s.out.servo_us == SERVO_RIGHT_US);
+    s.in.steer_cmd = 0.02f;                      /* kleine Korrektur kommt sofort an */
+    sim_run(&s, 30);
+    CHECK(s.out.servo_us == logic_steer_to_us(0.02f));
+
+    /* Poti 2 -> Glaettung: Linksanschlag aus, Rechtsanschlag LENK_GLAETT_MAX_S */
+    CHECK(logic_glaett_from_pot(0.0f) == 0.0f);
+    CHECK(logic_glaett_from_pot(0.02f) == 0.0f);
+    CHECK(fabsf(logic_glaett_from_pot(1.0f) - LENK_GLAETT_MAX_S) < 1e-6f);
+    CHECK(fabsf(logic_glaett_from_pot(0.5f) - 0.5f * LENK_GLAETT_MAX_S) < 1e-6f);
+
+    /* SERVO-KAL: keine Glaettung (Schwenktest muss sofort folgen) */
+    sim_init(&s);
+    s.in.mode = MODE_SERVO_KAL;
+    s.in.dip4 = true;
+    s.in.glaett_s = 0.4f;
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_LEFT_US);
+}
+
+/* Poti 2 / DIP4 im CarApp: DIP4 aus -> Kp, DIP4 an -> Kd (bzw. Glaettung), der andere Wert bleibt */
+static void tick_n(CarApp *a, uint32_t *t, CarInputs *io, CarAppOut *out, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+    {
+        *t += 10;
+        car_app_tick(a, *t, io, out);
+    }
+}
+
+static void test_app_poti2(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t = 0;
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 7.3f;
+    io.pot2 = 0.5f;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = false;                      /* alte Belegung (POTI_LENKUNG 0, Simulation) */
+    io.dip[2] = true;                            /* LENKTEST */
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f && fabsf(a.kd - CTRL_KD) < 1e-6f);
+    io.pot2 = 1.0f;                              /* DIP4 aus: Kp x 2 */
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - 2.0f * CTRL_KP) < 1e-4f);
+    CHECK(fabsf(a.kd - CTRL_KD) < 1e-6f);
+    CHECK(a.glaett_s == LENK_GLAETT_S);
+    io.dip[3] = true;                            /* DIP4 an */
+    io.pot2 = 0.0f;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - 2.0f * CTRL_KP) < 1e-4f);  /* Kp bleibt */
+#if CTRL_POT2_DIP4 == 2
+    CHECK(a.glaett_s == 0.0f);
+    io.pot2 = 0.5f;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.glaett_s - 0.5f * LENK_GLAETT_MAX_S) < 1e-4f);
+#else
+    CHECK(fabsf(a.kd - 0.5f * CTRL_KD) < 1e-6f);  /* Linksanschlag: Kd x 0.5 */
+    io.pot2 = 1.0f;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+    CHECK(a.glaett_s == LENK_GLAETT_S);
+#endif
+    io.dip[3] = false;                           /* zurueck: Poti 2 wieder Kp, Kd bleibt */
+    io.pot2 = 0.5f;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f);
+#if CTRL_POT2_DIP4 != 2
+    CHECK(fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+#endif
+    /* auch in FAHREN wirken die gemerkten Werte */
+    io.dip[2] = false;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f);
+#if CTRL_POT2_DIP4 != 2
+    CHECK(fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+#endif
+}
+
+/* POTI_LENKUNG (08.12.): Poti 1 = Kp, Poti 2 = Kd, Gas in FAHREN fest */
+static void send_n(CarApp *a, uint32_t *t, CarInputs *io, CarAppOut *out, int *seq, uint32_t bis)
+{
+    for (; *t <= bis; *t += 10)
+    {
+        if (*t % 30 == 0)
+        {
+            app_send(a, *t, (*seq)++, 1, 0);
+        }
+        car_app_tick(a, *t, io, out);
+    }
+}
+
+static void test_app_poti_lenkung(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t = 0;
+    int seq = 0;
+
+    CHECK(fabsf(logic_kd_factor(0.0f)) < 1e-6f && fabsf(logic_kd_factor(0.5f) - 1.0f) < 1e-6f &&
+          fabsf(logic_kd_factor(1.0f) - 2.0f) < 1e-6f);
+    CHECK(logic_thr_to_us(logic_pot_deadzone(logic_gas_fest_pot())) == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 7.3f;
+    io.pot1 = 0.5f;
+    io.pot2 = 0.5f;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = true;
+    io.dip[2] = true;                            /* LENKTEST */
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f && fabsf(a.kd - CTRL_KD) < 1e-6f);
+    io.pot1 = 1.0f;
+    io.pot2 = 0.0f;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - 2.0f * CTRL_KP) < 1e-4f && a.kd == 0.0f);
+    CHECK(a.glaett_s == LENK_GLAETT_S);
+    io.pot1 = 0.0f;
+    io.pot2 = 1.0f;
+    io.dip[3] = true;                            /* DIP4: nur die Lenk-Glaettung an */
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - 0.5f * CTRL_KP) < 1e-4f && fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+    CHECK(a.pd.kp == a.kp && a.pd.kd == a.kd);
+    CHECK(a.glaett_s == LENK_GLAETT_DIP4_S);
+    io.dip[3] = false;
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(a.glaett_s == LENK_GLAETT_S && fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+
+    /* FAHREN: Geschwindigkeit fest, egal wo Poti 1 steht */
+    io.dip[2] = false;
+    io.dip[0] = true;
+    io.pot1 = 0.9f;
+    io.pot2 = 0.5f;
+    send_n(&a, &t, &io, &out, &seq, t + 3500);
+    CHECK(a.logic.run == RUN_READY);
+    io.sw1 = true;
+    send_n(&a, &t, &io, &out, &seq, t + 50);
+    io.sw1 = false;
+    send_n(&a, &t, &io, &out, &seq, t + 2500);
+    CHECK(a.logic.run == RUN_DRIVING);
+    CHECK(out.esc_us == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
+    CHECK(fabsf(a.kp - 1.8f * CTRL_KP) < 1e-3f);  /* Poti 1 bei 0.9 -> Kp x 1.8 */
+    io.pot1 = 0.0f;                               /* Linksanschlag: Gas bleibt trotzdem */
+    send_n(&a, &t, &io, &out, &seq, t + 200);
+    CHECK(a.logic.run == RUN_DRIVING && out.esc_us == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
+    /* Status an die Kamera enthaelt Kp und Kd */
+    {
+        int i, ok = 0;
+        for (i = 0; i < 20 && !ok; i++)
+        {
+            t += 10;
+            car_app_tick(&a, t, &io, &out);
+            if (out.status_len > 0)
+            {
+                char erwartet[32];
+                int n = snprintf(erwartet, sizeof erwartet, ",%d,%d,%d*", (int)(a.kp * 100.0f + 0.5f),
+                                 (int)(a.kd * 1000.0f + 0.5f), (int)(a.glaett_s * 1000.0f + 0.5f));
+                ok = (n > 0 && strstr(out.status, erwartet) != NULL);
+            }
+        }
+        CHECK(ok);
+    }
+}
+
 int main(void)
 {
     test_fmt();
@@ -668,6 +891,9 @@ int main(void)
     test_logic();
     test_app();
     test_ziel();
+    test_glaett();
+    test_app_poti2();
+    test_app_poti_lenkung();
     printf("%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

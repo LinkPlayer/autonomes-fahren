@@ -189,24 +189,35 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    Ist `X_MITTE` falsch, lenkt das Auto immer zu einer Seite. So war es am 03.12.: Mit 160 statt ca. 150 lenkte es ca. 9° nach links. Werden die Zahlen von nah nach fern deutlich größer oder kleiner, ist die Kamera verdreht. Dann die Kamera drehen, statt nur `X_MITTE` zu ändern. `X_MITTE` gilt nur für das echte Auto, die Simulation benutzt ihren eigenen Wert.
 4. **Bildrate prüfen:** Das Terminal zeigt `Bilder/s`. Unter 20 Bildern/s `SCHRITT = 4` setzen. Steht beim Start „Viper nicht verfuegbar“, läuft die langsame Python-Version; das sagt auch `viper_test.py`.
 5. Wenn alles passt, `main.py` als `main.py` auf das Laufwerk der Kamera kopieren. Dann startet sie ohne PC.
-6. **Aufnahme auf die SD-Karte (seit 03.12.):** Standardmäßig aus (`AUFNAHME = 0`). Zur Fehlersuche `AUFNAHME = 1` setzen. Dann speichert `main.py` jedes Kamerabild mit allen Werten, solange der K64 in FAHREN oder LENKTEST ist, und noch 2 s danach. Die blaue LED der Kamera leuchtet dabei.
-   - Nur mit einer frisch formatierten oder neuen Karte. Eine langsame oder beschädigte Karte kann die Kamera beim Start der Aufnahme sekundenlang aufhalten; dann ist das Auto so lange „tot“ (03.12.).
-   - Nur ohne USB: Ist die IDE verbunden, nimmt die Kamera nicht auf, weil die Karte dann auch am PC hängt.
-   - Pro Einschalten ein Ordner auf der Karte: `fahrten/auto_001`, `auto_002` … Etwa 2,3 MB pro Sekunde, 1 Minute ≈ 140 MB.
-   - Ausschalten: nach dem Stopp bzw. nach dem Verlassen von LENKTEST 3 s warten. Die Kamera sichert alle 2 s; was danach kam, geht beim Abschalten verloren.
-   - Auslesen: Karte in den Kartenleser, den Ordner auf den PC kopieren, `python Simulation/auswertung.py <Ordner>`.
-   - Bremst die Karte, fällt die Bildrate (RTT-Log `Kamera …Hz` unter ca. 25), oder der K64 stoppt mit „keine Nachrichten von der Kamera“. Dann `AUFNAHME_JEDES = 2` (jedes 2. Bild) oder `AUFNAHME = 0`.
+6. **Aufnahme auf die SD-Karte (seit 04.12. als einzelne JPG-Bilder):** Standardmäßig aus (`AUFNAHME = 0`).
+   - `AUFNAHME = 4` (so ist `main_aufnahme.py` seit 08.12. eingestellt): nimmt nur während der Fahrt auf, also wenn der K64 in FAHREN ist, ab dem Countdown bis 2 s nach dem Halt. Stehen, Hochheben und Wegtragen kommen nicht mehr in die Aufnahme. Braucht den K64-Status (siehe unten).
+   - `AUFNAHME = 3`: nimmt auf, solange die Kamera die Linie sieht, und 2 s danach. Zum Ausschalten das Auto hochheben, warten bis die blaue Kamera-LED aus ist, dann ausschalten. Gut für Tests im Stand. `AUFNAHME = 2` nimmt immer auf. `AUFNAHME = 1` nur, solange der K64 in FAHREN oder LENKTEST ist (und 2 s danach); dafür muss die Kamera die Statuszeilen vom K64 bekommen (Terminal zeigt `K64: $S,…`, nicht `K64: -`). `K64: -` ist normal, solange nur die Kamera am USB hängt und das Board aus ist.
+   - Seit 04.12. nachmittags: Die Aufnahme beginnt frühestens 2 s nach dem Start (`AUFNAHME_START_MS`). Dauert das Speichern eines Bildes länger als 120 ms (`AUFNAHME_STAU_MS`), schaltet sie sich ab, damit eine langsame Karte nie das Fahren stört (der K64 hält nach 150 ms ohne Kamera an). Fehlt die Karte unter `/sdcard`, versucht die Kamera einmal, sie selbst einzuhängen. Auf der Karte entsteht `kamera_log.txt` mit Start, Karte, Anlege- und Speicherzeiten und dem Grund, warum die Aufnahme ausging.
+   - Gespeichert wird jedes 2. Bild (`AUFNAHME_JEDES = 2`, ca. 23 Bilder/s) als `b00000.jpg`, `b00001.jpg` …, dazu `bilder.csv` mit allen Werten und `meta.json`. Pro Einschalten ein Ordner: `fahrten/auto_001`, `auto_002` … Seit 08.12. liegen die Bilder in Unterordnern `t000`, `t001` … mit je 250 Bildern (`AUFNAHME_ORDNER_BILDER`). Grund: Mit vielen Dateien in einem Ordner wurde das Speichern immer langsamer (12 ms am Anfang, 29 ms nach 1400 Bildern), und die Kamera fiel von 43 auf 33 Bilder/s. `auswertung.py` liest beide Formen.
+   - **Wichtig:** Steckt eine SD-Karte, startet die Kamera die `main.py` **von der Karte**. Also: Karte einstecken, USB an, `main.py` mit `AUFNAHME = 2` über *Tools → Save open script to OpenMV Cam* speichern (landet dann auf der Karte). Ohne `main.py` auf der Karte läuft gar nichts.
+   - Nur ohne USB: Ist die IDE verbunden, nimmt die Kamera nicht auf. Die blaue LED der Kamera leuchtet, solange aufgenommen wird.
+   - Ausschalten: nach der Fahrt 3 s warten (die Kamera sichert alle 2 s).
+   - Auslesen: Karte in den Kartenleser, den Ordner `fahrten/auto_…` auf den PC kopieren, `python Simulation/auswertung.py <Ordner>`. Die Simulation liest die JPG-Bilder direkt. Zum Weitergeben (z. B. an Claude) den Ordner vorher zippen (Rechtsklick → Senden an → ZIP-komprimierter Ordner): eine Datei statt Hunderter Bilder.
+   - Bremst die Karte (Bildrate im Terminal unter ca. 25), `AUFNAHME_JEDES = 3`. Alte Art (alles roh in `bilder.u8`): `AUFNAHME_JPG = 0`.
+   - **Am 03./04.12. kam keine Aufnahme zustande**, und das Auto war nach dem Einschalten ca. 30–50 s „tot“. Ursache war die alte Karte. Mit der neuen Lexar 32 GB (08.12.) startet die Kamera nach 4,6 s. Ein Bild zu speichern dauert im Mittel 15 ms (höchstens 28 ms), die Kamera schafft dabei weiter 45 Bilder/s. Das sind etwa 0,25 MB pro Sekunde (10–12 kB pro Bild). Die Karte kann deshalb auch beim normalen Fahren stecken bleiben. Wird der Strom während des Schreibens abgeschaltet, kann das Dateisystem der Karte kaputtgehen: vor dem Ausschalten das Auto hochheben und 3 s warten.
+   - Weniger Bilder (`AUFNAHME_JEDES = 4`) reichen für einen groben Überblick (wo biegt das Auto falsch ab?). Für die Fehlersuche bei 2 bleiben: Viele Ausreißer dauern nur ein einziges gespeichertes Bild (08.12.: 5 in 16 s Fahrt).
 
 ## 10. Erste Fahrt („eine 0“)
 
-1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Poti 1 ganz zurück, Poti 2 in die Mitte.**
+1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). Firmware ab 08.12. (`POTI_LENKUNG 1`): **Poti 1 = Kp, etwa bei 15 %** (Kp ≈ 1,3), **Poti 2 = Kd in die Mitte**, DIP4 aus. Ältere Firmware: Poti 1 ganz zurück (Gas), Poti 2 in die Mitte. Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.; vorher lenkten sie schon im Stand und zappelten beim Hochheben).
 2. **LED2** muss dauerhaft leuchten (Linie erkannt).
 3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
-4. Poti 1 zügig auf ca. 0,15 drehen (`ESC` ca. 1073), dann langsam weiter, bis das Auto langsam fährt. Auf dem Boden braucht der Motor mehr Gas als in der Luft. Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz). Dann SW2, Poti zurück, neu starten.
+4. Firmware ab 08.12.: Das Auto fährt nach dem Countdown von selbst mit festem Tempo los (`FAHR_GAS_FEST_US` = 70 → `ESC 1070`, so fuhr es am 08.12.). Läuft der Motor auf dem Boden nicht an: SW2, in `car_config.h` `FAHR_GAS_FEST_US` um 5 erhöhen, neu flashen. Ältere Firmware: Poti 1 zügig auf ca. 0,15 drehen (`ESC` ca. 1073), dann langsam weiter, bis das Auto langsam fährt. Auf dem Boden braucht der Motor mehr Gas als in der Luft. Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz). Dann SW2, Poti zurück, neu starten.
 5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
-6. **Einstellen:**
-   - Pendelt das Auto: Poti 2 (= Kp) etwas zurück.
-   - Oder DIP4 an und Poti 2 (= Kd) etwas auf.
+6. **Einstellen (Firmware ab 08.12., `POTI_LENKUNG 1`):**
+   - **Poti 1 = Kp:** Linksanschlag 1,0 · Mitte 2,0 (`CTRL_KP`) · Rechtsanschlag 4,0. Am 08.12. war ca. 1,3 am ruhigsten (Poti 1 knapp über dem Linksanschlag, Fahrt 6). Mit 1,0 und mit 1,9 zuckte es mehr.
+   - **Poti 2 = Kd:** Linksanschlag 0 (kein D-Anteil) · Mitte 0,08 (`CTRL_KD`) · Rechtsanschlag 0,16.
+   - **DIP4 an = Lenk-Glättung an** (0,12 s von gerade bis voll, `LENK_GLAETT_DIP4_S`), DIP4 aus = aus. Zum Vergleichen einfach zwischen zwei Fahrten umlegen. Voller Einschlag bleibt möglich, er ist nur nach 0,12 s da statt sofort (der Servo selbst braucht ca. 0,1 s).
+   - Die eingestellten Werte stehen im Log (`Kp=… Kd=… Glaett=…`) und in jeder Aufnahme der Kamera: In `bilder.csv` endet die `$S`-Zeile mit Kp × 100, Kd in ms und Glättung in ms (z. B. `…,130,80,0*4E`).
+   - Alte Belegung (Poti 1 = Gas, Poti 2 = Kp, mit DIP4 an Kd): `POTI_LENKUNG 0`. Dann gilt: Nach dem Umlegen von DIP4 gilt sofort die Poti-2-Stellung für den anderen Wert.
+   - Pendelt das Auto: Kp (Poti 1) etwas zurück, oder Kd (Poti 2) etwas auf. Kd nicht zu hoch: Der D-Anteil reagiert auf jeden Sprung der Kamera-Werte und macht die Lenkung dann ruckig (Simulation 04.12.: Kd 0,32 mit Flackern 2× so ruckig wie Kd 0,08). Zuckt es ohne zu pendeln: Kd (Poti 2) etwas zurück.
+   - Pendelt es erst bei mehr Tempo: Das ist normal, weil das Auto während der Verzögerung von Kamera und Servo weiter fährt. Kp etwas zurück.
+   - **Lenkung ruckig:** zuerst die neue `main.py` (08.12., Sprünge der Kamerawerte behoben), dann DIP4 an (Glättung). Die Glättung (seit 04.12. abends): Der Servo nähert sich dem neuen Wert Stück für Stück, jeder Schritt ist begrenzt. Der Wert ist die Zeit von gerade bis voll eingeschlagen: `LENK_GLAETT_DIP4_S` (mit DIP4 an) bzw. `LENK_GLAETT_S` (immer), 0 = aus. Ab ca. 0,2 kommt das Auto bei mehr Tempo nicht mehr sicher um die Kurve, ab 0,26 gar nicht. Sehr langsames Gleiten wie im Testprogramm `Antrieb.c` (ca. 5 s) geht gar nicht.
    - Schneidet es Kurven nicht und trägt nach außen: Kp erhöhen.
    - Schneidet es enge Kurven innen (Räder über der inneren Linie): mehr Gewicht auf „nah“ (`CTRL_W_NEAR/MID/FAR` in `car_config.h`, Summe 1). Seit 04.12. 0,5 / 0,35 / 0,15 statt 0,2 / 0,5 / 0,3.
    - Die angezeigten Kp/Kd-Werte aus dem Log am Ende in `car_config.h` übernehmen.
@@ -219,27 +230,29 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 |---|---|---|
 | 1 | Motor gesperrt | Motor freigegeben |
 | 2+3 | siehe Betriebsarten | |
-| 4 | FAHREN: Poti 2 = Kp · SERVO-KAL: Taster | FAHREN: Poti 2 = Kd · SERVO-KAL: Schwenk-Test |
+| 4 | FAHREN: Glättung aus (alte Belegung: Poti 2 = Kp) · SERVO-KAL: Taster | FAHREN: Glättung 0,12 s an (alte Belegung: Poti 2 = Kd) · SERVO-KAL: Schwenk-Test |
 
 | DIP2 | DIP3 | Betriebsart | Kurz |
 |---|---|---|---|
-| aus | aus | **FAHREN** | Kamera lenkt, SW1 = Start, Poti 1 = Gas |
+| aus | aus | **FAHREN** | Kamera lenkt, SW1 = Start, Poti 1 = Kp, Poti 2 = Kd, Tempo fest (ab 08.12.; alte Belegung: Poti 1 = Gas) |
 | an | aus | **SERVO-KAL** | SW1/SW2 = Servo ±10 µs |
 | aus | an | **LENKTEST** | Kamera lenkt, Motor immer aus |
 | an | an | **MOTORTEST** | geradeaus, SW1 = Start, Poti 1 = Gas |
 
 | LED | an | blinkt | aus |
 |---|---|---|---|
-| 1 | – | langsam: läuft · schnell: Startphase (3 s) | Programm hängt / kein Strom |
-| 2 | Linie erkannt | Kamera sendet, aber keine Linie | keine Nachrichten von der Kamera |
-| 3 | Motor freigegeben | schnell: Countdown | Motor gesperrt / Betriebsart ohne Motor |
-| 4 | fährt | wurde gestoppt (Grund im Log) | bereit |
+| 1 (gelb) | – | langsam: läuft · schnell: Startphase (3 s) | Programm hängt / kein Strom |
+| 2 (rot) | Linie erkannt | Kamera sendet, aber keine Linie | keine Nachrichten von der Kamera |
+| 3 (blau) | Motor freigegeben | schnell: Countdown | Motor gesperrt / Betriebsart ohne Motor |
+| 4 (orange) | fährt | wurde gestoppt (Grund im Log) | bereit |
+
+Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12. fast 50 s), steckt meist eine langsame oder beschädigte SD-Karte in der Kamera: Ohne Karte ging es deutlich schneller.
 
 **Not-Stopp in der Software** (Motor sofort Neutral, bleibt aus bis zum nächsten SW1). Einen echten Not-Aus-Schalter hat das Auto nicht; der Kippschalter der Stromversorgung ist das harte Aus:
 - SW1 oder SW2
 - DIP1 aus
 - 150 ms keine Kamera-Nachricht
-- 300 ms keine Linie
+- 300 ms keine Linie (dazu zählt seit 04.12. auch: Die Kamera sieht die Randlinie von außen, das Auto steht also neben der Strecke)
 - Betriebsart gewechselt
 - Hängt die Hauptschleife, startet der **Watchdog** den K64 nach 0,2 s neu. Danach folgen wieder 3 s Neutral.
 
@@ -256,6 +269,14 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 | Fahrtregler piept immer weiter, fährt nicht | sieht nicht „Gas 0“ (1000 µs) → im Log muss `ESC 1000` stehen (sonst alte Firmware); Stecker an J8 prüfen (Signal Pin 3, Masse Pin 1) |
 | Servo zittert | Versorgung zu schwach (BEC), Masse schlecht, Kabel zu nah am Motor |
 | Räder lenken falsch herum | `SERVO_LEFT_US`/`SERVO_RIGHT_US` vertauscht oder `BILD_DREHEN` (Abschnitt 9) |
+| Auto fährt neben der Strecke weiter (an der Wand entlang, durch den Flur) | `main.py` von vor dem 04.12. 14 Uhr: Die „Kette“ nahm die Randlinie auch von außen. Neue `main.py` mit `AUSSEN_PRUEFEN = True` nehmen. Test: Auto neben die Strecke stellen → Kamera-LED rot, Terminal `innen/aussen` z. B. `0/12` |
+| Auto hält auf der Strecke an, Terminal zeigt viele „aussen“ | Umgebung heller als die Spur (z. B. Papierstrecke auf weißen Fliesen) → `AUSSEN_PRUEFEN = False` |
+| Auto biegt an einer Kreuzung ab oder schlingert hindurch (Acht) | `main.py` von vor dem 08.12.: Sie folgte an X-Kreuzungen einer einzelnen Randlinie in den Seitenarm. Neue `main.py` mit Kreuzungsmodus nehmen. Test mit USB vor der Kreuzung: Im IDE-Bild steht ein weißer Rahmen um den geraden Arm gegenüber. Biegt es trotzdem ab: mit `main_aufnahme.py` aufnehmen und die Bilder der Kreuzung ansehen |
+| Lenkung schlägt kurz voll aus und gleich zurück („Anfall“), vor allem beim Verlassen der Kreuzung | `main.py` von vor dem 08.12. 13 Uhr: Eine einzelne fremde Kante (z. B. die Teppichecke rechts neben der Kreuzung) wurde als „Kette“ genommen → `nah` sprang auf ca. +1000. In Schleifen fehlten manchmal 1 Bild lang `mitte`/`fern`. Neue `main.py` nehmen |
+| Lenkung zuckt oft kurz (einzelne Rucke), an der 90-Grad-Kreuzung extrem (voll rechts, dann voll links) | `main.py` von vor dem 08.12. abends: In Kurven sprang `mitte` um ein Drittel (zwei verschiedene Spurbreiten gemischt), `fern` sprang beim Wiederauftauchen um bis zu 1000, an der Kreuzung galt die ferne Kante des Seitenarms als Randlinie, und hinter der Kreuzung folgte die Kette einer fremden Kante. Neue `main.py` nehmen. Danach: Kd (Poti 2) etwas zurück; als Notpflaster DIP4 an (Glättung) |
+| Auto hält jedes Mal mitten auf der Kreuzung an (LED: Linie weg), fährt nach Neustart normal weiter | `main.py` vom 08.12. 13 Uhr: Der Kreuzungsmodus endete zu früh, danach sah die Kamera 0,3 s keine Spur. Neue `main.py` nehmen. Hält es dann noch an: in `main.py` `KREUZUNG_BLIND` erhöhen (12 Bilder ≈ 0,27 s „blind geradeaus“; größer heißt auch: länger ohne Spur, bevor der K64 anhält) |
+| Welche `main.py` läuft eigentlich? | Steckt eine SD-Karte, läuft die `main.py` **von der Karte**, nicht die aus dem internen Speicher (08.12.: Auf der Karte lag noch die Datei vom 04.12. 14:25, ohne die Flacker-Abhilfe von 14:30). Nach jedem Update die Datei auf der Karte mit der vom Laptop vergleichen (Größe/Datum) |
+| Lenkung zappelt, wenn man das Auto hochhebt | Firmware von vor dem 04.12.: Lenkte in FAHREN auch im Stand. Neue `car_logic.c` flashen |
 | Build-Fehler „multiple definition of UART4_RX_TX_IRQHandler“ | Die HE-ARC-Datei `Interfaces/iUart.c` wurde mitkopiert → löschen (unsere `Car/cam_uart.c` ersetzt sie) |
 | Build-Fehler „multiple definition of main“ | erzeugte `source/nxpcup_k64.c` noch da → löschen |
 
@@ -290,7 +311,7 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 ## 14. Nächste Schritte
 
 - Kamera-Kalibrierung → Versatz in mm statt Pixeln, `X_MITTE` genau bestimmen.
-- Meilenstein „8“: Kreuzungen erkennen. Die Kamera setzt schon ein Kreuzungs-Flag (Versuch); der K64 soll dort die Lenkung halten.
+- Meilenstein „8“: Seit 08.12. fährt die Kamera an Kreuzungen selbst geradeaus (Kreuzungsmodus, sucht den geraden Arm gegenüber). Noch auf der Strecke testen; das Kreuzungs-Bit könnte der K64 später zum Langsamerfahren nutzen.
 - In Kurven langsamer fahren (Gas abhängig vom Lenkwinkel), Bremsen über den Fahrtregler.
 - Ultraschall für den Würfel (Stopp vor dem Hindernis).
 - Fahrtenschreiber: Kamera speichert Bilder + K64-Status → Auswertung am PC.

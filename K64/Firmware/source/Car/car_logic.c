@@ -14,6 +14,9 @@
 #if (ESC_FWD_SIGN != 1) && (ESC_FWD_SIGN != -1)
 #error "ESC_FWD_SIGN muss +1 oder -1 sein"
 #endif
+#if POTI_LENKUNG && ((FAHR_GAS_FEST_US <= ESC_FWD_START_US) || (FAHR_GAS_FEST_US > ESC_FWD_MAX_US))
+#error "FAHR_GAS_FEST_US muss groesser als ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US sein"
+#endif
 #if (SERVO_LEFT_US < SERVO_ABS_MIN_US) || (SERVO_LEFT_US > SERVO_ABS_MAX_US) || \
     (SERVO_RIGHT_US < SERVO_ABS_MIN_US) || (SERVO_RIGHT_US > SERVO_ABS_MAX_US) ||  \
     (SERVO_CENTER_US < SERVO_ABS_MIN_US) || (SERVO_CENTER_US > SERVO_ABS_MAX_US)
@@ -88,6 +91,16 @@ void button_update(Button *b, bool raw, uint32_t now_ms)
 }
 
 /* ------------------------------------------------------------------------ */
+float logic_glaett_from_pot(float pot)
+{
+    pot = clampf(pot, 0.0f, 1.0f);
+    if (pot < 0.03f)
+    {
+        return 0.0f;                      /* Linksanschlag: aus */
+    }
+    return pot * LENK_GLAETT_MAX_S;
+}
+
 uint16_t logic_steer_to_us(float u)
 {
     float us;
@@ -134,6 +147,25 @@ float logic_tune_factor(float pot)
         return 0.5f + pot;              /* 0.5 .. 1.0 */
     }
     return 1.0f + (pot - 0.5f) * 2.0f;  /* 1.0 .. 2.0 */
+}
+
+float logic_kd_factor(float pot)
+{
+    pot = clampf(pot, 0.0f, 1.0f);
+    if (pot < POT_DEADZONE)
+    {
+        return 0.0f;                    /* Linksanschlag: kein D-Anteil */
+    }
+    return 2.0f * pot;                  /* Mitte 1.0, Rechtsanschlag 2.0 */
+}
+
+float logic_gas_fest_pot(void)
+{
+    /* Poti-1-Stellung, die nach logic_pot_deadzone() und logic_thr_to_us() genau
+       ESC_NEUTRAL_US + FAHR_GAS_FEST_US ergibt */
+    float thr = (float)(FAHR_GAS_FEST_US - ESC_FWD_START_US) / (float)(ESC_FWD_MAX_US - ESC_FWD_START_US);
+    thr = clampf(thr, 0.0f, 1.0f);
+    return POT_DEADZONE + thr * (1.0f - POT_DEADZONE);
 }
 
 float logic_pot_deadzone(float pot)
@@ -219,6 +251,7 @@ void logic_init(Logic *L, uint32_t now_ms)
     L->stop = STOP_NONE;
     L->thr = 0.0f;
     L->kal_us = SERVO_CENTER_US;
+    L->servo_f = (float)SERVO_CENTER_US;
 }
 
 static void set_run(Logic *L, LogicOut *out, RunState r, StopReason why, uint32_t now)
@@ -277,6 +310,12 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
     switch (L->mode)
     {
     case MODE_FAHREN:
+        /* Nur waehrend der Fahrt lenken. Im Stand (Startphase, BEREIT, Countdown, nach einem
+           Stopp) stehen die Raeder gerade, sonst zappelt die Lenkung, wenn man das Auto
+           hochhebt (Dylan 04.12.). */
+        servo = (L->run == RUN_DRIVING && in->cam_fresh) ? logic_steer_to_us(in->steer_cmd)
+                                                         : SERVO_CENTER_US;
+        break;
     case MODE_LENKTEST:
         servo = in->cam_fresh ? logic_steer_to_us(in->steer_cmd) : SERVO_CENTER_US;
         break;
@@ -392,6 +431,41 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
         L->thr = 0.0f;
     }
 
+    /* --- Lenk-Glaettung: dem neuen Wert Stueckchen fuer Stueckchen naehern ----- */
+    if ((L->mode == MODE_FAHREN || L->mode == MODE_LENKTEST) && in->glaett_s > 0.0f)
+    {
+        float voll = (float)(SERVO_LEFT_US - SERVO_CENTER_US);
+        float rechts = (float)(SERVO_CENTER_US - SERVO_RIGHT_US);
+        float schritt, diff;
+        if (voll < 0.0f)
+        {
+            voll = -voll;
+        }
+        if (rechts < 0.0f)
+        {
+            rechts = -rechts;
+        }
+        if (rechts > voll)
+        {
+            voll = rechts;
+        }
+        schritt = voll * dt / in->glaett_s;   /* hoechstens so viel us in diesem Schritt */
+        diff = (float)servo - L->servo_f;
+        if (diff > schritt)
+        {
+            diff = schritt;
+        }
+        else if (diff < -schritt)
+        {
+            diff = -schritt;
+        }
+        L->servo_f += diff;
+        servo = (int32_t)(L->servo_f + (L->servo_f >= 0.0f ? 0.5f : -0.5f));
+    }
+    else
+    {
+        L->servo_f = (float)servo;
+    }
     out->servo_us = (uint16_t)servo;
     out->thr = L->thr;
     out->esc_us = (L->run == RUN_DRIVING) ? logic_thr_to_us(L->thr) : (uint16_t)ESC_NEUTRAL_US;

@@ -210,7 +210,8 @@ int camproto_feed(CamParser *p, char c, CamMsg *out)
 
 int camproto_format_status(char *dst, int cap, uint8_t seq, uint8_t mode, uint8_t run,
                            uint8_t stop_reason, int16_t steer_permille, uint16_t servo_us,
-                           uint16_t esc_us, uint16_t ubat_centivolt)
+                           uint16_t esc_us, uint16_t ubat_centivolt, uint16_t kp_x100,
+                           uint16_t kd_ms, uint16_t glaett_ms)
 {
     StrBuf b;
     uint8_t cs;
@@ -231,6 +232,12 @@ int camproto_format_status(char *dst, int cap, uint8_t seq, uint8_t mode, uint8_
     sb_int(&b, esc_us);
     sb_char(&b, ',');
     sb_int(&b, ubat_centivolt);
+    sb_char(&b, ',');
+    sb_int(&b, kp_x100);
+    sb_char(&b, ',');
+    sb_int(&b, kd_ms);
+    sb_char(&b, ',');
+    sb_int(&b, glaett_ms);
     cs = camproto_checksum(b.buf + 1, b.len - 1);
     sb_char(&b, '*');
     sb_hex2(&b, cs);

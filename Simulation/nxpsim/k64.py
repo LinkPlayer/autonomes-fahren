@@ -52,7 +52,8 @@ _CFG_FELDER = [("servo_center", "i"), ("servo_left", "i"), ("servo_right", "i"),
                ("cam_baud", "i"), ("cam_timeout_ms", "i"), ("cam_line_lost_ms", "i"),
                ("kp", "f"), ("kd", "f"), ("d_filter_hz", "f"), ("w_near", "f"), ("w_mid", "f"),
                ("w_far", "f"), ("err_scale", "f"), ("tune_with_pot2", "i"),
-               ("start_delay_ms", "i"), ("loop_period_ms", "i"), ("status_period_ms", "i")]
+               ("start_delay_ms", "i"), ("loop_period_ms", "i"), ("status_period_ms", "i"),
+               ("glaett_s", "f"), ("glaett_max_s", "f")]
 
 
 class _SimConfig(ctypes.Structure):
@@ -107,6 +108,8 @@ def _lade():
     lib.sim_tick.argtypes = [ctypes.c_int, ctypes.c_uint32, ctypes.POINTER(_SimIn),
                              ctypes.POINTER(_SimOut)]
     lib.sim_set_override.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float]
+    if hasattr(lib, "sim_set_glaett"):
+        lib.sim_set_glaett.argtypes = [ctypes.c_int, ctypes.c_float]
     lib.sim_take_tx.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
     lib.sim_take_tx.restype = ctypes.c_int
     lib.sim_take_log.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
@@ -168,6 +171,12 @@ class K64:
         """Kp/Kd fest vorgeben (fuer Parameterstudien). -1 = Firmware-Verhalten."""
         self.lib.sim_set_override(self.h, float(kp), float(kd))
 
+    def set_glaett(self, s_voll=-1.0):
+        """Lenk-Glaettung fest vorgeben: Sekunden von gerade bis voll eingeschlagen, 0 = aus,
+        -1 = Firmware-Verhalten (LENK_GLAETT_S bzw. Poti 2 mit DIP4)."""
+        if hasattr(self.lib, "sim_set_glaett"):
+            self.lib.sim_set_glaett(self.h, float(s_voll))
+
     def take_tx(self):
         n = self.lib.sim_take_tx(self.h, self._buf, len(self._buf))
         return self._buf.raw[:n]
@@ -198,4 +207,4 @@ ERSATZ_CONFIG = {"servo_center": 1355, "servo_left": 1740, "servo_right": 980,
                  "cam_timeout_ms": 150, "cam_line_lost_ms": 300, "kp": 2.0, "kd": 0.08,
                  "d_filter_hz": 8.0, "w_near": 0.5, "w_mid": 0.35, "w_far": 0.15,
                  "err_scale": 0.001, "tune_with_pot2": 1, "start_delay_ms": 1000,
-                 "loop_period_ms": 10, "status_period_ms": 100}
+                 "loop_period_ms": 10, "status_period_ms": 100, "glaett_s": 0.0, "glaett_max_s": 0.4}

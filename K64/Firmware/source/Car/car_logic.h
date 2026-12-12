@@ -74,6 +74,7 @@ typedef struct
     bool cam_fresh;    /* Kamera-Nachricht juenger als CAM_TIMEOUT_MS */
     bool line_ok;      /* gueltige Linie innerhalb CAM_LINE_LOST_MS */
     float steer_cmd;   /* Ausgang des Lenkreglers -1..1 */
+    float glaett_s;    /* Lenk-Glaettung: Zeit von gerade bis voll eingeschlagen, 0 = aus */
 } LogicIn;
 
 typedef struct
@@ -96,6 +97,7 @@ typedef struct
     StopReason stop;
     float thr;
     int32_t kal_us;
+    float servo_f;      /* zuletzt ausgegebener Servo-Puls (us), fuer die Lenk-Glaettung */
 } Logic;
 
 void logic_init(Logic *L, uint32_t now_ms);
@@ -106,7 +108,10 @@ uint16_t logic_steer_to_us(float u);  /* -1..1 (+ = rechts) -> Servo-Puls */
 uint16_t logic_thr_to_us(float thr);  /* 0..1 -> Fahrtregler-Puls */
 float logic_cam_error(const CamMsg *m);
 float logic_tune_factor(float pot);   /* 0..1 -> 0.5..2.0, Mitte = 1.0 */
+float logic_glaett_from_pot(float pot); /* 0..1 -> 0 (aus) .. LENK_GLAETT_MAX_S */
 float logic_pot_deadzone(float pot);  /* kleine Werte -> 0 */
+float logic_kd_factor(float pot);     /* 0..1 -> 0 (Linksanschlag) .. 2.0, Mitte = 1.0 */
+float logic_gas_fest_pot(void);       /* Poti-1-Wert fuer FAHR_GAS_FEST_US (POTI_LENKUNG) */
 CarMode logic_mode_from_dip(bool dip2, bool dip3);
 const char *logic_mode_name(CarMode m);
 const char *logic_run_name(RunState r);

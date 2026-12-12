@@ -69,7 +69,7 @@ python simulator.py --strecke acht --gas 0.4 --licht "alles zusammen"
 
 | Element | Wirkung |
 |---|---|
-| DIP 1–4 | wie am Board: DIP1 = Motor frei, DIP2/3 = Betriebsart (beide aus = FAHREN), DIP4 = Poti 2 verstellt Kd statt Kp |
+| DIP 1–4 | wie am Board: DIP1 = Motor frei, DIP2/3 = Betriebsart (beide aus = FAHREN), DIP4 = Poti 2 verstellt Kd statt Kp (der andere Wert bleibt erhalten) |
 | SW1 / SW2 | Start/Stopp bzw. Stopp. Beim Programmstart wird SW1 einmal automatisch gedrückt, das Auto fährt also nach etwa 4 s los. |
 | Poti 1 / Poti 2 | Gas bzw. Faktor für Kp (Mitte = 1,0) |
 | Strecke | **Beispiel** (die Beispielstrecke aus dem Regelwerk 2026/27 mit Start-/Ziellinie, Kreuzung, S-Kurven und Welle), Oval („0“), Acht („8“), Kurs, Kreis, Gerade, dazu deine eigenen Strecken |
@@ -136,7 +136,7 @@ Die Ansichten sind dieselben wie im Simulator. Die Verläufe zeigen hier die gan
 
 ### Aufnahmen vom echten Auto
 
-- **Aufnahme auf der SD-Karte der Kamera (seit 03.12.):** Mit `AUFNAHME = 1` legt `main.py` in FAHREN und LENKTEST auf der Karte `fahrten/auto_001`, `auto_002` … an, direkt in diesem Format. Standardmäßig ist die Aufnahme aus. Den Ordner mit dem Kartenleser auf den PC kopieren und öffnen: `python auswertung.py E:\fahrten\auto_001`. Anleitung zur Aufnahme: `K64/ANLEITUNG_K64.md`, Abschnitt 9.
+- **Aufnahme auf der SD-Karte der Kamera (seit 03.12.):** Mit `AUFNAHME` ≠ 0 legt `main.py` auf der Karte `fahrten/auto_001`, `auto_002` … an, direkt in diesem Format (Bilder als JPG, seit 08.12. in Unterordnern `t000`, `t001` …; `AUFNAHME = 4` nur während der Fahrt). Standardmäßig ist die Aufnahme aus. Den Ordner mit dem Kartenleser auf den PC kopieren und öffnen: `python auswertung.py E:\fahrten\auto_001`. Anleitung zur Aufnahme: `K64/ANLEITUNG_K64.md`, Abschnitt 9.
   - Jedes Bild wird mit der aktuellen `main.py` und den aufgezeichneten Parametern (`meta.json`) nachgerechnet. Am Anfang einer Aufnahme und nach Pausen können die Werte um ein paar Promille von den aufgezeichneten abweichen, weil die Kamera vorher schon eine Spurbreite gelernt hatte.
   - Der Lenk-Verlauf zeigt den Lenkbefehl des K64 aus seinen `$S`-Zeilen (10× pro Sekunde). Servo-Puls, Zustand und der Fehler `e` stehen im Textfeld.
   - In `bilder.csv` stehen außerdem `dauer_ms` (Rechenzeit der Kamera für das Bild) und `schreib_ms` (wie lange das Speichern des vorigen Bilds gedauert hat).
@@ -208,6 +208,7 @@ set NXPSIM_MAIN_PY=
 | In **engen Kurven** sprang „fern“ auf die Gegenseite der Kurve. | Jede Kante muss zur Zeile darunter passen. Fehlt eine Kante (die Innenkante verlässt das Bild), wird die Mitte aus der anderen Kante geschätzt, aber nur nahe der letzten guten Zeile (`HALB_MAX`). |
 | **Hintergrund (04.12., echtes Bild):** Hinter dem Ende der Papierstrecke hielt die Auswertung Türrahmen und Kisten für die Spur. Fährt das Auto aufs Papierende zu, sprang „fern“ auf bis zu ±460, dazu falsche Kreuzungen. Grund: Nach einer Lücke wuchs die Toleranz der Stetigkeitsprüfung immer weiter (4 + Abstand in Zeilen), und eine einzelne Kante reichte. | Nach einer Lücke geht es nur mit **beiden** Kanten weiter, höchstens 12 Pixel neben der geraden Fortsetzung (`NEUSTART_TOL`) und mit passender Breite (`NEUSTART_BREITE`). „fern“ bleibt dann ruhig (fällt auf „mitte“ zurück). Oval und Kurs unverändert, Acht fährt gleich gut, meldet aber kaum noch Kreuzungen (die kamen vorher oft durch Zufall zustande). |
 | In Kurven waren die Werte **zu klein**, weil die Zeile die Spur schräg schneidet und dadurch breiter misst. | Bezug ist die Spurbreite, die `main.py` auf Geraden **lernt**. |
+| **Echte Acht (08.12., Aufnahme):** An der X-förmigen Kreuzung folgte die Kette einer Randlinie in den Seitenarm; das Auto bog ab oder schlingerte. | **Kreuzungsmodus** in `main.py`: Enden die Randlinien beidseits mitten im Bild (oder knickt die letzte nach außen ab), sucht die Kamera den geraden Arm gegenüber und hält `nah`. Regressionstest: Fahrwerte gleich, „Kreuz“ jetzt an den echten Kreuzungen (Acht ca. 60, Regelwerk-Strecke ca. 70–85 Bilder je Lauf), nicht an der Ziellinie. |
 | Mit den genaueren Kamerawerten war **Kp = 1,2 zu schwach**: auf der Acht ist das Auto bei Gas 0,25 und 0,35 rausgeflogen. | `car_config.h`: **Kp = 2,0**. Bester Wert im Raster 1,6 / 2,0 / 2,5 mit Kd 0,08 / 0,15. Mit Poti 2 bleibt 1,0 bis 4,0 einstellbar. |
 | Der **Servo steht in den 0,6-m-Kurven am Anschlag** (−25°), schon bei 0,9 m/s. | Noch offen: echten Lenkeinschlag des M210R messen. Die engen Kurven begrenzen das Tempo. |
 | Die Kamera **unterschätzt Kurven** in der Ferne immer noch um etwa 25–30 %. Ursache: Fischauge und schräge Zeilen. | Noch offen: Auswertung auf dem Boden statt in Pixeln, sobald die Kamera kalibriert ist. Danach Kp neu bestimmen, weil die Werte dann größer werden. |
