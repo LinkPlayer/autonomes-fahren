@@ -5,6 +5,9 @@ aendert (im geschlossenen Kreis faehrt das Auto mit 2.0 sofort anders, dann sind
 
 Aufruf: python schatten_sim.py --strecke oval --gas 0.35 [--programm ../kamera/programm_v2.py] [--aus x.pkl]
 Bewegung fuer 2.0: wahr (aus der Fahrzeuglage) oder sensor (Gyro + Hall der Simulation).
+
+Wahrheit: 1.0 wird mit dem wahren Versatz in seinen Bildzeilen verglichen, 2.0 mit dem wahren Punkt der Spurmitte
+im Abstand nah/mitte/fern von der Hinterachse (so rechnet 2.0). Auf der Geraden ist beides gleich.
 """
 import argparse
 import copy
@@ -66,8 +69,9 @@ def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=
         n, g, w, q, kr, fl, st = P.verarbeite(buf, P.zeilen_scan_py, out2, st2[0], z2)
         st2[0] = st
         G = z2["g2"]
-        reihe.append(dict(g2=bool(g), w2=list(w), q2=q, aus2=G.ausreisser, pkt2=G.punkte_zuletzt,
-                          g1=erg1["gueltig"], w1=list(erg1["werte"])))
+        reihe.append(dict(g2=bool(g), w2=list(w), q2=q, aus2=getattr(G, "ausreisser", 0),
+                          pkt2=getattr(G, "punkte_zuletzt", 0), g1=erg1["gueltig"], w1=list(erg1["werte"]),
+                          pose=(x, y, psi)))
         return erg1
 
     sim.algo.bild = bild
@@ -75,7 +79,31 @@ def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=
     info = sim.bilder_info
     for r, b in zip(reihe, info):
         r.update(t_ms=b["t_ms"], wahr=[b["wahr_nah"], b["wahr_mitte"], b["wahr_fern"]], kreuzung=b["kreuzung"])
+    # Wahrheit fuer 2.0: Punkt der wahren Spurmitte im Abstand L von der Hinterachse (wie 2.0 ihn ausgibt)
+    if hasattr(P, "_abstaende_fuer"):
+        d, x_auto = P._abstaende_fuer(P.Y_NAH, P.Y_MITTE, P.Y_FERN, P.X_MITTE)
+        idx = None
+        for r in reihe:
+            idx = sim.strecke.naechster(r["pose"][0], r["pose"][1], idx_hint=idx).idx
+            w = []
+            for L in d:
+                z = wahrer_zielpunkt(sim.strecke, r["pose"], idx, L)
+                w.append(np.nan if z is None else (z[0] - x_auto) * 1000.0 / 255.0)
+            r["wahr_L"] = w
     return reihe, zus
+
+
+def wahrer_zielpunkt(strecke, pose, idx, L):
+    """Punkt der Mittellinie (eigener Ast, ab der naechsten Stelle vorwaerts) im Abstand L von der Hinterachse,
+    im Fahrzeugsystem (x rechts, y vor)."""
+    X, Y, psi = pose
+    s = strecke.naechster(X, Y, idx_hint=idx).s
+    for k in range(0, 800):
+        px, py, _ = strecke.punkt(s + 5.0 * k)
+        if math.hypot(px - X, py - Y) >= L:
+            dx, dy = px - X, py - Y
+            return (dx * math.sin(psi) - dy * math.cos(psi), dx * math.cos(psi) + dy * math.sin(psi))
+    return None
 
 
 def auswertung(reihe):
@@ -86,7 +114,7 @@ def auswertung(reihe):
             f = []
             werte = []
             for r in reihe:
-                wa = r["wahr"][i]
+                wa = r["wahr_L"][i] if (v == "2" and "wahr_L" in r) else r["wahr"][i]
                 g = r["g" + v]
                 x = r["w" + v][i] if g else np.nan
                 werte.append(x)
@@ -95,7 +123,7 @@ def auswertung(reihe):
             werte = np.array(werte, float)
             d = np.abs(np.diff(werte)) * 0.255
             d = d[np.isfinite(d)]
-            wahr = np.array([r["wahr"][i] for r in reihe], float)
+            wahr = np.array([r["wahr_L"][i] if (v == "2" and "wahr_L" in r) else r["wahr"][i] for r in reihe], float)
             beste = (0, -2.0)
             for lag in range(0, 10):
                 a1, a2 = werte[lag:], wahr[:len(wahr) - lag]

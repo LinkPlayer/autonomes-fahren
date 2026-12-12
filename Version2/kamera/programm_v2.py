@@ -86,18 +86,10 @@ def verarbeite(buf, scanner, out, start, zustand=None):
     (d_nah, d_mitte, d_fern), x_auto = _abstaende_fuer(g["Y_NAH"], g["Y_MITTE"], g["Y_FERN"], g["X_MITTE"])
     werte = []
     for d in (d_nah, d_mitte, d_fern):
-        x, _w = G.wert_bei(d)
-        if x is None:
-            werte.append(None)
-            continue
-        # Wie 1.0: Abstand des Punkts geradeaus (Fahrzeugmitte, Abstand d) zur Spurmitte, senkrecht zur
-        # Spur gemessen, in Promille der halben Spurbreite. In Kurven ist das kleiner als der seitliche
-        # Versatz (Faktor cos des Spurwinkels); so bleibt der Regler des K64 mit seinem Kp passend.
-        xa, _ = G.wert_bei(d - 20.0)
-        xb, _ = G.wert_bei(d + 20.0)
-        steig = (xb - xa) / 40.0 if (xa is not None and xb is not None) else 0.0
-        senkrecht = (x - x_auto) / (1.0 + steig * steig) ** 0.5
-        werte.append(int(max(-2000.0, min(2000.0, senkrecht * 1000.0 / SG.HALB))))
+        # Zielpunkt wie bei Pure Pursuit: Punkt der Spurmitte im Abstand d von der Hinterachse, seitlicher
+        # Versatz gegen die Fahrzeugmitte in Promille der halben Spurbreite. Auf der Geraden genau wie 1.0.
+        z = G.zielpunkt(d)
+        werte.append(None if z is None else int(max(-2000.0, min(2000.0, (z[0] - x_auto) * 1000.0 / SG.HALB))))
     # fehlende Werte wie in 1.0 von nah nach fern auffuellen
     for i in (1, 2):
         if werte[i] is None:
