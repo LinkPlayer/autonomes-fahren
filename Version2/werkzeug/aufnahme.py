@@ -62,8 +62,9 @@ class Aufnahme:
         return p
 
     def bild(self, idx):
-        """Graubild 320 x 240 (uint8) oder None."""
-        return cv2.imread(self.pfad(idx), cv2.IMREAD_GRAYSCALE)
+        """Graubild 320 x 240 (uint8) oder None (z. B. nach der Fahrt geloeschte Bilder)."""
+        p = self.pfad(idx)
+        return cv2.imread(p, cv2.IMREAD_GRAYSCALE) if os.path.exists(p) else None
 
     def werte(self, idx):
         """Was die Kamera live gemeldet hat: nah, mitte, fern (Promille), gueltig, flags, qualitaet."""
