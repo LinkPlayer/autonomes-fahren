@@ -88,19 +88,20 @@ def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=
             w = []
             for L in d:
                 z = wahrer_zielpunkt(sim.strecke, r["pose"], idx, L)
-                w.append(np.nan if z is None else (z[0] - x_auto) * 1000.0 / 255.0)
+                w.append(np.nan if z is None else max(-2000.0, min(2000.0, (z[0] - x_auto) * 1000.0 / 255.0)))
             r["wahr_L"] = w
     return reihe, zus
 
 
-def wahrer_zielpunkt(strecke, pose, idx, L):
+def wahrer_zielpunkt(strecke, pose, idx, L, faktor=1.2):
     """Punkt der Mittellinie (eigener Ast, ab der naechsten Stelle vorwaerts) im Abstand L von der Hinterachse,
-    im Fahrzeugsystem (x rechts, y vor)."""
+    im Fahrzeugsystem (x rechts, y vor). Wie im Spurmodell: gesucht wird bis zur Bogenlaenge faktor * L, in
+    engen Kurven ist es sonst der Punkt dort (sonst laege "fern" auf der anderen Seite des Ovals)."""
     X, Y, psi = pose
     s = strecke.naechster(X, Y, idx_hint=idx).s
     for k in range(0, 800):
         px, py, _ = strecke.punkt(s + 5.0 * k)
-        if math.hypot(px - X, py - Y) >= L:
+        if math.hypot(px - X, py - Y) >= L or 5.0 * k >= faktor * L:
             dx, dy = px - X, py - Y
             return (dx * math.sin(psi) - dy * math.cos(psi), dx * math.cos(psi) + dy * math.sin(psi))
     return None
@@ -121,9 +122,10 @@ def auswertung(reihe):
                 if g and np.isfinite(wa):
                     f.append(abs(x - wa) * 0.255)
             werte = np.array(werte, float)
-            d = np.abs(np.diff(werte)) * 0.255
-            d = d[np.isfinite(d)]
             wahr = np.array([r["wahr_L"][i] if (v == "2" and "wahr_L" in r) else r["wahr"][i] for r in reihe], float)
+            # Spruenge des FEHLERS von Bild zu Bild (die Wahrheit selbst aendert sich in Kurven schnell)
+            d = np.abs(np.diff(werte - wahr)) * 0.255
+            d = d[np.isfinite(d)]
             beste = (0, -2.0)
             for lag in range(0, 10):
                 a1, a2 = werte[lag:], wahr[:len(wahr) - lag]
@@ -132,8 +134,8 @@ def auswertung(reihe):
                     rr = np.corrcoef(a1[ok], a2[ok])[0, 1]
                     if rr > beste[1]:
                         beste = (lag, rr)
-            erg["%s_%s" % (v, name)] = dict(fehler_median=float(np.median(f)) if f else None,
-                                            fehler_p95=float(np.percentile(f, 95)) if f else None,
+            erg["%s_%s" % (v, name)] = dict(fehler_median=float(np.median(f)) if f else float("nan"),
+                                            fehler_p95=float(np.percentile(f, 95)) if f else float("nan"),
                                             spruenge_25=int(np.sum(d > 25)), verzug_bilder=beste[0],
                                             ungueltig=int(sum(1 for r in reihe if not r["g" + v])))
     return erg
@@ -152,8 +154,9 @@ def main():
     erg = auswertung(reihe)
     print("%s gas %.2f, %d Bilder (1.0 faehrt, e_mit %.0f mm)" % (a.strecke, a.gas, len(reihe), zus["abweichung_mittel_mm"]))
     print("%-9s %14s %14s %10s %8s %9s" % ("", "Fehler Median", "Fehler 95 %", "Spr.>25mm", "Verzug", "ungueltig"))
+    print("(Spruenge: Fehler aendert sich von Bild zu Bild um mehr als 25 mm)")
     for k, d in erg.items():
-        print("%-9s %12.1f mm %12.1f mm %10d %6d B %9d" % (k, d["fehler_median"] or -1, d["fehler_p95"] or -1,
+        print("%-9s %12.1f mm %12.1f mm %10d %6d B %9d" % (k, d["fehler_median"], d["fehler_p95"],
                                                           d["spruenge_25"], d["verzug_bilder"], d["ungueltig"]))
     if a.aus:
         with open(a.aus, "wb") as f:
