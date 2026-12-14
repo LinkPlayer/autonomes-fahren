@@ -11,9 +11,11 @@ Dateien auf die Kamera (alle in denselben Ordner wie main.py):
 Zurueck zu 1.0: kamera_1.py wieder als main.py speichern.
 
 Erster Test ohne Strecke: Auto auf die Papierstrecke stellen (Raeder in der Luft, Regler-Stecker ab), mit der IDE
-starten. Im Terminal stehen dann jede Sekunde die Bilder/s (wie bei 1.0) und alle 50 Bilder die Rechenzeit von 1.0
-und 2.0. Mit 1.0 allein schafft die Kamera ca. 45 Bilder/s. Faellt sie mit 2.0 unter ca. 25 Bilder/s, muss 2.0 erst
-schneller werden (siehe Version2/README.md).
+starten (MODUS = "schatten": 1.0 lenkt, 2.0 rechnet mit). Im Terminal stehen jede Sekunde die Bilder/s (wie bei 1.0)
+und alle 50 Bilder die Rechenzeit von 1.0 und 2.0. Im Bild der IDE malt 2.0 die erwarteten Randlinien gestrichelt und
+die drei Zielpunkte als Kreuze: Sie sollen auf den Kanten bzw. der Spurmitte liegen. Mit 1.0 allein schafft die Kamera
+ca. 45 Bilder/s. Faellt sie mit 2.0 unter ca. 25 Bilder/s, muss 2.0 erst schneller werden (Version2/README.md).
+Erst wenn das passt: MODUS = "fahren".
 """
 import math
 import time
@@ -21,8 +23,14 @@ import time
 import kamera_1 as M1
 import v2
 
-# Tempo des Autos bei FAHR_GAS_FEST_US (ESC 1070 us), mm/s. BITTE MESSEN (z. B. Zeit fuer 3 m Gerade): In der
-# Simulation geht es mit 15 % Fehler gut, mit 35 % Fehler kann das Modell die Spur verlieren.
+# "schatten": 1.0 lenkt wie bisher (der K64 bekommt die Werte von 1.0), 2.0 rechnet nur mit: Rechenzeit messen,
+#             in der IDE ansehen, ob das Modell zur Spur passt. Fuer die ersten Tests.
+# "fahren":   2.0 lenkt.
+MODUS = "schatten"
+ZEICHNEN_V2 = True                    # Modell ins Bild malen (nur mit IDE und wenn dabei nicht aufgenommen wird)
+
+# Tempo des Autos bei FAHR_GAS_FEST_US (ESC 1070 us), mm/s, ungefaehr. Das Spurmodell schaetzt beim Fahren selbst,
+# wie weit diese Annahme daneben liegt (Tempo-Faktor in der Zeitausgabe). Trotzdem bitte grob messen (Zeit fuer 3 m).
 TEMPO_MM_S = 500.0
 LENK_MAX_GRAD = 35.0                  # Radeinschlag bei SERVO_LINKS / SERVO_RECHTS (Geodreieck, 30.11.)
 SERVO_MITTE, SERVO_LINKS, SERVO_RECHTS = 1355, 1740, 980
@@ -66,11 +74,19 @@ def bewegung():
         winkel = -LENK_MAX_GRAD * (SERVO_MITTE - s) / (SERVO_MITTE - SERVO_RECHTS)
     ds = TEMPO_MM_S * time.ticks_diff(jetzt, alt) / 1000.0
     dpsi = ds * math.tan(winkel * v2.GRAD) / RADSTAND_MM
-    # Unsicherheit: Tempo nur angenommen, Lenkung mit Spiel und 0,1 s alt
-    return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.3 * ds + 1.0, "sigma_dpsi_rad": 0.3 * abs(dpsi) + 0.01}
+    # Das Tempo ist nur angenommen: das Spurmodell schaetzt den Faktor (wahres / angenommenes Tempo) selbst und
+    # rechnet Weg und Drehung damit hoch. Uebrig bleibt die Unsicherheit der Lenkung (Spiel, Status 0,1 s alt).
+    return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.05 * ds + 0.5, "sigma_dpsi_rad": 0.2 * abs(dpsi) + 0.005,
+            "tempo_geschaetzt": True, "dpsi_aus_tempo": True}
 
 
 ZEIT_AUSGEBEN = True                  # alle 50 Bilder: Rechenzeit von 1.0 und 2.0 im Terminal der IDE
+_zeichnen = False
+try:
+    import omv
+    _zeichnen = ZEICHNEN_V2 and omv.debug_mode() is True and not M1.AUFNAHME_MIT_IDE
+except Exception:
+    pass
 _zeit = {"n": 0, "ges": 0, "eins": 0}
 _verarbeite_1 = M1.verarbeite
 
@@ -92,13 +108,20 @@ def verarbeite(buf, scanner, out, start, zustand=None):
     erg = v2.verarbeite(M1, buf, scanner, out, start, zustand)
     _zeit["ges"] += time.ticks_diff(time.ticks_us(), t0)
     _zeit["n"] += 1
+    if _zeichnen:
+        v2.zeichne(buf, M1.W, M1.H, zustand)
     if ZEIT_AUSGEBEN and _zeit["n"] >= 50:
         n = _zeit["n"]
         G = zustand.get("g2")
-        print("Rechenzeit pro Bild: gesamt %.1f ms, davon 1.0 %.1f ms, Spurmodell + Kantensuche %.1f ms (%s, %d Kanten)" % (
-            _zeit["ges"] / 1000.0 / n, _zeit["eins"] / 1000.0 / n, (_zeit["ges"] - _zeit["eins"]) / 1000.0 / n,
-            "gezielt" if zustand.get("gezielt") else "Scanner", G.angenommen if G else 0))
+        gr = G.groessen() if G else None
+        print("%s: Rechenzeit pro Bild %.1f ms (1.0 %.1f ms, Spurmodell + Kantensuche %.1f ms), %s, %d Kanten%s" % (
+            MODUS, _zeit["ges"] / 1000.0 / n, _zeit["eins"] / 1000.0 / n, (_zeit["ges"] - _zeit["eins"]) / 1000.0 / n,
+            "gezielt" if zustand.get("gezielt") else "Scanner", G.angenommen if G else 0,
+            (", d %.0f mm, Richtung %.1f Grad, Tempo-Faktor %.2f" % (gr["d_mm"], gr["th_grad"], gr["tempo_faktor"]))
+            if gr else ", keine Spur"))
         _zeit["n"] = _zeit["ges"] = _zeit["eins"] = 0
+    if MODUS != "fahren":
+        return zustand["erg1"]          # Schattenbetrieb: der K64 bekommt die Werte von 1.0
     return erg
 
 

@@ -36,6 +36,8 @@ class Bewegung:
     """Bewegung des Autos seit dem letzten Kamerabild fuer 2.0, aus verschiedenen Quellen:
     wahr    genau aus der Fahrzeuglage der Simulation
     sensor  Gyro der Simulation (mit Rauschen und Nullpunktfehler) + Tempo (Platzhalter fuer Hall-Sensoren)
+    gyro    Gyro der Simulation fuer die Drehung, die Strecke aber nur aus dem angenommenen Tempo (Gyro am K64,
+            noch keine Hall-Sensoren)
     k64     was die Kamera heute schon bekommt: Servo-Wert aus dem $S-Status (10x/s, ca. 0,1 s alt),
             Lenkwinkel wie beim echten Auto (35 Grad bei 385 us), Fahrradmodell, Tempo nur angenommen
     ohne    keine Angabe (das Modell weiss nur, dass sich etwas bewegt)"""
@@ -58,6 +60,12 @@ class Bewegung:
             x0, y0, p0 = alt_pose
             return {"ds_mm": math.hypot(x - x0, y - y0), "dpsi_rad": psi - p0}
         takt = [w for w in sim.takt if alt_t < w["t_ms"] <= t]
+        if self.art == "gyro":
+            faehrt = bool(sim.takt) and sim.takt[-1]["run"] == 3
+            dpsi = sum(math.radians(w["gyro_gps"]) * 0.010 for w in takt)
+            ds = self.tempo * (t - alt_t) / 1000.0 if faehrt else 0.0
+            return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.05 * ds + 0.5,
+                    "sigma_dpsi_rad": 0.03 * abs(dpsi) + 0.002, "tempo_geschaetzt": True}
         if self.art == "sensor":
             dpsi = sum(math.radians(w["gyro_gps"]) * 0.010 for w in takt)
             ds = sum(w["v"] * 10.0 for w in takt)
@@ -75,8 +83,10 @@ class Bewegung:
         d = LENK_MAX_GRAD * (servo - 1355.0) / 385.0 if servo >= 1355 else -LENK_MAX_GRAD * (1355.0 - servo) / 375.0
         ds = self.tempo * (t - alt_t) / 1000.0
         dpsi = ds * math.tan(math.radians(d)) / RADSTAND_MM
-        return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.3 * ds + 1.0,
-                "sigma_dpsi_rad": 0.3 * abs(dpsi) + 0.01}
+        # Tempo nur angenommen: das Modell schaetzt den Faktor selbst (tempo_geschaetzt); die Unsicherheit hier ist
+        # nur noch die der Lenkung (Winkel-Annahme, Spiel, Status 0,1 s alt)
+        return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.05 * ds + 0.5,
+                "sigma_dpsi_rad": 0.2 * abs(dpsi) + 0.005, "tempo_geschaetzt": True, "dpsi_aus_tempo": True}
 
 
 def lauf(strecke, gas, dauer=30.0, programm=PROGRAMM_2, bewegung="wahr", kamera=KAMERA_JSON, seed=1,
@@ -186,7 +196,7 @@ def main():
     ap.add_argument("--gas", type=float, default=0.35)
     ap.add_argument("--dauer", type=float, default=30.0)
     ap.add_argument("--programm", default=PROGRAMM_2)
-    ap.add_argument("--bewegung", default="wahr", choices=("wahr", "sensor", "k64", "ohne"))
+    ap.add_argument("--bewegung", default="wahr", choices=("wahr", "sensor", "gyro", "k64", "ohne"))
     ap.add_argument("--tempo", type=float, default=None, help="k64: angenommenes Tempo (mm/s)")
     ap.add_argument("--aus", default="")
     a = ap.parse_args()

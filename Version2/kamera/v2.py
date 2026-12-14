@@ -74,31 +74,53 @@ def zusammenhang(kanten, schritt):
     aus den Nachbarkanten derselben Seite) oder None."""
     erg = []
     cos_knick = math.cos((KNICK_GRAD) * GRAD)
+    b2 = KNICK_BASIS * KNICK_BASIS
+    h2 = (0.5 * KNICK_BASIS) * (0.5 * KNICK_BASIS)
+    s2 = SPRUNG_MM * SPRUNG_MM
     for seite in (-1, 1):
         pts = sorted([k for k in kanten if k[2] == seite], key=lambda k: -k[3])     # nah -> fern
         n = len(pts)
+        xs = [k[0] for k in pts]
+        ys = [k[1] for k in pts]
         # Abschnitte ohne Luecke und ohne Sprung
         abschnitt = [0] * n
         for i in range(1, n):
             a, b = pts[i - 1], pts[i]
             luecke = (a[3] - b[3]) // schritt - 1
-            neu = luecke > LUECKE_ZEILEN or (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 > SPRUNG_MM * SPRUNG_MM
+            dx, dy = a[0] - b[0], a[1] - b[1]
+            neu = luecke > LUECKE_ZEILEN or dx * dx + dy * dy > s2
             abschnitt[i] = abschnitt[i - 1] + (1 if neu else 0)
         # Richtung je Kante aus Nachbarn im selben Abschnitt (mindestens KNICK_BASIS mm vor und zurueck)
         vor = [None] * n
         nach = [None] * n
         for i in range(n):
-            p = pts[i]
+            px, py, ab = xs[i], ys[i], abschnitt[i]
             j = i
-            while j > 0 and abschnitt[j - 1] == abschnitt[i] and (pts[j][0] - p[0]) ** 2 + (pts[j][1] - p[1]) ** 2 < KNICK_BASIS ** 2:
+            dd_j = 0.0
+            while j > 0 and abschnitt[j - 1] == ab:
+                dx, dy = xs[j] - px, ys[j] - py
+                dd_j = dx * dx + dy * dy
+                if dd_j >= b2:
+                    break
                 j -= 1
+            if j != i:
+                dx, dy = xs[j] - px, ys[j] - py
+                dd_j = dx * dx + dy * dy
             k = i
-            while k < n - 1 and abschnitt[k + 1] == abschnitt[i] and (pts[k][0] - p[0]) ** 2 + (pts[k][1] - p[1]) ** 2 < KNICK_BASIS ** 2:
+            dd_k = 0.0
+            while k < n - 1 and abschnitt[k + 1] == ab:
+                dx, dy = xs[k] - px, ys[k] - py
+                dd_k = dx * dx + dy * dy
+                if dd_k >= b2:
+                    break
                 k += 1
-            if (pts[j][0] - p[0]) ** 2 + (pts[j][1] - p[1]) ** 2 >= (0.5 * KNICK_BASIS) ** 2:
-                vor[i] = _richtung(pts[j], p)
-            if (pts[k][0] - p[0]) ** 2 + (pts[k][1] - p[1]) ** 2 >= (0.5 * KNICK_BASIS) ** 2:
-                nach[i] = _richtung(p, pts[k])
+            if k != i:
+                dx, dy = xs[k] - px, ys[k] - py
+                dd_k = dx * dx + dy * dy
+            if dd_j >= h2:
+                vor[i] = _richtung(pts[j], pts[i])
+            if dd_k >= h2:
+                nach[i] = _richtung(pts[i], pts[k])
         # verbunden: erster Abschnitt bis zum ersten Knick, und nur wenn er nah am Auto beginnt
         getrennt_ab = n if (n and pts[0][1] <= NAH_MM) else 0
         for i in range(getrennt_ab):
@@ -125,7 +147,7 @@ def zusammenhang(kanten, schritt):
 def verarbeite(M1, buf, scanner, out, start, zustand):
     """Ein Bild auswerten: 1.0 (Scanner, Kreuzung, Ziellinie, "neben der Strecke") + Spurmodell.
     M1 = Modul von 1.0 (Einstellungen werden dort gelesen). zustand["bewegung"] (falls gesetzt) = Bewegung seit dem
-    letzten Bild: {"ds_mm", "dpsi_rad"[, "sigma_ds_mm", "sigma_dpsi_rad"]}.
+    letzten Bild: {"ds_mm", "dpsi_rad"[, "sigma_ds_mm", "sigma_dpsi_rad", "tempo_geschaetzt", "dpsi_aus_tempo"]}.
     -> wie 1.0: (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
     if "g2" not in zustand:
         zustand["g2"] = SM.Spurmodell()
@@ -136,7 +158,8 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     bew = zustand.pop("bewegung", None)
     if bew:
         G.vorhersagen(float(bew.get("ds_mm", 0.0)), float(bew.get("dpsi_rad", 0.0)),
-                      bew.get("sigma_ds_mm"), bew.get("sigma_dpsi_rad"))
+                      bew.get("sigma_ds_mm"), bew.get("sigma_dpsi_rad"),
+                      bool(bew.get("tempo_geschaetzt", False)), bool(bew.get("dpsi_aus_tempo", False)))
     else:
         G.vorhersagen(None, None)
     kanten = None
@@ -170,6 +193,60 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     if not gueltig:
         werte = [0, 0, 0]
     zustand["v1"] = (g1, w1)          # Werte von 1.0 zum Vergleichen
+    zustand["erg1"] = (n, g1, w1, q1, kr1, fl1, st1)      # ganzes Ergebnis von 1.0 (Schattenbetrieb auf der Kamera)
     flags = (1 if gueltig else 0) | (fl1 & 6)
     qualitaet = min(100, G.angenommen)
     return n, gueltig, werte, qualitaet, kr1, flags, st1
+
+
+def _linie(buf, w, h, x0, y0, x1, y1, muster):
+    """Linie ins Graubild (Bresenham). muster: Folge von Grauwerten, wird entlang der Linie wiederholt."""
+    x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
+    dx, dy = abs(x1 - x0), -abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx + dy
+    i = 0
+    for _ in range(2000):
+        if 0 <= x0 < w and 0 <= y0 < h:
+            buf[y0 * w + x0] = muster[i % len(muster)]
+        i += 1
+        if x0 == x1 and y0 == y1:
+            break
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+def zeichne(buf, w, h, zustand):
+    """Spurmodell ins Kamerabild malen (fuer die IDE): erwartete Randlinien gestrichelt schwarz-weiss, Zielpunkte als
+    schwarze Kreuze. Nur zum Ansehen, nach der Auswertung; nie, wenn das Bild aufgenommen wird."""
+    G = zustand.get("g2")
+    if G is None or G.q is None:
+        return
+    muster = (0, 0, 255, 255)
+    linien = KS.randlinien(G)
+    for seite in (-1, 1):
+        pts = linien[seite]
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            if a is None or b is None:
+                continue
+            if not (-50 < a[0] < w + 50 and -50 < a[1] < h + 50):
+                continue
+            _linie(buf, w, h, a[0], a[1], b[0], b[1], muster)
+    from boden import bild
+    for L in ZIEL_MM:
+        z = G.zielpunkt(L)
+        if z is None:
+            continue
+        p = bild(z[0], z[1])
+        if p is None:
+            continue
+        u, v = int(p[0]), int(p[1])
+        _linie(buf, w, h, u - 4, v, u + 4, v, (0,))
+        _linie(buf, w, h, u, v - 4, u, v + 4, (0,))
