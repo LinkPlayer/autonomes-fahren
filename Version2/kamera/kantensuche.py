@@ -36,12 +36,13 @@ def randlinien(modell):
     kurve = modell._kurve(q, u0, True) if hasattr(modell, "_kurve") else SM.abtasten(q, u0, True)
     xs, ys, ths = kurve[0], kurve[1], kurve[2]
     P = modell.P
+    s_best = getattr(modell, "s_bestaetigt", 1e9)      # dahinter nur hochgerechnet: Fenster weiter
     erg = {-1: [], 1: []}
     n = int(S_BIS / SM.SCHRITT)
     for i in range(0, n + 1):
         nx, ny = math.cos(ths[i]), -math.sin(ths[i])
         H = SM._jacobi(kurve, i, 0.0) if i < SM.M else SM._jacobi(kurve, i - 1, 1.0)
-        sq = math.sqrt(max(0.0, SM._quad(H, P)))
+        sq = math.sqrt(max(0.0, SM._quad(H, P)) + SM.spielraum(i * SM.SCHRITT - s_best) ** 2)
         for seite in (-1, 1):
             b = bild(xs[i] + seite * SM.HALB * nx, ys[i] + seite * SM.HALB * ny)
             erg[seite].append(None if b is None else (b[0], b[1], sq))

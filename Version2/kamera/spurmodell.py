@@ -79,6 +79,9 @@ RICHTUNG_GRAD = 30.0         # Die Linie einer Kante (aus den Nachbarkanten) lae
                              # Kanten ohne Verbindung zum Auto (hinter Luecke, Sprung oder Knick) brauchen diese
                              # Richtung, bei verbundenen genuegt es, wenn sie nicht dagegen spricht ...
 GETRENNT_SIGMA = 60.0        # ... und das Modell dort nicht voellig unsicher ist (Vorhersage auf 60 mm)
+KAP_UNBESTAETIGT = 2.0 / 1000.0  # Hinter den zuletzt angenommenen Kanten ist die Spur nur hochgerechnet: So stark
+                             # kann sie dort unerwartet biegen (1/mm, ca. eine Kurve R 47,5 cm). Daraus ein seitlicher
+                             # Spielraum 0,5 * k * s^2 fuer die Ausreisser-Pruefung und die Suchfenster.
 KAP_MAX = 1.0 / 280.0        # engste Kurve: R 47,5 cm, die "Welle" im Regelwerk (+-4,5 cm, 75 cm lang) hat R 32 cm
 KAP_VORWISSEN = 3.0 / 1000.0 # schwaches Vorwissen "eher gerade" (1 Sigma, 1/mm) fuer jede Stuetzstelle: wo das Bild
                              # nichts sagt (weit voraus, hinter dem Bildrand), wird die Spur gerade statt zur Spirale
@@ -109,6 +112,11 @@ def sigma_system(y):
     """Fehler, der fuer alle Kanten eines Bilds aehnlich ist und sich nicht herausmittelt (Kalibrierung,
     Geometrie-Tabelle, Kamera-Mast schwankt, Spur nicht ganz so wie das Modell): fuer die Ausreisser-Pruefung."""
     return 8.0 + 0.015 * y
+
+
+def spielraum(s_hinter):
+    """Seitlicher Spielraum (mm) einer Vorhersage s_hinter mm hinter den zuletzt bestaetigten Kanten."""
+    return 0.5 * KAP_UNBESTAETIGT * s_hinter * s_hinter if s_hinter > 0.0 else 0.0
 
 
 N_EFF = 30                   # so viel Information wie hoechstens 30 unabhaengige Kanten pro Bild (die Fehler
@@ -356,6 +364,7 @@ class Spurmodell:
         self.merken = False          # True: Kanten des letzten Bilds mit Entscheidung merken (zum Ansehen am PC)
         self.letzte_kanten = []
         self._kurve_merk = None      # (q, u, ableitung, kurve) der letzten Abtastung
+        self.s_bestaetigt = 0.0      # bis hierhin (mm entlang der Spur ab Fusspunkt) passten zuletzt Kanten
 
     def _kurve(self, q, u, ableitung):
         """abtasten() mit Merker: Pro Bild braucht es dieselbe Kurve mehrmals (Ende des Updates -> Vorhersage im
@@ -459,6 +468,7 @@ class Spurmodell:
         self.q = neu
         self.P = Pn
         self.u = u + s_f
+        self.s_bestaetigt = max(0.0, self.s_bestaetigt - s_f)
         # an Stuetzstellen vorbeigefahren: vorne weg, hinten eine neue (Kruemmung wie die letzte, unsicher)
         while self.u >= KNOTEN_MM:
             self._schieben(1)
@@ -564,6 +574,7 @@ class Spurmodell:
             bd = [0.0] * n
             ok = aus = 0
             summe = 0.0
+            s_best = 0.0
             merken = self.merken and it == iterationen - 1
             if merken:
                 self.letzte_kanten = []
@@ -596,6 +607,8 @@ class Spurmodell:
                     hph = _quad(H, P0, nz)
                     hph_merk[j_kante] = hph
                 S = hph + sm * sm + sy * sy
+                s_kante = (i + f) * SCHRITT
+                S_pruef = S + spielraum(s_kante - self.s_bestaetigt) ** 2
                 if scanner_seiten and it >= 2:
                     grenze = 120.0 * 120.0 if it < iterationen - 1 else 60.0 * 60.0
                     if r * r > grenze:
@@ -603,7 +616,7 @@ class Spurmodell:
                         if merken:
                             self.letzte_kanten.append((ex, ey, 9, r))   # 9 = abgelehnt
                         continue
-                elif (r * r > GATE * GATE * S or abs(r) > R_MAX
+                elif (r * r > GATE * GATE * S_pruef or abs(r) > R_MAX
                       or (richtung is not None and not _passt_richtung(kurve, i, f, richtung, cos_richtung))
                       or (not verbunden and (richtung is None or hph > GETRENNT_SIGMA ** 2))):
                     aus += 1
@@ -624,6 +637,8 @@ class Spurmodell:
                             Aa[c] += ha * H[c]
                         bd[a] += ha * r
                 ok += 1
+                if s_kante > s_best:
+                    s_best = s_kante
                 summe += r * r
             c = 1.0 if ok <= N_EFF else N_EFF / float(ok)
             A = [[L0[a][k] + c * Ad[a][k] for k in range(n)] for a in range(n)]
@@ -659,10 +674,13 @@ class Spurmodell:
             dzn = [-sum(Ainv[a][k] * b[k] for k in range(n)) for a in range(n)]
             q = [q[k] + dzn[k] * SKALA[k] for k in range(n)]
             self.angenommen, self.abgelehnt = ok, aus
+            s_best_iter = s_best
             self.rms = math.sqrt(summe / ok) if ok else 0.0
         q[I_TEMPO] = min(TEMPO_GRENZEN[1], max(TEMPO_GRENZEN[0], q[I_TEMPO]))
         self.q = q
         self.P = Ainv if A is not None else P0        # Inverse von A aus der letzten Iteration
+        if A is not None and self.angenommen >= MIN_KANTEN:
+            self.s_bestaetigt = s_best_iter
         self.tempo_faktor = q[I_TEMPO]
         self.sigma_tempo = math.sqrt(self.P[I_TEMPO][I_TEMPO]) * SKALA[I_TEMPO]
         self.ausreisser += self.abgelehnt

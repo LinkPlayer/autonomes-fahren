@@ -34,6 +34,8 @@ Die Stützstellen liegen **fest am Boden**, wie Markierungen auf der Strecke. Pr
    - sie weiter weg liegt, als Modell und Messung zusammen erklären können (3 Sigma),
    - ihre Linie quer zur Spur läuft (Rand einer Kreuzung, Seitenarm),
    - oder sie hinter einer Lücke, einem Sprung oder einem Knick liegt und nicht genau zur Vorhersage passt (andere Seite des Ovals, Spur nach einer Kreuzung).
+
+   Hinter der fernsten Kante, die im letzten Bild gepasst hat, ist die Vorhersage nur hochgerechnet. Dort gibt die Prüfung (und das Suchfenster) mehr Spielraum, so viel wie eine unerwartete Kurve R 47,5 cm seitlich ausmacht. Sonst hielt das Modell an einer falschen Hochrechnung fest und warf die echten Kanten weg (seit 14.12.).
 4. **Verbessern:** Die übrigen Kanten verschieben das Modell (iteriertes Kalman-Update). Dabei passt auch der Tempo-Faktor sich an: Rutschen die Kanten schneller durchs Bild als vorhergesagt, fährt das Auto schneller als angenommen.
 
    Vorwissen dabei:
@@ -59,7 +61,7 @@ Aus 1.0 bleibt alles andere:
 | Spur verlassen (12 Fälle) | 0 | 0 |
 | Rucke > 100 µs pro Fahrt | 1–9 | **0** |
 | Abstand zur Mitte im Mittel | 27–51 mm | **13–26 mm** |
-| größter Abstand | 48–116 mm | 37–48 mm (Ausnahme unten) |
+| größter Abstand | 48–116 mm | 37–49 mm (Ausnahme unten) |
 | Kamerafehler nah / mitte / fern (Median) | 3–11 / 6–31 / 8–212 mm | 1–3 / 1–2 / 3–4 mm |
 
 **Schattenbetrieb** (1.0 lenkt, 2.0 rechnet auf denselben Bildern mit). Die Bewegung kommt wie oben aus Servo und angenommenem Tempo. Fehler gegen die Wahrheit der Simulation, Gas 0,35, Median / 95 %:
@@ -104,7 +106,8 @@ In `auto_002` folgt das Modell dort dem Außenrand und dem Rand der Insel. Das s
 **Rechnen auf der Kamera:** MicroPython rechnet mit 32-Bit-Zahlen statt 64 wie der PC. Nachgerechnet mit 32 Bit: Die Matrix-Inverse im Kalman-Update bleibt genau genug (Fehler im Median 1 zu 10 Millionen, höchstens 1,5 zu 100 000).
 
 **Noch nicht gut:**
-- Beispielstrecke, Gas 0,45: Auf die „Welle“ folgt eine S-Kurve. Je nach kleinen Unterschieden (Zufallszahlen der Simulation, Rundung in der Kantensuche) ist der größte Abstand dort 39 mm oder ca. 100 mm (etwa jeder dritte Lauf). Ursache: Kurz nach der Welle sieht die Kamera nur 40–60 cm weit. Das Modell verlängert die Linkskurve der Welle zu weit, sucht die Kanten deshalb an der falschen Stelle und findet die echte Spur erst spät. Raus fährt es nie; 1.0 liegt dort bei 103 mm.
+- Beispielstrecke, Gas 0,45: Auf die „Welle“ folgt eine S-Kurve. Je nach kleinen Unterschieden (Zufallszahlen der Simulation, Rundung in der Kantensuche) war der größte Abstand dort 39 mm oder ca. 100 mm (etwa jeder dritte Lauf). Ursache: Das Modell verlängerte die Linkskurve der Welle zu weit und warf die echten Kanten dahinter als Ausreißer weg. Mit dem Spielraum hinter der fernsten passenden Kante (siehe oben) noch 1 von 9 Läufen mit ca. 105 mm. Raus fährt es dort bei 30 Bilder/s nie; 1.0 liegt dort bei 103 mm.
+- Die Welle in der Simulation (2 Schwingungen auf 1,5 m, R 32 cm) ist aus dem Bild im Regelwerk geschätzt. Ist sie in echt sanfter, ist das Problem kleiner.
 
 ## Was du ohne Strecke tun kannst
 
@@ -122,7 +125,7 @@ In `auto_002` folgt das Modell dort dem Außenrand und dem Rand der Insel. Das s
    - Schick mir die Terminal-Ausgabe und ein Bildschirmfoto. Mit 1.0 allein schafft die Kamera ca. 45 Bilder/s.
    - Wie viele Bilder/s reichen? In der Simulation (Kamera sonst 30 Bilder/s, 35 ms Verzug):
      - 20 Bilder/s mit 60 ms Verzug: genauso gut.
-     - 15 Bilder/s mit 80 ms Verzug: bleibt in der Spur, bei Gas 0,45 aber unruhiger (größter Abstand bis 85 mm).
+     - 15 Bilder/s mit 80 ms Verzug: Oval, Kurs, Acht bleiben in der Spur (größter Abstand bis 85 mm), auf der Beispielstrecke bei Gas 0,45 fährt das Auto an der Welle raus. Also mindestens ca. 20 Bilder/s anpeilen, sonst langsamer fahren.
    - Ist die Kamera zu langsam, gibt es einen schnellen Hebel: `ITER = 1` in `spurmodell.py` (eine statt zwei Iterationen). Das spart ca. 25 % der Rechenzeit von 2.0. In der Simulation fast gleich gut, nur Beispielstrecke Gas 0,25 einmal 70 statt 48 mm. Nicht zusätzlich `KANTEN_MAX` senken: mit 40 Kanten und einer Iteration fuhr das Auto an der Welle einmal raus.
 3. **Tempo grob messen** bei der festen Gas-Stellung (`FAHR_GAS_FEST_US` 70 = 1070 µs): Zeit für 3 m Gerade. Den Wert in `main_v2.py` bei `TEMPO_MM_S` eintragen. Das Modell gleicht bis ca. 35 % Fehler selbst aus, ein guter Startwert hilft trotzdem.
 4. **Schaltplan des Boards ansehen:** An welchen Pins hängen Gyro U27 (FXAS21002C) und U5 (FXOS8700CQ)? Laut K64-Datenblatt kommen für I2C0 u. a. PTB2/PTB3, PTD8/PTD9 und PTE24/PTE25 in Frage; PTB0/PTB1 sind bei uns Analog-Eingänge (Strom der H-Brücke). Erst mit den Pins schreibe ich den Treiber. Die Pins nicht durch Ausprobieren suchen.
