@@ -74,31 +74,53 @@ def zusammenhang(kanten, schritt):
     aus den Nachbarkanten derselben Seite) oder None."""
     erg = []
     cos_knick = math.cos((KNICK_GRAD) * GRAD)
+    b2 = KNICK_BASIS * KNICK_BASIS
+    h2 = (0.5 * KNICK_BASIS) * (0.5 * KNICK_BASIS)
+    s2 = SPRUNG_MM * SPRUNG_MM
     for seite in (-1, 1):
         pts = sorted([k for k in kanten if k[2] == seite], key=lambda k: -k[3])     # nah -> fern
         n = len(pts)
+        xs = [k[0] for k in pts]
+        ys = [k[1] for k in pts]
         # Abschnitte ohne Luecke und ohne Sprung
         abschnitt = [0] * n
         for i in range(1, n):
             a, b = pts[i - 1], pts[i]
             luecke = (a[3] - b[3]) // schritt - 1
-            neu = luecke > LUECKE_ZEILEN or (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 > SPRUNG_MM * SPRUNG_MM
+            dx, dy = a[0] - b[0], a[1] - b[1]
+            neu = luecke > LUECKE_ZEILEN or dx * dx + dy * dy > s2
             abschnitt[i] = abschnitt[i - 1] + (1 if neu else 0)
         # Richtung je Kante aus Nachbarn im selben Abschnitt (mindestens KNICK_BASIS mm vor und zurueck)
         vor = [None] * n
         nach = [None] * n
         for i in range(n):
-            p = pts[i]
+            px, py, ab = xs[i], ys[i], abschnitt[i]
             j = i
-            while j > 0 and abschnitt[j - 1] == abschnitt[i] and (pts[j][0] - p[0]) ** 2 + (pts[j][1] - p[1]) ** 2 < KNICK_BASIS ** 2:
+            dd_j = 0.0
+            while j > 0 and abschnitt[j - 1] == ab:
+                dx, dy = xs[j] - px, ys[j] - py
+                dd_j = dx * dx + dy * dy
+                if dd_j >= b2:
+                    break
                 j -= 1
+            if j != i:
+                dx, dy = xs[j] - px, ys[j] - py
+                dd_j = dx * dx + dy * dy
             k = i
-            while k < n - 1 and abschnitt[k + 1] == abschnitt[i] and (pts[k][0] - p[0]) ** 2 + (pts[k][1] - p[1]) ** 2 < KNICK_BASIS ** 2:
+            dd_k = 0.0
+            while k < n - 1 and abschnitt[k + 1] == ab:
+                dx, dy = xs[k] - px, ys[k] - py
+                dd_k = dx * dx + dy * dy
+                if dd_k >= b2:
+                    break
                 k += 1
-            if (pts[j][0] - p[0]) ** 2 + (pts[j][1] - p[1]) ** 2 >= (0.5 * KNICK_BASIS) ** 2:
-                vor[i] = _richtung(pts[j], p)
-            if (pts[k][0] - p[0]) ** 2 + (pts[k][1] - p[1]) ** 2 >= (0.5 * KNICK_BASIS) ** 2:
-                nach[i] = _richtung(p, pts[k])
+            if k != i:
+                dx, dy = xs[k] - px, ys[k] - py
+                dd_k = dx * dx + dy * dy
+            if dd_j >= h2:
+                vor[i] = _richtung(pts[j], pts[i])
+            if dd_k >= h2:
+                nach[i] = _richtung(pts[i], pts[k])
         # verbunden: erster Abschnitt bis zum ersten Knick, und nur wenn er nah am Auto beginnt
         getrennt_ab = n if (n and pts[0][1] <= NAH_MM) else 0
         for i in range(getrennt_ab):

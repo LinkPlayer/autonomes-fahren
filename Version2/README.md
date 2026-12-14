@@ -119,7 +119,11 @@ In `auto_002` folgt das Modell dort dem Außenrand und dem Rand der Insel. Das s
    - Dateien auf die Kamera legen (oben in `kamera/main_v2.py` steht, welche). `MODUS = "schatten"` ist voreingestellt: 1.0 lenkt, 2.0 rechnet nur mit.
    - Mit der IDE starten. Im Terminal stehen jede Sekunde die Bilder/s und alle 50 Bilder die Rechenzeit von 1.0 und 2.0, dazu Lage, Richtung und Tempo-Faktor.
    - Im Bild der IDE malt 2.0 die erwarteten Randlinien gestrichelt und die drei Zielpunkte als Kreuze. Die Striche sollen auf den Randlinien liegen.
-   - Schick mir die Terminal-Ausgabe und ein Bildschirmfoto. Mit 1.0 allein schafft die Kamera ca. 45 Bilder/s. Unter ca. 25 Bilder/s muss 2.0 erst schneller werden (weniger Kanten, eine statt zwei Iterationen, evtl. `ulab`).
+   - Schick mir die Terminal-Ausgabe und ein Bildschirmfoto. Mit 1.0 allein schafft die Kamera ca. 45 Bilder/s.
+   - Wie viele Bilder/s reichen? In der Simulation (Kamera sonst 30 Bilder/s, 35 ms Verzug):
+     - 20 Bilder/s mit 60 ms Verzug: genauso gut.
+     - 15 Bilder/s mit 80 ms Verzug: bleibt in der Spur, bei Gas 0,45 aber unruhiger (größter Abstand bis 85 mm).
+   - Ist die Kamera zu langsam, gibt es einen schnellen Hebel: `ITER = 1` in `spurmodell.py` (eine statt zwei Iterationen). Das spart ca. 25 % der Rechenzeit von 2.0. In der Simulation fast gleich gut, nur Beispielstrecke Gas 0,25 einmal 70 statt 48 mm. Nicht zusätzlich `KANTEN_MAX` senken: mit 40 Kanten und einer Iteration fuhr das Auto an der Welle einmal raus.
 3. **Tempo grob messen** bei der festen Gas-Stellung (`FAHR_GAS_FEST_US` 70 = 1070 µs): Zeit für 3 m Gerade. Den Wert in `main_v2.py` bei `TEMPO_MM_S` eintragen. Das Modell gleicht bis ca. 35 % Fehler selbst aus, ein guter Startwert hilft trotzdem.
 4. **Schaltplan des Boards ansehen:** An welchen Pins hängen Gyro U27 (FXAS21002C) und U5 (FXOS8700CQ)? Laut K64-Datenblatt kommen für I2C0 u. a. PTB2/PTB3, PTD8/PTD9 und PTE24/PTE25 in Frage; PTB0/PTB1 sind bei uns Analog-Eingänge (Strom der H-Brücke). Erst mit den Pins schreibe ich den Treiber. Die Pins nicht durch Ausprobieren suchen.
 5. Danach mit Strecke:

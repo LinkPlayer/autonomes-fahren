@@ -132,6 +132,44 @@ def _hut(s):
     return w
 
 
+_phi_merk = [None, None, None, None, None]     # u, Integrale Mitte, Ende, Anzahl Knoten != 0 (Mitte, Ende)
+
+
+def _phi_tabelle(u):
+    """Integrale der Hutfunktionen von 0 bis zur Mitte und zum Ende jedes Abschnitts. Sie haengen nur von u ab,
+    nicht vom Zustand; pro Bild wird die Kurve mehrmals mit demselben u abgetastet, also nur einmal rechnen.
+    Dazu je Abschnitt, bis zu welchem Knoten die Integrale nicht 0 sind (dahinter traegt die Kruemmung nichts bei)."""
+    m = _phi_merk
+    if m[0] is not None and m[0] == u:
+        return m[1], m[2], m[3], m[4]
+    h = SCHRITT
+    phi = [0.0] * N_KNOTEN
+    w_alt = _hut(u)
+    tm, tn, km, kn = [], [], [], []
+    for i in range(M):
+        s0 = i * h + u
+        w_m = _hut(s0 + 0.5 * h)
+        w_n = _hut(s0 + h)
+        phi_m = [0.0] * N_KNOTEN
+        for k in range(N_KNOTEN):
+            phi_m[k] = phi[k] + 0.25 * h * (w_alt[k] + w_m[k])
+        for k in range(N_KNOTEN):
+            phi[k] += 0.5 * h * (w_alt[k] + w_n[k])
+        w_alt = w_n
+        tm.append(phi_m)
+        tn.append(phi[:])
+        k = N_KNOTEN
+        while k > 0 and phi_m[k - 1] == 0.0:
+            k -= 1
+        km.append(k)
+        k = N_KNOTEN
+        while k > 0 and phi[k - 1] == 0.0:
+            k -= 1
+        kn.append(k)
+    m[0], m[1], m[2], m[3], m[4] = u, tm, tn, km, kn
+    return tm, tn, km, kn
+
+
 def abtasten(q, u=0.0, ableitung=True):
     """Kurve fuer den Zustand q (Stuetzstellen um u verschoben) alle SCHRITT mm: Listen x, y, th und
     (falls gewuenscht) dx/dq, dy/dq."""
@@ -148,18 +186,12 @@ def abtasten(q, u=0.0, ableitung=True):
         dx[0], dy[0] = -c, s                 # dP(0)/dd = -N(0)
         dx[1], dy[1] = d * s, d * c          # dP(0)/dth = d * T(0)
         dxs, dys = [dx[:]], [dy[:]]
-    phi = [0.0] * N_KNOTEN                   # Integral der Hutfunktionen von 0 bis s
-    w_alt = _hut(u)
+    tm, tn, km, kn = _phi_tabelle(u)         # Integral der Hutfunktionen von 0 bis s (Mitte / Ende des Abschnitts)
     for i in range(M):
-        s0 = i * h + u
-        w_m = _hut(s0 + 0.5 * h)
-        w_n = _hut(s0 + h)
+        phi_m = tm[i]
         t_m = th
-        phi_m = [0.0] * N_KNOTEN
-        for k in range(N_KNOTEN):
-            p = phi[k] + 0.25 * h * (w_alt[k] + w_m[k])
-            phi_m[k] = p
-            t_m += kap[k] * p
+        for k in range(km[i]):
+            t_m += kap[k] * phi_m[k]
         sm, cm = math.sin(t_m), math.cos(t_m)
         x += h * sm
         y += h * cm
@@ -167,18 +199,17 @@ def abtasten(q, u=0.0, ableitung=True):
             # dP/dq += h * N(th_m) * dth_m/dq, mit N = (cos, -sin), dth/dth0 = 1, dth/dkap_k = phi_k
             dx[1] += h * cm
             dy[1] -= h * sm
-            for k in range(N_KNOTEN):
+            for k in range(km[i]):
                 p = phi_m[k]
                 if p != 0.0:
                     dx[2 + k] += h * cm * p
                     dy[2 + k] -= h * sm * p
             dxs.append(dx[:])
             dys.append(dy[:])
+        phi_n = tn[i]
         t_n = th
-        for k in range(N_KNOTEN):
-            phi[k] += 0.5 * h * (w_alt[k] + w_n[k])
-            t_n += kap[k] * phi[k]
-        w_alt = w_n
+        for k in range(kn[i]):
+            t_n += kap[k] * phi_n[k]
         xs.append(x)
         ys.append(y)
         ths.append(t_n)
@@ -285,17 +316,22 @@ def _inverse(A):
     return inv
 
 
-def _quad(H, P):
-    """H P H^T"""
+def _nicht_null(H):
+    """Indizes der Eintraege != 0 (H ist duenn: Kruemmung hinter der Kante und Tempo wirken nicht)."""
+    return [k for k in range(N) if H[k] != 0.0]
+
+
+def _quad(H, P, nz=None):
+    """H P H^T (nur ueber die Eintraege != 0, gleiche Reihenfolge, also dasselbe Ergebnis)"""
+    if nz is None:
+        nz = _nicht_null(H)
     s = 0.0
-    for i in range(N):
-        hi = H[i]
-        if hi != 0.0:
-            Pi = P[i]
-            t = 0.0
-            for j in range(N):
-                t += Pi[j] * H[j]
-            s += hi * t
+    for i in nz:
+        Pi = P[i]
+        t = 0.0
+        for j in nz:
+            t += Pi[j] * H[j]
+        s += H[i] * t
     return s
 
 
@@ -319,6 +355,17 @@ class Spurmodell:
         self.sigma_tempo = SIGMA_TEMPO0
         self.merken = False          # True: Kanten des letzten Bilds mit Entscheidung merken (zum Ansehen am PC)
         self.letzte_kanten = []
+        self._kurve_merk = None      # (q, u, ableitung, kurve) der letzten Abtastung
+
+    def _kurve(self, q, u, ableitung):
+        """abtasten() mit Merker: Pro Bild braucht es dieselbe Kurve mehrmals (Ende des Updates -> Vorhersage im
+        naechsten Bild, Randlinien -> erste Iteration). q wird nie veraendert, nur ersetzt; deshalb reicht 'is'."""
+        m = self._kurve_merk
+        if m is not None and m[0] is q and m[1] == u and (m[2] or not ableitung):
+            return m[3]
+        kurve = abtasten(q, u, ableitung)
+        self._kurve_merk = (q, u, ableitung, kurve)
+        return kurve
 
     # ------------------------------------------------------------------ 1. Vorhersage
     def vorhersagen(self, ds=None, dpsi=None, sigma_ds=None, sigma_dpsi=None, tempo_geschaetzt=False,
@@ -351,7 +398,7 @@ class Spurmodell:
             ds = ds * q[I_TEMPO]
             if dpsi_aus_tempo:
                 dpsi = dpsi * q[I_TEMPO]
-        kurve = abtasten(q, u, False)
+        kurve = self._kurve(q, u, False)
         # neue Hinterachse im alten Fahrzeugsystem (Fahrt auf einem Kreisbogen), Lot auf die alte Kurve
         tx, ty = -ds * math.sin(0.5 * dpsi), ds * math.cos(0.5 * dpsi)
         l = lot(kurve, tx, ty)
@@ -376,11 +423,21 @@ class Spurmodell:
             kap_f = sum(wf[k] * q[2 + k] for k in range(N_KNOTEN))
             F[0][I_TEMPO] = -ds_ann * math.sin(q[1])
             F[1][I_TEMPO] = kap_f * ds_ann * math.cos(q[1]) + (dpsi_ann if dpsi_aus_tempo else 0.0)
-        # P = F P F^T + Q, in internen Einheiten (F weicht nur in den Zeilen 0 und 1 von 1 ab)
-        Fs = [[F[a][b] * SKALA[b] / SKALA[a] for b in range(n)] for a in range(n)]
+        # P = F P F^T + Q, in internen Einheiten. F weicht nur in den Zeilen 0 und 1 von der Einheitsmatrix ab:
+        # nur diese Zeilen von F P und diese Spalten von (F P) F^T rechnen, der Rest bleibt wie er ist.
+        Fs0 = [F[0][b] * SKALA[b] / SKALA[0] for b in range(n)]
+        Fs1 = [F[1][b] * SKALA[b] / SKALA[1] for b in range(n)]
+        nz0 = [k for k in range(n) if Fs0[k] != 0.0]
+        nz1 = [k for k in range(n) if Fs1[k] != 0.0]
         P = self.P
-        FP = [[sum(Fs[a][k] * P[k][b] for k in range(n) if Fs[a][k] != 0.0) for b in range(n)] for a in range(n)]
-        Pn = [[sum(FP[a][k] * Fs[b][k] for k in range(n) if Fs[b][k] != 0.0) for b in range(n)] for a in range(n)]
+        FP = [P[a][:] for a in range(n)]
+        FP[0] = [sum(Fs0[k] * P[k][b] for k in nz0) for b in range(n)]
+        FP[1] = [sum(Fs1[k] * P[k][b] for k in nz1) for b in range(n)]
+        Pn = [FP[a][:] for a in range(n)]
+        for a in range(n):
+            FPa = FP[a]
+            Pn[a][0] = sum(FPa[k] * Fs0[k] for k in nz0)
+            Pn[a][1] = sum(FPa[k] * Fs1[k] for k in nz1)
         Q = [0.0] * n
         if sigma_dpsi is None:
             sigma_dpsi = ODO_DREH * abs(dpsi) + DREH_RAUSCHEN
@@ -459,7 +516,7 @@ class Spurmodell:
             self.blind_bilder += 1
             if self.q is not None and self.blind_mm > BLIND_VERGESSEN_MM:
                 self.q = None
-        self.kurve = abtasten(self.q, self.u, False) if self.q is not None else None
+        self.kurve = self._kurve(self.q, self.u, False) if self.q is not None else None
         self.punkte_zuletzt = self.angenommen
 
     def _starten(self, kanten):
@@ -501,7 +558,7 @@ class Spurmodell:
         n = N
         hph_merk = {}                  # H P0 H^T je Kante aus der ersten Iteration (P0 bleibt gleich, H fast)
         for it in range(iterationen):
-            kurve = abtasten(q, self.u, True)
+            kurve = self._kurve(q0 if it == 0 else q, self.u, True)     # it 0: q hat die Werte von q0
             dz = [(q[k] - q0[k]) / SKALA[k] for k in range(n)]
             Ad = [[0.0] * n for _ in range(n)]          # Information aus den Kanten (wird unten gedeckelt)
             bd = [0.0] * n
@@ -531,11 +588,12 @@ class Spurmodell:
                     sgn = 1.0 if quer > 0.0 else -1.0
                 r = quer - sgn * HALB
                 H = _jacobi(kurve, i, f)
+                nz = _nicht_null(H)
                 sm = sigma_messung(ey)
                 sy = sigma_system(ey)
                 hph = hph_merk.get(j_kante)
                 if hph is None:
-                    hph = _quad(H, P0)
+                    hph = _quad(H, P0, nz)
                     hph_merk[j_kante] = hph
                 S = hph + sm * sm + sy * sy
                 if scanner_seiten and it >= 2:
@@ -556,11 +614,13 @@ class Spurmodell:
                     self.letzte_kanten.append((ex, ey, int(sgn), r))
                 z = abs(r) / math.sqrt(S)
                 w = (1.0 if z <= HUBER else HUBER / z) / (sm * sm)
-                for a in range(n):
+                for a in nz:                                # nur Eintraege != 0 (gleiches Ergebnis)
                     ha = H[a] * w
                     if ha != 0.0:
                         Aa = Ad[a]
-                        for c in range(a + 1):
+                        for c in nz:
+                            if c > a:
+                                break
                             Aa[c] += ha * H[c]
                         bd[a] += ha * r
                 ok += 1
@@ -602,7 +662,7 @@ class Spurmodell:
             self.rms = math.sqrt(summe / ok) if ok else 0.0
         q[I_TEMPO] = min(TEMPO_GRENZEN[1], max(TEMPO_GRENZEN[0], q[I_TEMPO]))
         self.q = q
-        self.P = _inverse(A) if A is not None else P0
+        self.P = Ainv if A is not None else P0        # Inverse von A aus der letzten Iteration
         self.tempo_faktor = q[I_TEMPO]
         self.sigma_tempo = math.sqrt(self.P[I_TEMPO][I_TEMPO]) * SKALA[I_TEMPO]
         self.ausreisser += self.abgelehnt

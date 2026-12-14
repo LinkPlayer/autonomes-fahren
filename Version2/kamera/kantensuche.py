@@ -33,7 +33,7 @@ def randlinien(modell):
     """Vorhergesagte Innenkanten beider Randlinien im Bild: {seite: [(u, v, sigma_quer_mm), ...]} entlang der Spur."""
     import spurmodell as SM
     q, u0 = modell.q, modell.u
-    kurve = SM.abtasten(q, u0, True)
+    kurve = modell._kurve(q, u0, True) if hasattr(modell, "_kurve") else SM.abtasten(q, u0, True)
     xs, ys, ths = kurve[0], kurve[1], kurve[2]
     P = modell.P
     erg = {-1: [], 1: []}
