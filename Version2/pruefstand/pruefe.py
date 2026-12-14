@@ -83,17 +83,34 @@ def laengste_luecke(gueltig, maske):
 
 
 # ------------------------------------------------------------------ Aufnahmen
+def _schritt_ms(A, idx):
+    """Zeit je Rechenschritt bei Bild idx: Abstand zum vorigen gespeicherten Bild / 2 (die Kamera speichert jedes
+    2. Bild, nachgerechnet wird jedes gespeicherte zweimal). Faellt auf 25 ms zurueck."""
+    if not hasattr(A, "_schritt"):
+        A._schritt = {}
+        vor = None
+        for i in A.indizes:
+            t = int(A.zeilen[i].get("t_ms") or 0)
+            if vor is not None and 0 < t - vor[1] < 500:
+                A._schritt[i] = (t - vor[1]) / 2.0
+            vor = (i, t)
+    return A._schritt.get(idx, 25.0)
+
+
 def bewegung_k64(A, idx, tempo_mm_s=None):
-    """Bewegung je Kamerabild (25 ms) aus dem K64-Status: Lenkwinkel aus dem Servo, Tempo angenommen.
-    Grob: der Status kommt nur 10x/s und ca. 90 ms verspaetet, die Lenkung hat Spiel."""
+    """Bewegung je Rechenschritt aus dem K64-Status: Lenkwinkel aus dem Servo, Tempo angenommen (das Spurmodell
+    schaetzt den Faktor selbst, wie auf der Kamera in main_v2.py). Grob: der Status kommt nur 10x/s und ca. 90 ms
+    verspaetet, die Lenkung hat Spiel."""
     k = A.k64(idx)
     if k is None or k["zustand"] != 3:
         return {"ds_mm": 0.0, "dpsi_rad": 0.0}
     v = TEMPO_MM_S if tempo_mm_s is None else tempo_mm_s
     s = k["servo_us"]
     d = LENK_MAX_GRAD * (s - 1355.0) / 385.0 if s >= 1355 else -LENK_MAX_GRAD * (1355.0 - s) / 375.0
-    ds = v * 0.025
-    return {"ds_mm": ds, "dpsi_rad": ds * math.tan(math.radians(d)) / RADSTAND_MM}
+    ds = v * _schritt_ms(A, idx) / 1000.0
+    dpsi = ds * math.tan(math.radians(d)) / RADSTAND_MM
+    return {"ds_mm": ds, "dpsi_rad": dpsi, "sigma_ds_mm": 0.05 * ds + 0.5, "sigma_dpsi_rad": 0.2 * abs(dpsi) + 0.005,
+            "tempo_geschaetzt": True, "dpsi_aus_tempo": True}
 
 
 def nachrechnen(M, A, bewegung=None):
@@ -285,7 +302,7 @@ def main():
     ap.add_argument("--aus", default="")
     ap.add_argument("--vergleich", default="")
     ap.add_argument("--tempo", type=float, default=None, help="angenommenes Tempo in den Aufnahmen (mm/s), nur 2.0")
-    ap.add_argument("--bewegung", default="wahr", choices=("wahr", "sensor", "k64", "ohne"),
+    ap.add_argument("--bewegung", default="wahr", choices=("wahr", "sensor", "gyro", "k64", "ohne"),
                     help="Simulation, nur 2.0: woher die Bewegung kommt (siehe schatten_sim.Bewegung)")
     ap.add_argument("--sim-tempo", type=float, default=None, help="Simulation, --bewegung k64: angenommenes Tempo (mm/s)")
     a = ap.parse_args()

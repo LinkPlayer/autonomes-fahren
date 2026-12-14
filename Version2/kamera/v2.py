@@ -125,7 +125,7 @@ def zusammenhang(kanten, schritt):
 def verarbeite(M1, buf, scanner, out, start, zustand):
     """Ein Bild auswerten: 1.0 (Scanner, Kreuzung, Ziellinie, "neben der Strecke") + Spurmodell.
     M1 = Modul von 1.0 (Einstellungen werden dort gelesen). zustand["bewegung"] (falls gesetzt) = Bewegung seit dem
-    letzten Bild: {"ds_mm", "dpsi_rad"[, "sigma_ds_mm", "sigma_dpsi_rad"]}.
+    letzten Bild: {"ds_mm", "dpsi_rad"[, "sigma_ds_mm", "sigma_dpsi_rad", "tempo_geschaetzt", "dpsi_aus_tempo"]}.
     -> wie 1.0: (n, gueltig, werte, qualitaet, kreuzung, flags, start_naechstes_bild)"""
     if "g2" not in zustand:
         zustand["g2"] = SM.Spurmodell()
@@ -136,7 +136,8 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     bew = zustand.pop("bewegung", None)
     if bew:
         G.vorhersagen(float(bew.get("ds_mm", 0.0)), float(bew.get("dpsi_rad", 0.0)),
-                      bew.get("sigma_ds_mm"), bew.get("sigma_dpsi_rad"))
+                      bew.get("sigma_ds_mm"), bew.get("sigma_dpsi_rad"),
+                      bool(bew.get("tempo_geschaetzt", False)), bool(bew.get("dpsi_aus_tempo", False)))
     else:
         G.vorhersagen(None, None)
     kanten = None
@@ -170,6 +171,60 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     if not gueltig:
         werte = [0, 0, 0]
     zustand["v1"] = (g1, w1)          # Werte von 1.0 zum Vergleichen
+    zustand["erg1"] = (n, g1, w1, q1, kr1, fl1, st1)      # ganzes Ergebnis von 1.0 (Schattenbetrieb auf der Kamera)
     flags = (1 if gueltig else 0) | (fl1 & 6)
     qualitaet = min(100, G.angenommen)
     return n, gueltig, werte, qualitaet, kr1, flags, st1
+
+
+def _linie(buf, w, h, x0, y0, x1, y1, muster):
+    """Linie ins Graubild (Bresenham). muster: Folge von Grauwerten, wird entlang der Linie wiederholt."""
+    x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
+    dx, dy = abs(x1 - x0), -abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx + dy
+    i = 0
+    for _ in range(2000):
+        if 0 <= x0 < w and 0 <= y0 < h:
+            buf[y0 * w + x0] = muster[i % len(muster)]
+        i += 1
+        if x0 == x1 and y0 == y1:
+            break
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+def zeichne(buf, w, h, zustand):
+    """Spurmodell ins Kamerabild malen (fuer die IDE): erwartete Randlinien gestrichelt schwarz-weiss, Zielpunkte als
+    schwarze Kreuze. Nur zum Ansehen, nach der Auswertung; nie, wenn das Bild aufgenommen wird."""
+    G = zustand.get("g2")
+    if G is None or G.q is None:
+        return
+    muster = (0, 0, 255, 255)
+    linien = KS.randlinien(G)
+    for seite in (-1, 1):
+        pts = linien[seite]
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            if a is None or b is None:
+                continue
+            if not (-50 < a[0] < w + 50 and -50 < a[1] < h + 50):
+                continue
+            _linie(buf, w, h, a[0], a[1], b[0], b[1], muster)
+    from boden import bild
+    for L in ZIEL_MM:
+        z = G.zielpunkt(L)
+        if z is None:
+            continue
+        p = bild(z[0], z[1])
+        if p is None:
+            continue
+        u, v = int(p[0]), int(p[1])
+        _linie(buf, w, h, u - 4, v, u + 4, v, (0,))
+        _linie(buf, w, h, u, v - 4, u, v + 4, (0,))

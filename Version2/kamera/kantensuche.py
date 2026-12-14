@@ -6,15 +6,27 @@ sieht er dann nicht. Hier rechnet das Modell vor, wo die Randlinie in jeder Zeil
 und gesucht wird nur in einem Fenster darum. Wie breit das Fenster ist, sagt die Unsicherheit des Modells.
 
 Kante wie in 1.0: Helligkeit faellt um mehr als SCHWELLE und auf hoechstens KONTRAST Prozent (2 Pixel Abstand).
-Reines Python (auf der Kamera spaeter als Viper-Funktion wie der Scanner von 1.0).
+
+Zwei Schritte, damit es auf der Kamera schnell geht:
+  1. auftraege(): pro Bildzeile und Seite das Suchfenster (Gleitkomma, Python, nur ca. 200 Fenster pro Bild)
+  2. Suche in allen Fenstern auf einmal (nur ganze Zahlen): auf der Kamera als Viper-Funktion wie der Scanner von
+     1.0. Beim ersten Bild werden Viper und Python verglichen; nur wenn beide dasselbe finden, wird Viper benutzt.
 """
 import math
+from array import array
 
 from boden import bild, boden
 
 FENSTER_MIN = 4          # Pixel links und rechts der Vorhersage, mindestens ...
 FENSTER_MAX = 30         # ... hoechstens
 S_BIS = 1500.0           # so weit (mm entlang der Spur) wird vorhergesagt
+AUFTRAEGE_MAX = 500      # Fenster pro Bild hoechstens
+KEINE = 0xFFFF
+
+_auftraege = array("H", [0] * (5 * AUFTRAEGE_MAX))     # je Fenster: Zeile v, Seite (0 links, 1 rechts), von, bis, u
+_ergebnis = array("H", [0] * AUFTRAEGE_MAX)
+_suche = [None]          # gewaehlte Suchfunktion (Viper oder Python), beim ersten Aufruf bestimmt
+_mmpx = {}               # mm pro Pixel quer, je Bildzeile (fuer die Fensterbreite)
 
 
 def randlinien(modell):
@@ -36,56 +48,183 @@ def randlinien(modell):
     return erg
 
 
-def _kreuzungen(punkte, v):
-    """Wo schneidet die Linie (Liste von (u, v, sigma)) die Bildzeile v? -> [(u, sigma), ...]"""
-    erg = []
-    for i in range(len(punkte) - 1):
-        a, b = punkte[i], punkte[i + 1]
-        if a is None or b is None:
-            continue
-        if (a[1] - v) * (b[1] - v) <= 0.0 and a[1] != b[1]:
-            f = (v - a[1]) / (b[1] - a[1])
-            erg.append((a[0] + f * (b[0] - a[0]), a[2] + f * (b[2] - a[2])))
-    return erg
+def _mm_pro_pixel(v, w):
+    m = _mmpx.get(v)
+    if m is None:
+        p0, p1 = boden(v, w // 2), boden(v, w // 2 + 1)
+        m = math.sqrt((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) if (p0 and p1) else 3.0
+        _mmpx[v] = m
+    return m
+
+
+def auftraege(zeilen, linien, w, maske=None):
+    """Suchfenster fuer die Bildzeilen 'zeilen' (gleichmaessiger Abstand, z. B. 230, 228, ... wie der Scanner) aus den
+    vorhergesagten Randlinien. Traegt sie in _auftraege ein und gibt ihre Anzahl zurueck.
+    maske = (ab_zeile, spalte_links, spalte_rechts): dort ist das eigene Auto im Bild."""
+    if not zeilen:
+        return 0
+    v_max, v_min = max(zeilen), min(zeilen)
+    schritt = abs(zeilen[0] - zeilen[1]) if len(zeilen) > 1 else 1
+    n = 0
+    a_ = _auftraege
+    for seite in (-1, 1):
+        pts = linien[seite]
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            if a is None or b is None or a[1] == b[1]:
+                continue
+            lo_v, hi_v = (a[1], b[1]) if a[1] < b[1] else (b[1], a[1])
+            # Scanner-Zeilen im halboffenen Bereich [lo_v, hi_v) (jede Zeile nur einmal pro Linienstueck)
+            if lo_v > v_max:
+                continue
+            v = v_max - schritt * int((v_max - lo_v) // schritt)
+            if v < lo_v:
+                v += schritt
+            while v < hi_v and v <= v_max:
+                if v >= v_min:
+                    f = (v - a[1]) / (b[1] - a[1])
+                    u = a[0] + f * (b[0] - a[0])
+                    sigma = a[2] + f * (b[2] - a[2])
+                    fen = int(min(FENSTER_MAX, FENSTER_MIN + 3.0 * sigma / max(_mm_pro_pixel(int(v), w), 0.5)))
+                    uv = int(u + 0.5)
+                    lo = uv - fen if uv - fen > 2 else 2
+                    hi = uv + fen if uv + fen < w - 3 else w - 3
+                    frei = lo <= hi
+                    if frei and maske is not None and v >= maske[0] and hi >= maske[1] and lo <= maske[2]:
+                        frei = False                    # Fenster liegt (teilweise) auf dem eigenen Auto
+                    if frei and n < AUFTRAEGE_MAX:
+                        k = 5 * n
+                        a_[k] = int(v)
+                        a_[k + 1] = 0 if seite < 0 else 1
+                        a_[k + 2] = lo
+                        a_[k + 3] = hi
+                        a_[k + 4] = uv if uv >= 0 else 0
+                        n += 1
+                v += schritt
+    return n
+
+
+def fenster_suche_py(buf, w, jobs, n, thr, kon, erg):
+    """In jedem Fenster die Kante suchen, die der Vorhersage am naechsten liegt (KEINE, wenn keine)."""
+    gefunden = 0
+    for k in range(n):
+        i = 5 * k
+        v, seite, lo, hi, uv = jobs[i], jobs[i + 1], jobs[i + 2], jobs[i + 3], jobs[i + 4]
+        row = v * w
+        beste = KEINE
+        bd = KEINE
+        if seite == 0:
+            # linke Randlinie: Linie liegt links von der Kante, also nach links hell -> dunkel
+            x = hi
+            while x >= lo:
+                a, b = buf[row + x], buf[row + x - 2]
+                if a - b > thr and b * 100 < a * kon:
+                    d = abs(x - 1 - uv)
+                    if d < bd:
+                        bd, beste = d, x - 1
+                x -= 1
+        else:
+            x = lo
+            while x <= hi:
+                a, b = buf[row + x], buf[row + x + 2]
+                if a - b > thr and b * 100 < a * kon:
+                    d = abs(x + 1 - uv)
+                    if d < bd:
+                        bd, beste = d, x + 1
+                x += 1
+        erg[k] = beste
+        if beste != KEINE:
+            gefunden += 1
+    return gefunden
+
+
+_VIPER_SRC = """
+@micropython.viper
+def fenster_suche_vp(buf, w: int, jobs, n: int, thr: int, kon: int, erg) -> int:
+    p = ptr8(buf)
+    j = ptr16(jobs)
+    o = ptr16(erg)
+    gefunden = 0
+    k = 0
+    while k < n:
+        i = 5 * k
+        v = int(j[i])
+        seite = int(j[i + 1])
+        lo = int(j[i + 2])
+        hi = int(j[i + 3])
+        uv = int(j[i + 4])
+        row = v * w
+        beste = 0xFFFF
+        bd = 0xFFFF
+        if seite == 0:
+            x = hi
+            while x >= lo:
+                a = int(p[row + x])
+                b = int(p[row + x - 2])
+                if a - b > thr and b * 100 < a * kon:
+                    d = x - 1 - uv
+                    if d < 0:
+                        d = 0 - d
+                    if d < bd:
+                        bd = d
+                        beste = x - 1
+                x -= 1
+        else:
+            x = lo
+            while x <= hi:
+                a = int(p[row + x])
+                b = int(p[row + x + 2])
+                if a - b > thr and b * 100 < a * kon:
+                    d = x + 1 - uv
+                    if d < 0:
+                        d = 0 - d
+                    if d < bd:
+                        bd = d
+                        beste = x + 1
+                x += 1
+        o[k] = beste
+        if beste != 0xFFFF:
+            gefunden += 1
+        k += 1
+    return gefunden
+"""
+
+
+def _waehle(buf, w, n, thr, kon):
+    """Viper nehmen, wenn es geht und auf diesem Bild dasselbe findet wie Python, sonst Python."""
+    try:
+        import micropython
+        g = {"micropython": micropython}
+        exec(_VIPER_SRC, g)
+        vp = g["fenster_suche_vp"]
+        e1 = array("H", [0] * AUFTRAEGE_MAX)
+        e2 = array("H", [0] * AUFTRAEGE_MAX)
+        n1 = fenster_suche_py(buf, w, _auftraege, n, thr, kon, e1)
+        n2 = vp(buf, w, _auftraege, n, thr, kon, e2)
+        if n1 == n2 and list(e1[:n]) == list(e2[:n]):
+            print("Kantensuche 2.0: Viper (schnell)")
+            return vp
+        print("WARNUNG: Kantensuche 2.0, Viper-Ergebnis weicht ab -> Python")
+    except Exception as e:
+        print("Kantensuche 2.0: Viper nicht verfuegbar (%s) -> Python" % e)
+    return fenster_suche_py
 
 
 def suchen(buf, w, h, zeilen, modell, schwelle, kontrast, maske=None):
-    """Kanten (x, y, seite, v) in mm fuer die Bildzeilen 'zeilen' (Liste von v), gesucht um die Vorhersage.
-    maske = (ab_zeile, spalte_links, spalte_rechts): dort ist das eigene Auto im Bild."""
-    linien = randlinien(modell)
+    """Kanten (x, y, seite, v) in mm fuer die Bildzeilen 'zeilen' (Liste von v), gesucht um die Vorhersage."""
+    n = auftraege(zeilen, randlinien(modell), w, maske)
+    if n == 0:
+        return []
+    if _suche[0] is None:
+        _suche[0] = _waehle(buf, w, n, schwelle, kontrast)
+    _suche[0](buf, w, _auftraege, n, schwelle, kontrast, _ergebnis)
     kanten = []
-    for v in zeilen:
-        row = v * w
-        for seite in (-1, 1):
-            for (u_vor, sigma) in _kreuzungen(linien[seite], v):
-                # Fenster: 3 Sigma der Vorhersage, umgerechnet in Pixel (mm pro Pixel aus der Tabelle)
-                p0, p1 = boden(v, u_vor), boden(v, u_vor + 1.0)
-                mmpx = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) if (p0 and p1) else 3.0
-                fen = FENSTER_MIN + 3.0 * sigma / max(mmpx, 0.5)
-                fen = int(min(FENSTER_MAX, fen))
-                lo = max(2, int(u_vor) - fen)
-                hi = min(w - 3, int(u_vor) + fen)
-                if maske is not None and v >= maske[0]:
-                    if hi >= maske[1] and lo <= maske[2]:
-                        continue                       # Fenster liegt (teilweise) auf dem eigenen Auto
-                beste = None
-                if seite < 0:
-                    # linke Randlinie: Linie liegt links von der Kante, also nach links hell -> dunkel
-                    for x in range(hi, lo - 1, -1):
-                        a, b = buf[row + x], buf[row + x - 2]
-                        if a - b > schwelle and b * 100 < a * kontrast:
-                            k = x - 1
-                            if beste is None or abs(k - u_vor) < abs(beste - u_vor):
-                                beste = k
-                else:
-                    for x in range(lo, hi + 1):
-                        a, b = buf[row + x], buf[row + x + 2]
-                        if a - b > schwelle and b * 100 < a * kontrast:
-                            k = x + 1
-                            if beste is None or abs(k - u_vor) < abs(beste - u_vor):
-                                beste = k
-                if beste is not None:
-                    p = boden(v, beste)
-                    if p is not None:
-                        kanten.append((p[0], p[1], seite, v))
+    for k in range(n):
+        u = _ergebnis[k]
+        if u == KEINE:
+            continue
+        v = _auftraege[5 * k]
+        p = boden(v, u)
+        if p is not None:
+            kanten.append((p[0], p[1], -1 if _auftraege[5 * k + 1] == 0 else 1, v))
     return kanten
