@@ -111,7 +111,7 @@ def main(argv=None):
     ap.add_argument("--prozesse", type=int, default=0)
     ap.add_argument("--csv", default="batch_ergebnis.csv")
     ap.add_argument("--kamera", default="", help="Kalibrierung (pose.json mit lens) statt der Standardkamera, "
-                    "z. B. ../Version2/geometrie/kamera_auto_vorlaeufig.json")
+                    "z. B. ../Version2/geometrie/kamera_auto.json")
     a = ap.parse_args(argv)
     liste = szenarien(a.strecke, a.gas, a.licht, a.dauer, a.seed)
     if a.kamera:

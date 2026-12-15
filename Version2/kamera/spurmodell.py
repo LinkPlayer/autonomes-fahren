@@ -78,7 +78,10 @@ RICHTUNG_GRAD = 30.0         # Die Linie einer Kante (aus den Nachbarkanten) lae
                              # Richtung der Spur. Sonst: Rand der Kreuzung, Seitenarm, andere Seite des Ovals.
                              # Kanten ohne Verbindung zum Auto (hinter Luecke, Sprung oder Knick) brauchen diese
                              # Richtung, bei verbundenen genuegt es, wenn sie nicht dagegen spricht ...
-GETRENNT_SIGMA = 60.0        # ... und das Modell dort nicht voellig unsicher ist (Vorhersage auf 60 mm)
+GETRENNT_SIGMA = 100.0       # ... und das Modell dort nicht voellig unsicher ist (Vorhersage auf 100 mm; R_MAX
+                             # begrenzt die Abweichung ohnehin). 60 mm reichte nicht mehr, seit die Kamera-Geometrie
+                             # gemessen ist (15.12.): Die Kanten hinter einer Kreuzung liegen weiter voraus, dort ist
+                             # die Vorhersage naturgemaess unsicherer -> das Modell wurde in der Kreuzung blind.
 KAP_UNBESTAETIGT = 2.0 / 1000.0  # Hinter den zuletzt angenommenen Kanten ist die Spur nur hochgerechnet: So stark
                              # kann sie dort unerwartet biegen (1/mm, ca. eine Kurve R 47,5 cm). Daraus ein seitlicher
                              # Spielraum 0,5 * k * s^2 fuer die Ausreisser-Pruefung und die Suchfenster.
@@ -692,12 +695,12 @@ class Spurmodell:
         if self.kurve is None:
             return None
         xs, ys = self.kurve[0], self.kurve[1]
-        d0 = math.hypot(xs[0], ys[0])
+        d0 = math.sqrt(xs[0] * xs[0] + ys[0] * ys[0])        # math.hypot gibt es in MicroPython nicht
         if d0 >= L:
             return (xs[0], ys[0])
         smax = faktor * L
         for i in range(1, M + 1):
-            d1 = math.hypot(xs[i], ys[i])
+            d1 = math.sqrt(xs[i] * xs[i] + ys[i] * ys[i])
             if d1 >= L:
                 f = (L - d0) / (d1 - d0)
                 return (xs[i - 1] + f * (xs[i] - xs[i - 1]), ys[i - 1] + f * (ys[i] - ys[i - 1]))

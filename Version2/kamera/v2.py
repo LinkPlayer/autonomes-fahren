@@ -17,9 +17,12 @@ Y_FAHRZEUG = 170        # Zeile kurz vor der Stossstange: dort liegt die Fahrzeu
 # (Radius R) in der Spurmitte, ist der Versatz eines Zielpunkts L^2 / 2R; der Regler wirkt dann wie "Pure Pursuit"
 # mit dem Abstand L_ers, L_ers^2 = 0,5 L_nah^2 + 0,35 L_mitte^2 + 0,15 L_fern^2, und faehrt Kurven ohne bleibenden
 # Fehler, wenn Kp dazu passt: L_ers^2 = 2 * Radstand / (Kp * Lenkwinkel je mm Versatz). Echtes Auto (34,5 Grad bei
-# u = 1, Radstand 210 mm, Kp 1,3): L_ers ~ 370 mm; Simulation: ~ 390 mm. Mit 260/390/600 mm: L_ers = 375 mm.
-# Mit den Zeilenabstaenden von 1.0 (299/483/951 mm) waere L_ers ~ 510 mm (und fern in Kurven abgeschnitten):
-# das Auto lenkt in Kurven zu stark und schneidet sie (Simulation: im Mittel 11 cm nach innen statt 5 cm).
+# u = 1, Radstand 210 mm, Kp 1,3): L_ers ~ 370 mm (ohne Lenkspiel und Schlupf). Mit 260/390/600 mm: L_ers = 375 mm.
+# Simulation mit gemessener Kamera (15.12., Kp 2,0 wie in der Firmware): 0,9-fach waere im Mittel genauer, faehrt aber
+# bei 20 Bildern/s raus; 0,8-fach schon bei 30. 260/390/600 ist der robuste Wert und passt am besten zu Kp 2,0.
+# Die Zeilen von 1.0 liegen mit der gemessenen Kamera 421/619/1112 mm vor der Hinterachse, also L_ers ~ 640 mm:
+# das Auto lenkt in Kurven zu stark und schneidet sie (Simulation 15.12.: 1.0 im Mittel 6-13 cm neben der Mitte,
+# in der Acht raus).
 ZIEL_MM = (260.0, 390.0, 600.0)
 VERSION = "2.0-modell"
 

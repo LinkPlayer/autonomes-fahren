@@ -24,7 +24,7 @@ sys.path.insert(0, HIER)
 from aufnahme import REPO, SIMULATION, lade_modul  # noqa: E402
 
 sys.path.insert(0, SIMULATION)
-KAMERA_JSON = os.path.join(REPO, "Version2", "geometrie", "kamera_auto_vorlaeufig.json")
+KAMERA_JSON = os.path.join(REPO, "Version2", "geometrie", "kamera_auto.json")
 PROGRAMM_2 = os.path.join(REPO, "Version2", "kamera", "programm_v2.py")
 
 
