@@ -91,7 +91,7 @@ Der Vergleich ist nicht ganz gleich: 1.0 wird mit der Wahrheit in seinen Bildzei
   |---|---|---|---|---|---|
   | 2.0 | 5–11 / 22–29 mm | 10–14 / 28–30 mm | 17–23 / 37–43 mm | 24–34 / 50–56 mm | **Acht raus**, Kurs 32–34 / 64–73 mm |
 
-  Ist die Kamera 2 cm höher als eingetragen, fährt das Auto in der Acht raus. Dort braucht es fast den vollen Lenkeinschlag (Kurve R 47,5 cm bei 1 m/s, dazu Lenkspiel). Mit einer Tabelle für 40 cm ging es auch bei 41 cm schief; mit einer für 41 cm bei wirklich 39 cm einmal auf dem Kurs. Die Höhe sollte also auf etwa 1 cm stimmen.
+  Ist die Kamera 2 cm höher als eingetragen, fährt das Auto in der Acht raus. Dann liegen alle Kanten in Wahrheit etwas weiter weg, als die Tabelle sagt, und das Modell schätzt in langen Kurven die seitliche Lage falsch: In den Schleifen der Acht fährt das Auto immer weiter außen, auch langsam (Gas 0,25). Mit einer Tabelle für 40 cm ging es auch bei 41 cm schief; mit einer für 41 cm bei wirklich 39 cm einmal auf dem Kurs. Die Höhe sollte also auf etwa 1 cm stimmen.
 - **Kp anders** (Poti 1): Die Zielpunkte von 2.0 passen am besten zu Kp 2,0 (Poti in der Mitte). Mit Kp 1,3: 23–28 / 56–178 mm; mit Kp 3,0: 21–46 / 61–71 mm. Nie raus.
 - **Weniger Bilder pro Sekunde:** 20 Bilder/s mit 60 ms Verzug genauso gut. 15 Bilder/s mit 80 ms: auf dem Kurs bei Gas 0,45 raus; 1.0 fährt da (mit 55–63 mm im Mittel) nicht raus. → Für 2.0 mindestens ca. 20 Bilder/s.
 
@@ -116,7 +116,6 @@ MicroPython hat nur einen Teil des Moduls `math`, `math.hypot` fehlt zum Beispie
 
 **Noch nicht gut:**
 - Die Höhe muss recht genau stimmen (siehe oben).
-- In engen Kurven bei 1 m/s ist der Lenkeinschlag fast am Ende. Abhilfe für später: vor engen Kurven langsamer fahren. 2.0 kennt die Krümmung 0,6–1 m voraus und könnte sie dem K64 schicken (dafür Protokoll und Firmware ändern).
 
 ## Was du ohne Strecke tun kannst
 
