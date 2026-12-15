@@ -108,6 +108,8 @@ Der Vergleich ist nicht ganz gleich: 1.0 wird mit der Wahrheit in seinen Bildzei
 
 **Rechnen auf der Kamera:** MicroPython rechnet mit 32-Bit-Zahlen statt 64 wie der PC. Nachgerechnet mit 32 Bit: Die Matrix-Inverse im Kalman-Update bleibt genau genug (Fehler im Median 1 zu 10 Millionen, höchstens 1,5 zu 100 000).
 
+MicroPython hat nur einen Teil des Moduls `math`, `math.hypot` fehlt zum Beispiel. 2.0 hat es bis 15.12. benutzt und wäre auf der Kamera beim ersten Bild abgestürzt. Jetzt steht dort `sqrt(x*x + y*y)`, und `test_main_v2.py` lässt die Kamera-Programme nur noch mit den `math`-Funktionen laufen, die es in MicroPython gibt.
+
 **Durch die neue Geometrie geändert:**
 - Die „Welle“ ist jetzt kein Problem mehr: 9 von 9 Läufen mit kleinen Störungen unter 40 mm. Die Kamera sieht weiter voraus und erkennt die Welle früher.
 - Kanten hinter einer Kreuzung liegen jetzt weiter voraus, dort ist die Vorhersage unsicherer. Mit der alten Grenze (60 mm) für solche „getrennten“ Kanten wurde 2.0 in der Kreuzung der Beispielstrecke kurz blind, in `auto_002` sogar 0,8 s (der K64 hätte angehalten). Grenze jetzt 100 mm, danach überall wie vorher.

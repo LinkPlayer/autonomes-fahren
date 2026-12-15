@@ -1,6 +1,7 @@
 """PC-Test fuer Version2/kamera/main_v2.py (das Programm, das spaeter auf der Kamera laeuft).
 
-Die Kamera-Module (csi, machine, omv, time.ticks_*) werden durch Ersatz-Module ersetzt. Die Bilder kommen aus einer
+Die Kamera-Module (csi, machine, omv, time.ticks_*) werden durch Ersatz-Module ersetzt, math durch die
+Teilmenge, die MicroPython hat. Die Bilder kommen aus einer
 Aufnahme (auto_NNN), der $S-Status des K64 aus deren bilder.csv. main_v2.py laeuft dann wie auf der Kamera:
 1.0 (kamera_1.py) mit Kamera-Start, UART, Aufnahme-Logik usw., darin 2.0. Geprueft wird:
   - laeuft ohne Fehler, sendet pro Bild eine $L-Nachricht mit gueltiger Pruefsumme
@@ -127,6 +128,21 @@ def ersatz_module(bilder, status):
     return {"csi": csi, "machine": machine, "omv": omv}, gesendet, zustand
 
 
+# math wie in MicroPython: nur diese Funktionen gibt es dort (docs.micropython.org, Modul math). Fehlt etwas
+# (z. B. math.hypot), soll der Test scheitern und nicht erst die Kamera.
+MICROPYTHON_MATH = ("acos", "acosh", "asin", "asinh", "atan", "atan2", "atanh", "ceil", "copysign", "cos", "cosh",
+                    "degrees", "erf", "erfc", "exp", "expm1", "fabs", "floor", "fmod", "frexp", "gamma", "isfinite",
+                    "isinf", "isnan", "ldexp", "lgamma", "log", "log10", "log2", "modf", "pow", "radians", "sin",
+                    "sinh", "sqrt", "tan", "tanh", "trunc", "e", "pi")
+
+
+def math_wie_micropython():
+    m = types.ModuleType("math")
+    for n in MICROPYTHON_MATH:
+        setattr(m, n, getattr(math, n))
+    return m
+
+
 def zeit_ersetzen():
     time.ticks_us = lambda: Uhr.t_us
     time.ticks_ms = lambda: Uhr.t_us // 1000
@@ -161,6 +177,8 @@ def lauf(bilder, status, art, ordner_basis):
     for name in ("main_v2", "kamera_1", "v2", "spurmodell", "kantensuche", "boden", "geometrie_tabelle"):
         sys.modules.pop(name, None)
     sys.modules.update(module)
+    math_echt = sys.modules["math"]
+    sys.modules["math"] = math_wie_micropython()
     Uhr.t_us = 0
     sys.path.insert(0, ordner)
     t0 = time.perf_counter()
@@ -174,6 +192,7 @@ def lauf(bilder, status, art, ordner_basis):
         pass
     finally:
         sys.path.remove(ordner)
+        sys.modules["math"] = math_echt
     return gesendet, time.perf_counter() - t0, zust
 
 

@@ -695,12 +695,12 @@ class Spurmodell:
         if self.kurve is None:
             return None
         xs, ys = self.kurve[0], self.kurve[1]
-        d0 = math.hypot(xs[0], ys[0])
+        d0 = math.sqrt(xs[0] * xs[0] + ys[0] * ys[0])        # math.hypot gibt es in MicroPython nicht
         if d0 >= L:
             return (xs[0], ys[0])
         smax = faktor * L
         for i in range(1, M + 1):
-            d1 = math.hypot(xs[i], ys[i])
+            d1 = math.sqrt(xs[i] * xs[i] + ys[i] * ys[i])
             if d1 >= L:
                 f = (L - d0) / (d1 - d0)
                 return (xs[i - 1] + f * (xs[i] - xs[i - 1]), ys[i - 1] + f * (ys[i] - ys[i - 1]))
