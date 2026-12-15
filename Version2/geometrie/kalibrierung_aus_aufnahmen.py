@@ -39,6 +39,7 @@ from nxpsim.kamera_modell import KameraModell  # noqa: E402
 KANTEN_ABSTAND_MM = 510.0
 D_MM = 150.0                # gemessen 15.12. (ca. 15 cm vor der Hinterachse)
 HOEHE_MM = 390.0            # gemessen 15.12. (ca. 39 cm)
+FAMILIE = (320.0, 340.0, 350.0, 360.0, 370.0, 380.0, 400.0, 410.0, 420.0, 430.0)   # --familie: diese Hoehen auch
 ZEILE_MIN = 60              # oberste benutzte Zeile: weiter oben sieht die Kamera oft schon die naechste Kurve
 NAMEN = ("pitch_grad", "roll_grad", "hoehe_mm", "fx_px", "k1", "cx_px")
 CY = 119.5
@@ -221,7 +222,7 @@ def main():
         sys.exit("zu wenige gerade Bilder")
     f = Fit(daten)
 
-    hoehen = [a.hoehe] + ([h for h in (320.0, 340.0, 360.0, 380.0, 400.0, 420.0) if h != a.hoehe] if a.familie else [])
+    hoehen = [a.hoehe] + ([h for h in FAMILIE if h != a.hoehe] if a.familie else [])
     familie = []
     for h in hoehen:
         p = fitte(f, grobsuche(f, h))

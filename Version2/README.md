@@ -120,11 +120,13 @@ MicroPython hat nur einen Teil des Moduls `math`, `math.hypot` fehlt zum Beispie
 
 ## Was du ohne Strecke tun kannst
 
-1. **Kamerahöhe genauer messen**: Bisher gilt „ca. 39 cm“, und 2 cm Fehler nach oben reichen in der Simulation schon für einen Ausrutscher in der Acht (siehe oben). Bitte auf etwa ½ cm messen:
-   - Mitte der Linse über dem Boden (Auto auf ebenem Boden, Räder gerade),
-   - Abstand Linse – Hinterachse waagrecht.
+1. **Kamerahöhe genauer bestimmen** (wichtigster Punkt): Bisher gilt „ca. 39 cm“, und 2 cm Fehler nach oben reichen in der Simulation schon für einen Ausrutscher in der Acht (siehe oben). Am genauesten geht es mit der Kamera selbst, `kamera/hoehe_pruefen.py`:
+   - Auto auf ebenen, hellen Boden, Räder gerade, Regler-Stecker ab.
+   - Zwei Streifen schwarzes Klebeband (mindestens 4 cm breit, ca. 40 cm lang, z. B. zwei Streifen nebeneinander) quer und mittig vor das Auto legen, parallel zur Hinterachse. Abstand von der Hinterachse bis zur **nahen** Kante des Bands: z. B. 50 cm und 100 cm, genau messen und oben im Skript bei `BAND_MM` eintragen.
+   - Skript in der IDE starten. Im Terminal steht dann z. B. „… passt zu Höhe 396 mm, Linse 147 mm vor der Hinterachse“. Diese Zeile an mich schicken, dann rechne ich die Geometrie damit neu (ein paar Minuten: `geometrie/kalibrierung_aus_aufnahmen.py --hoehe … --abstand …` und `geometrie/tabelle_erzeugen.py`).
+   - Getestet mit künstlichen Bildern (`pruefstand/test_hoehe_pruefen.py`) für 37–41 cm Höhe und 13–17 cm Abstand: Höhe auf ca. ±5 mm, Abstand auf ca. ±1 cm genau.
 
-   Wenn der Wert nicht 39 cm ist, schreib ihn mir. Dann mache ich die Kalibrierung neu, das dauert nur ein paar Minuten: `geometrie/kalibrierung_aus_aufnahmen.py --hoehe <mm> --abstand <mm>` und `geometrie/tabelle_erzeugen.py`. Am genauesten wäre die Kalibrierung auf der Matte (Rapid3r, siehe `Kamera/Kalibrierung/`), weil sie auch Neigung und Rollwinkel misst.
+   Noch genauer wäre die Kalibrierung auf der Matte (Rapid3r, siehe `Kamera/Kalibrierung/`), weil sie auch Neigung und Rollwinkel misst.
 2. **Schattenbetrieb auf der Kamera** (Rechenzeit und erster Blick aufs Modell):
    - Auto auf die Papierstrecke stellen. Räder in der Luft, Regler-Stecker ab.
    - Dateien auf die Kamera legen (oben in `kamera/main_v2.py` steht, welche). `MODUS = "schatten"` ist voreingestellt: 1.0 lenkt, 2.0 rechnet nur mit.
@@ -144,6 +146,7 @@ MicroPython hat nur einen Teil des Moduls `math`, `math.hypot` fehlt zum Beispie
 cd Version2/pruefstand
 python test_spurmodell.py                     # Modell mit künstlichen Kanten (Gerade, Kurve, S, Kreuzung)
 python test_main_v2.py --aufnahme <auto_005>  # Kamera-Programm mit Ersatz-Modulen: 1.0, schatten, fahren
+python test_hoehe_pruefen.py                  # hoehe_pruefen.py mit künstlichen Bildern zweier Klebebänder
 python pruefe.py --programm ../kamera/programm_v2.py --sim --bewegung k64 --vergleich basis_1_0.json
 python pruefe.py --programm ../kamera/programm_v2.py --aufnahmen <Ordner mit auto_NNN>
 cd ../werkzeug
@@ -171,6 +174,7 @@ Ohne Bewegung wird es deutlich schlechter (Acht: mitte 95 % 90 mm statt 5 mm).
   - `geometrie_tabelle.py`: Tabelle, erzeugt
   - `v2.py`: Kern, läuft auch auf der Kamera; zeichnet das Modell ins Bild
   - `main_v2.py`: Kamera, Entwurf (Schattenbetrieb oder fahren)
+  - `hoehe_pruefen.py`: Kamera, Höhe und Abstand mit zwei Klebebändern bestimmen
   - `programm_v2.py`: Hülle für PC und Simulation
 - `geometrie/`: Kalibrierung aus den Aufnahmen mit gemessener Höhe und gemessenem Abstand (`kamera_auto.json`), `tabelle_erzeugen.py`
 - `pruefstand/`:
