@@ -12,10 +12,12 @@ Was die Aufnahmen bestimmen und was nicht (Ergebnis 12.12.):
 - NICHT bestimmt: wie weit jede Zeile vor dem Auto liegt. Hoehe, Neigung, Brennweite und Verzeichnung
   lassen sich gegeneinander tauschen, ohne dass die Spur anders aussieht (Familie von Loesungen,
   siehe --familie). Eine einzige Messung legt sie fest: die Kamerahoehe (Lineal) oder besser die
-  Kalibrierung auf der Matte. Bis dahin gilt HOEHE_MM (Annahme "Mast ca. 36 cm" aus der Simulation).
+  Kalibrierung auf der Matte. Gemessen (Dylan, 15.12., Lineal): vorderer Mittelpunkt der Linse ca.
+  39 cm ueber dem Boden und ca. 15 cm vor der Hinterachse -> HOEHE_MM, D_MM. Bis 14.12. war die Hoehe
+  nur angenommen (360 mm, "Mast ca. 36 cm" aus der Simulation) und D 95 mm.
 - Nicht aus den Bildern: Kamera seitlich (x), Gierwinkel, Abstand vor der Hinterachse (D_MM).
 
-Aufruf:  python kalibrierung_aus_aufnahmen.py <aufnahme> [<aufnahme> ...] [--hoehe 360] [--familie]
+Aufruf:  python kalibrierung_aus_aufnahmen.py <aufnahme> [<aufnahme> ...] [--hoehe 390] [--abstand 150] [--familie]
 """
 import argparse
 import datetime
@@ -35,16 +37,16 @@ sys.path.insert(0, SIMULATION)
 from nxpsim.kamera_modell import KameraModell  # noqa: E402
 
 KANTEN_ABSTAND_MM = 510.0
-D_MM = 95.0
-HOEHE_MM = 360.0
+D_MM = 150.0                # gemessen 15.12. (ca. 15 cm vor der Hinterachse)
+HOEHE_MM = 390.0            # gemessen 15.12. (ca. 39 cm)
 ZEILE_MIN = 60              # oberste benutzte Zeile: weiter oben sieht die Kamera oft schon die naechste Kurve
 NAMEN = ("pitch_grad", "roll_grad", "hoehe_mm", "fx_px", "k1", "cx_px")
 CY = 119.5
 
 
-def modell(p):
+def modell(p, d_mm=None):
     pitch, roll, z, fx, k1, cx = p
-    return KameraModell(fx, fx, cx, CY, [k1, 0.0, 0.0, 0.0], (320, 240), (0.0, D_MM, z),
+    return KameraModell(fx, fx, cx, CY, [k1, 0.0, 0.0, 0.0], (320, 240), (0.0, D_MM if d_mm is None else d_mm, z),
                         None, "Fit aus Aufnahmen (vorlaeufig)", pitch, 0.0, roll)
 
 
@@ -203,8 +205,9 @@ def main():
     ap.add_argument("aufnahmen", nargs="+")
     ap.add_argument("--max-bilder", type=int, default=60, help="gerade Bilder je Aufnahme")
     ap.add_argument("--hoehe", type=float, default=HOEHE_MM, help="Kamerahoehe in mm (gemessen oder angenommen)")
+    ap.add_argument("--abstand", type=float, default=D_MM, help="Linse vor der Hinterachse in mm (gemessen)")
     ap.add_argument("--familie", action="store_true", help="Loesungen fuer verschiedene Hoehen auflisten")
-    ap.add_argument("--aus", default=os.path.join(HIER, "kamera_auto_vorlaeufig.json"))
+    ap.add_argument("--aus", default=os.path.join(HIER, "kamera_auto.json"))
     a = ap.parse_args()
 
     M = lade_main_1()
@@ -222,7 +225,7 @@ def main():
     familie = []
     for h in hoehen:
         p = fitte(f, grobsuche(f, h))
-        km = modell(p)
+        km = modell(p, a.abstand)
         r = f.reste(p)
         ent = km.zeilen_entfernung([M.Y_NAH, M.Y_MITTE, M.Y_FERN, M.Y_START, M.Y_ENDE], spalte=M.X_MITTE)
         familie.append((h, p, r, ent))
@@ -230,7 +233,7 @@ def main():
               "90 %% %.2f px | Zeilen nah/mitte/fern %3.0f/%3.0f/%4.0f mm vor der Hinterachse" % (
                   h, p[0], p[1], p[3], p[4], p[5], np.median(np.abs(r)), np.percentile(np.abs(r), 90), *ent[:3]))
     h, p, r, ent = familie[0]
-    km = modell(p)
+    km = modell(p, a.abstand)
     br = breiten_probe(f, p)
     print("Spurbreite (Soll 510 mm) je Zeile:", " ".join("y%d:%.0f" % (z, br[z][0]) for z in sorted(br)[::8]))
     print("Breite eines Pixels quer zur Fahrt (mm/px) in Zeile nah/mitte/fern: %s" % " / ".join(
@@ -241,11 +244,11 @@ def main():
     aus = {
         "quelle": "Version2/geometrie/kalibrierung_aus_aufnahmen.py",
         "erstellt": datetime.date.today().isoformat(),
-        "hinweis": ("VORLAEUFIG: aus Aufnahmen geschaetzt. Quer zur Fahrt gut bestimmt; die Abstaende der "
-                    "Zeilen haengen an der angenommenen Hoehe (%.0f mm). x, Gierwinkel und d (%.0f mm) "
-                    "angenommen." % (h, D_MM)),
+        "hinweis": ("Aus Aufnahmen geschaetzt, Hoehe (%.0f mm) und Abstand vor der Hinterachse (d %.0f mm) mit dem "
+                    "Lineal gemessen (Dylan 15.12., je ca.). Quer zur Fahrt gut bestimmt; die Abstaende der Zeilen "
+                    "haengen an der Hoehe. x und Gierwinkel angenommen (0)." % (h, a.abstand)),
         "aufnahmen": [os.path.basename(os.path.normpath(o)) for o in a.aufnahmen],
-        "position_mm": {"x": 0.0, "d": D_MM, "z": float(p[2])},
+        "position_mm": {"x": 0.0, "d": a.abstand, "z": float(p[2])},
         "rotation_car_to_cam": km.R.tolist(),
         "pitch_deg": float(p[0]), "yaw_deg": 0.0, "roll_deg": float(p[1]),
         "lens": {"fx": float(p[3]), "fy": float(p[3]), "cx": float(p[5]), "cy": CY,

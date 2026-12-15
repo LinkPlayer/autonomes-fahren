@@ -4,7 +4,7 @@ Fuer jede ausgewertete Bildzeile v (Y_START bis Y_ENDE, Schritt SCHRITT) stehen 
 RASTER Pixel in der Tabelle, dazwischen wird linear gerechnet:
     x(u) = Querlage in mm (+ = rechts von der Fahrzeugmitte),  y(u) = Abstand vor der Hinterachse in mm
 Polynome waren an den fernen Zeilen bis 14 cm daneben, das Raster ist genauer und einfacher.
-Grundlage ist eine Kalibrierung im pose.json-Format (vorlaeufig: kamera_auto_vorlaeufig.json).
+Grundlage ist eine Kalibrierung im pose.json-Format (kamera_auto.json: aus Aufnahmen, Hoehe und Abstand gemessen).
 Das Ergebnis ist eine kleine Python-Datei, die auch auf der Kamera (MicroPython) laeuft.
 
 Aufruf: python tabelle_erzeugen.py [--kalibrierung datei.json] [--aus ../kamera/geometrie_tabelle.py]
@@ -30,7 +30,7 @@ KEIN_WERT = 32767   # Bildpunkt sieht keinen Boden (ueber dem Horizont / sehr we
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kalibrierung", default=os.path.join(HIER, "kamera_auto_vorlaeufig.json"))
+    ap.add_argument("--kalibrierung", default=os.path.join(HIER, "kamera_auto.json"))
     ap.add_argument("--aus", default=os.path.join(HIER, "..", "kamera", "geometrie_tabelle.py"))
     a = ap.parse_args()
     km = KameraModell.aus_kalibrierung(a.kalibrierung)

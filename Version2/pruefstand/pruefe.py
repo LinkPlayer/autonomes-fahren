@@ -38,7 +38,7 @@ MM_PRO_PROMILLE = 0.255
 RADSTAND_MM = 210.0
 LENK_MAX_GRAD = 35.0      # Servo 1740 us = 35 Grad links, 980 us = 35 Grad rechts (gemessen 30.11.)
 TEMPO_MM_S = 500.0        # angenommenes Tempo bei ESC 1070 us (ohne Hall-Sensor unbekannt)
-KAMERA_JSON = os.path.join(REPO, "Version2", "geometrie", "kamera_auto_vorlaeufig.json")
+KAMERA_JSON = os.path.join(REPO, "Version2", "geometrie", "kamera_auto.json")
 PD = dict(kp=1.3, kd=0.08, fc=8.0)
 SERVO_MITTE, SERVO_WEG = 1355.0, 380.0
 

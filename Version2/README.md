@@ -2,7 +2,7 @@
 
 Branch `v2.0`. Version 1.0 bleibt unverändert (`Kamera/OpenMV/main.py`, Firmware in `K64/`, Branches `simulation` und `main`). 2.0 entsteht hier daneben und ersetzt 1.0 erst, wenn es auf dem Auto besser fährt.
 
-**Stand 14.12.:** In der Simulation und auf deinen Aufnahmen deutlich ruhiger und genauer als 1.0. **Auf der Kamera ist 2.0 noch nie gelaufen.** Der erste Schritt dort ist der Schattenbetrieb: 1.0 lenkt wie bisher, 2.0 rechnet nur mit und malt sein Modell ins Bild der IDE (siehe „Was du ohne Strecke tun kannst“).
+**Stand 15.12.:** Mit der gemessenen Kamera (39 cm hoch, 15 cm vor der Hinterachse) in der Simulation und auf deinen Aufnahmen deutlich ruhiger und genauer als 1.0. **Auf der Kamera ist 2.0 noch nie gelaufen.** Der erste Schritt dort ist der Schattenbetrieb: 1.0 lenkt wie bisher, 2.0 rechnet nur mit und malt sein Modell ins Bild der IDE (siehe „Was du ohne Strecke tun kannst“).
 
 ## Warum
 
@@ -52,86 +52,89 @@ Aus 1.0 bleibt alles andere:
 - Prüfung „neben der Strecke“
 - Not-Stopps, Potis, Glättung, Aufnahme, Simulation
 
-## Ergebnisse (14.12.)
+## Kamera-Geometrie (gemessen 15.12.)
 
-**Geschlossener Kreis in der Simulation** (2.0 lenkt, K64-Firmware unverändert, echte Kamerageometrie, Oval/Kurs/Acht/Beispiel je mit Gas 0,25/0,35/0,45). Die Bewegung kommt so ins Modell, wie es auf dem Auto heute schon geht: Servo-Wert aus dem `$S`-Status (10×/s, 0,1 s alt) und ein angenommenes Tempo.
+Gemessen (15.12.): vorderer Mittelpunkt der Linse ca. **39 cm über dem Boden** und ca. **15 cm vor der Hinterachse**. Vorher war beides nur angenommen (36 cm und 9,5 cm). Neigung, Linse und Rollwinkel kommen aus den Aufnahmen. Dort waren sie bisher nur bis auf die Höhe bestimmt, jetzt sind sie festgelegt: Neigung 42,8°, Roll −0,2° (`geometrie/kamera_auto.json`, daraus die Tabelle `kamera/geometrie_tabelle.py`).
+
+Damit liegen die Zeilen von 1.0 weiter vorn als gedacht: nah/mitte/fern **42/62/111 cm** vor der Hinterachse statt 30/48/95 cm. Simulation und Prüfstand rechnen seit 15.12. mit dieser Kamera, alle Zahlen unten auch.
+
+## Ergebnisse (15.12., gemessene Kamera)
+
+**Geschlossener Kreis in der Simulation** (2.0 lenkt, K64-Firmware unverändert, Oval/Kurs/Acht/Beispiel je mit Gas 0,25/0,35/0,45, Kp 2,0 wie in der Firmware). Die Bewegung kommt so ins Modell, wie es auf dem Auto heute schon geht: Servo-Wert aus dem `$S`-Status (10×/s, 0,1 s alt) und ein angenommenes Tempo.
 
 | | 1.0 | 2.0 |
 |---|---|---|
-| Spur verlassen (12 Fälle) | 0 | 0 |
-| Rucke > 100 µs pro Fahrt | 1–9 | **0** |
-| Abstand zur Mitte im Mittel | 27–51 mm | **13–26 mm** |
-| größter Abstand | 48–116 mm | 37–49 mm (Ausnahme unten) |
-| Kamerafehler nah / mitte / fern (Median) | 3–11 / 6–31 / 8–212 mm | 1–3 / 1–2 / 3–4 mm |
+| Spur verlassen (12 Fälle) | 5-mal (Acht, Gas 0,25 und 0,35) | **0** |
+| Rucke > 100 µs pro Fahrt | 0–36 | **0** |
+| Abstand zur Mitte im Mittel | 58–127 mm | **13–26 mm** |
+| größter Abstand | 144–777 mm | 37–48 mm |
+| Kamerafehler nah / mitte / fern (Median) | 6–73 / 6–132 / 14–386 mm | 1–6 / 2–3 / 3 mm |
 
-**Schattenbetrieb** (1.0 lenkt, 2.0 rechnet auf denselben Bildern mit). Die Bewegung kommt wie oben aus Servo und angenommenem Tempo. Fehler gegen die Wahrheit der Simulation, Gas 0,35, Median / 95 %:
+Mit der gemessenen Kamera schaut 1.0 viel weiter voraus als gedacht. Es lenkt in Kurven zu früh und zu stark, schneidet sie und fährt in der Acht raus. Das passt dazu, dass ihr auf der Strecke mit kleinerem Kp (ca. 1,3) besser gefahren seid. Auch mit Kp 1,3 fährt 1.0 in der Simulation in der Acht raus (Gas 0,35 und 0,45); 2.0 nicht.
+
+**Schattenbetrieb** (1.0 lenkt, 2.0 rechnet auf denselben Bildern mit, Gas 0,35). Fehler gegen die Wahrheit der Simulation, Median / 95 %. Die Acht fehlt, weil 1.0 dort rausfährt:
 
 | Strecke | 1.0 nah | 2.0 nah | 1.0 mitte | 2.0 mitte | 1.0 fern | 2.0 fern |
 |---|---|---|---|---|---|---|
-| Oval | 5 / 18 mm | 2 / 4 mm | 12 / 184 mm | 2 / 5 mm | 17 / 102 mm | 3 / 9 mm |
-| Kurs | 11 / 29 | 2 / 6 | 14 / 79 | 2 / 5 | 31 / 630 | 3 / 10 |
-| Acht | 5 / 23 | 2 / 5 | 31 / 510 | 1 / 7 | 212 / 548 | 5 / 14 |
-| Beispiel | 4 / 32 | 2 / 8 | 6 / 51 | 2 / 8 | 8 / 444 | 3 / 11 |
+| Oval | 16 / 87 mm | 4 / 12 mm | 9 / 207 mm | 2 / 6 mm | 55 / 60 mm | 4 / 26 mm |
+| Kurs | 9 / 64 | 2 / 11 | 18 / 152 | 2 / 6 | 45 / 657 | 3 / 26 |
+| Beispiel | 6 / 48 | 2 / 11 | 6 / 47 | 2 / 10 | 14 / 494 | 3 / 12 |
 
-Der Vergleich ist nicht ganz gleich: 1.0 wird mit der Wahrheit in seinen Bildzeilen verglichen, 2.0 mit der in seinen Zielpunkten. Sprünge des Fehlers über 25 mm von Bild zu Bild: 1.0 bis 179 pro Fahrt, 2.0 auf Oval, Kurs und Acht höchstens 1, auf der Beispielstrecke beim fernen Punkt 19 (Welle und S-Kurven; 1.0 dort 113).
+Der Vergleich ist nicht ganz gleich: 1.0 wird mit der Wahrheit in seinen Bildzeilen verglichen, 2.0 mit der in seinen Zielpunkten. Sprünge des Fehlers über 25 mm von Bild zu Bild: 1.0 bis 229 pro Fahrt, 2.0 höchstens 2.
 
-**Tempo-Annahme falsch** (Acht und Kurs, Gas 0,35, wahr ca. 1000 mm/s, angenommen 650 oder 1350 mm/s, also 35 % daneben):
-- Bewegung aus dem Servo: Abstand im Mittel 21–23 mm, größter 41–43 mm. So gut wie mit richtigem Tempo.
-- Mit Gyro (Drehung gemessen, nur in der Simulation): 20–25 mm, größter 40–42 mm.
+**Wenn etwas anders ist als angenommen** (Simulation, 2.0, Mittel / größter Abstand):
+- **Tempo 35 % daneben** (Acht und Kurs, Gas 0,35): mit dem Servo 20–23 / 41–43 mm, mit Gyro 20–24 / 40–42 mm. So gut wie mit richtigem Tempo, weil das Modell den Tempo-Faktor mitschätzt.
+- **Kamera 3 cm weiter vorn oder hinten** als 15 cm: 3 cm weiter hinten sogar etwas besser (10–13 / 26–33 mm), 3 cm weiter vorn 26–38 / 54–62 mm. Nie raus.
+- **Kamera höher oder tiefer** als 39 cm. Gegen die Tabelle für 39 cm (Acht und Kurs, Gas 0,35 und 0,45):
 
-Vor dem Tempo-Faktor fuhr das Auto mit 35 % Fehler auf Acht und Kurs je einmal raus. Der geschätzte Faktor selbst ist nur grob (wahr 1,54 → geschätzt 1,29) und taugt nicht als Tempo-Messung; er hält aber die Vorhersage passend.
+  | wirkliche Höhe | 37 cm | 38 cm | 39 cm | 40 cm | 41 cm |
+  |---|---|---|---|---|---|
+  | 2.0 | 5–11 / 22–29 mm | 10–14 / 28–30 mm | 17–23 / 37–43 mm | 24–34 / 50–56 mm | **Acht raus**, Kurs 32–34 / 64–73 mm |
 
-**Kamerahöhe falsch** (Tabelle für 360 mm Höhe, Gas 0,35, Mittel / größter Abstand):
-
-| wirkliche Höhe | 2.0 Acht | 2.0 Kurs | 1.0 Acht | 1.0 Kurs |
-|---|---|---|---|---|
-| 320 mm | 17 / 38 mm | 16 / 43 mm | 18 / 46 mm, 4 Rucke | 19 / 55 mm |
-| 400 mm | 66 / 110 mm | 52 / 108 mm | 65 / 131 mm, 13 Rucke | 69 / 133 mm, 2 Rucke |
-
-Keiner fährt raus. Ist die Kamera aber höher als angenommen, werden beide Versionen deutlich schlechter. → Die Höhe zu messen ist die wichtigste Aufgabe unten.
+  Ist die Kamera 2 cm höher als eingetragen, fährt das Auto in der Acht raus. Dort braucht es fast den vollen Lenkeinschlag (Kurve R 47,5 cm bei 1 m/s, dazu Lenkspiel). Mit einer Tabelle für 40 cm ging es auch bei 41 cm schief; mit einer für 41 cm bei wirklich 39 cm einmal auf dem Kurs. Die Höhe sollte also auf etwa 1 cm stimmen.
+- **Kp anders** (Poti 1): Die Zielpunkte von 2.0 passen am besten zu Kp 2,0 (Poti in der Mitte). Mit Kp 1,3: 23–28 / 56–178 mm; mit Kp 3,0: 21–46 / 61–71 mm. Nie raus.
+- **Weniger Bilder pro Sekunde:** 20 Bilder/s mit 60 ms Verzug genauso gut. 15 Bilder/s mit 80 ms: auf dem Kurs bei Gas 0,45 raus; 1.0 fährt da (mit 55–63 mm im Mittel) nicht raus. → Für 2.0 mindestens ca. 20 Bilder/s.
 
 **Echte Aufnahmen** (`auto_002`–`auto_008`, offen nachgerechnet, Bewegung aus dem Servo und 500 mm/s angenommen):
 
 | | 1.0 | 2.0 |
 |---|---|---|
 | Sprünge der Werte > 40 mm pro Fahrt | 1–15 | **0** |
-| Rucke > 50 µs im nachgerechneten Servo | 10–69 | 0–2 |
-| Kreuzungen `auto_005` (4 Durchfahrten): größter Sprung | 46–81 mm | 15–29 mm |
-| `auto_002` Bild 526–546 (falsch herum um die Insel, nur eine Kante) | | 1 Bild „ungültig“ (am 12.12. noch 41) |
-
-In `auto_002` folgt das Modell dort dem Außenrand und dem Rand der Insel. Das sieht in den Bildern stimmig aus.
+| Rucke > 50 µs im nachgerechneten Servo | 10–69 | **0** |
+| Kreuzungen `auto_005` (4 Durchfahrten): größter Sprung | 31–81 mm | 14–21 mm |
+| `auto_002` (falsch herum um die Insel, nur eine Kante): Bilder „ungültig“ | 20 | 1 |
 
 **Grenze dieser Prüfung:** Bei den Aufnahmen fährt das Auto den Weg, den 1.0 gefahren ist. Ob die Werte von 2.0 dort auch *stimmen*, zeigen die Bilder mit eingezeichnetem Modell: Kreuzung und Linkskurve in `auto_005` passen sichtbar. Eine Wahrheit gibt es dort aber nicht.
 
 **Rechnen auf der Kamera:** MicroPython rechnet mit 32-Bit-Zahlen statt 64 wie der PC. Nachgerechnet mit 32 Bit: Die Matrix-Inverse im Kalman-Update bleibt genau genug (Fehler im Median 1 zu 10 Millionen, höchstens 1,5 zu 100 000).
 
+**Durch die neue Geometrie geändert:**
+- Die „Welle“ ist jetzt kein Problem mehr: 9 von 9 Läufen mit kleinen Störungen unter 40 mm. Die Kamera sieht weiter voraus und erkennt die Welle früher.
+- Kanten hinter einer Kreuzung liegen jetzt weiter voraus, dort ist die Vorhersage unsicherer. Mit der alten Grenze (60 mm) für solche „getrennten“ Kanten wurde 2.0 in der Kreuzung der Beispielstrecke kurz blind, in `auto_002` sogar 0,8 s (der K64 hätte angehalten). Grenze jetzt 100 mm, danach überall wie vorher.
+
 **Noch nicht gut:**
-- Beispielstrecke, Gas 0,45: Auf die „Welle“ folgt eine S-Kurve. Je nach kleinen Unterschieden (Zufallszahlen der Simulation, Rundung in der Kantensuche) war der größte Abstand dort 39 mm oder ca. 100 mm (etwa jeder dritte Lauf). Ursache: Das Modell verlängerte die Linkskurve der Welle zu weit und warf die echten Kanten dahinter als Ausreißer weg. Mit dem Spielraum hinter der fernsten passenden Kante (siehe oben) noch 1 von 9 Läufen mit ca. 105 mm. Raus fährt es dort bei 30 Bilder/s nie; 1.0 liegt dort bei 103 mm.
-- Die Welle in der Simulation (2 Schwingungen auf 1,5 m, R 32 cm) ist aus dem Bild im Regelwerk geschätzt. Ist sie in echt sanfter, ist das Problem kleiner.
+- Die Höhe muss recht genau stimmen (siehe oben).
+- In engen Kurven bei 1 m/s ist der Lenkeinschlag fast am Ende. Abhilfe für später: vor engen Kurven langsamer fahren. 2.0 kennt die Krümmung 0,6–1 m voraus und könnte sie dem K64 schicken (dafür Protokoll und Firmware ändern).
 
 ## Was du ohne Strecke tun kannst
 
-1. **Kamera ausmessen** (für die Geometrie, siehe `geometrie/`):
-   - Höhe der Linse über dem Boden (am wichtigsten, siehe „Kamerahöhe falsch“)
-   - Abstand Linse – Hinterachse
-   - Neigung, falls möglich
+1. **Kamerahöhe genauer messen**: Bisher gilt „ca. 39 cm“, und 2 cm Fehler nach oben reichen in der Simulation schon für einen Ausrutscher in der Acht (siehe oben). Bitte auf etwa ½ cm messen:
+   - Mitte der Linse über dem Boden (Auto auf ebenem Boden, Räder gerade),
+   - Abstand Linse – Hinterachse waagrecht.
 
-   Bisher ist die Höhe nur angenommen (360 mm). Davon hängt ab, wie weit vorn jede Bildzeile liegt.
+   Wenn der Wert nicht 39 cm ist, schreib ihn mir. Dann mache ich die Kalibrierung neu, das dauert nur ein paar Minuten: `geometrie/kalibrierung_aus_aufnahmen.py --hoehe <mm> --abstand <mm>` und `geometrie/tabelle_erzeugen.py`. Am genauesten wäre die Kalibrierung auf der Matte (Rapid3r, siehe `Kamera/Kalibrierung/`), weil sie auch Neigung und Rollwinkel misst.
 2. **Schattenbetrieb auf der Kamera** (Rechenzeit und erster Blick aufs Modell):
    - Auto auf die Papierstrecke stellen. Räder in der Luft, Regler-Stecker ab.
    - Dateien auf die Kamera legen (oben in `kamera/main_v2.py` steht, welche). `MODUS = "schatten"` ist voreingestellt: 1.0 lenkt, 2.0 rechnet nur mit.
    - Mit der IDE starten. Im Terminal stehen jede Sekunde die Bilder/s und alle 50 Bilder die Rechenzeit von 1.0 und 2.0, dazu Lage, Richtung und Tempo-Faktor.
-   - Im Bild der IDE malt 2.0 die erwarteten Randlinien gestrichelt und die drei Zielpunkte als Kreuze. Die Striche sollen auf den Randlinien liegen.
-   - Schick mir die Terminal-Ausgabe und ein Bildschirmfoto. Mit 1.0 allein schafft die Kamera ca. 45 Bilder/s.
-   - Wie viele Bilder/s reichen? In der Simulation (Kamera sonst 30 Bilder/s, 35 ms Verzug):
-     - 20 Bilder/s mit 60 ms Verzug: genauso gut.
-     - 15 Bilder/s mit 80 ms Verzug: Oval, Kurs, Acht bleiben in der Spur (größter Abstand bis 85 mm), auf der Beispielstrecke bei Gas 0,45 fährt das Auto raus. 1.0 bleibt dort mit 15 Bilder/s drin (größter Abstand 180 mm). Also für 2.0 mindestens ca. 20 Bilder/s anpeilen, sonst langsamer fahren oder bei 1.0 bleiben.
-   - Ist die Kamera zu langsam, gibt es einen schnellen Hebel: `ITER = 1` in `spurmodell.py` (eine statt zwei Iterationen). Das spart ca. 25 % der Rechenzeit von 2.0. In der Simulation fast gleich gut, nur Beispielstrecke Gas 0,25 einmal 70 statt 48 mm. Nicht zusätzlich `KANTEN_MAX` senken: mit 40 Kanten und einer Iteration fuhr das Auto an der Welle einmal raus.
+   - Im Bild der IDE malt 2.0 die erwarteten Randlinien gestrichelt und die drei Zielpunkte als Kreuze. Die Striche sollen auf den Randlinien liegen. Liegen sie oben im Bild deutlich daneben, stimmt die Geometrie nicht (Höhe!).
+   - Schick mir die Terminal-Ausgabe und ein Bildschirmfoto. Mit 1.0 allein schafft die Kamera ca. 45 Bilder/s, 2.0 braucht mindestens ca. 20.
+   - Ist die Kamera zu langsam, gibt es einen schnellen Hebel: `ITER = 1` in `spurmodell.py` (eine statt zwei Iterationen). Das spart ca. 25 % der Rechenzeit von 2.0 (am 14.12. mit der alten Geometrie geprüft: fast gleich gut). Nicht zusätzlich `KANTEN_MAX` senken: mit 40 Kanten und einer Iteration fuhr das Auto an der Welle einmal raus.
 3. **Tempo grob messen** bei der festen Gas-Stellung (`FAHR_GAS_FEST_US` 70 = 1070 µs): Zeit für 3 m Gerade. Den Wert in `main_v2.py` bei `TEMPO_MM_S` eintragen. Das Modell gleicht bis ca. 35 % Fehler selbst aus, ein guter Startwert hilft trotzdem.
 4. **Schaltplan des Boards ansehen:** An welchen Pins hängen Gyro U27 (FXAS21002C) und U5 (FXOS8700CQ)? Laut K64-Datenblatt kommen für I2C0 u. a. PTB2/PTB3, PTD8/PTD9 und PTE24/PTE25 in Frage; PTB0/PTB1 sind bei uns Analog-Eingänge (Strom der H-Brücke). Erst mit den Pins schreibe ich den Treiber. Die Pins nicht durch Ausprobieren suchen.
 5. Danach mit Strecke:
    - zuerst Schattenbetrieb mit Aufnahme fahren (1.0 lenkt). Dann kann ich 2.0 auf echten Bildern mit echter Bewegung nachrechnen.
-   - dann LENKTEST mit 2.0 (`MODUS = "fahren"`), dann langsam fahren.
+   - dann LENKTEST mit 2.0 (`MODUS = "fahren"`), dann langsam fahren. **Poti 1 dabei in die Mitte (Kp 2,0)**: Dazu passen die Zielpunkte von 2.0 am besten. Im `$S`-Status, den die Kamera im Terminal zeigt, steht Kp × 100 an 10. Stelle (also 200). Schneidet 2.0 die Kurven (fährt innen), Kp etwas kleiner; trägt es nach außen, etwas größer.
 
 ## Prüfen (am PC)
 
@@ -167,7 +170,7 @@ Ohne Bewegung wird es deutlich schlechter (Acht: mitte 95 % 90 mm statt 5 mm).
   - `v2.py`: Kern, läuft auch auf der Kamera; zeichnet das Modell ins Bild
   - `main_v2.py`: Kamera, Entwurf (Schattenbetrieb oder fahren)
   - `programm_v2.py`: Hülle für PC und Simulation
-- `geometrie/`: Kalibrierung aus den Aufnahmen (vorläufig), `tabelle_erzeugen.py`
+- `geometrie/`: Kalibrierung aus den Aufnahmen mit gemessener Höhe und gemessenem Abstand (`kamera_auto.json`), `tabelle_erzeugen.py`
 - `pruefstand/`:
   - Testfälle und `pruefe.py`
   - `test_spurmodell.py`
