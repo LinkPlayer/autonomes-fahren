@@ -20,7 +20,8 @@ def laden():
 
 
 def notizen(v):
-    return "%s\n\nStand von `main` nach %s, Commit %s (%s)." % (v["text"], v["pr"], v["commit"][:7], v["datum"])
+    wo = ("Stand von `main` nach %s" % v["pr"]) if v["pr"].startswith("PR") else ("Stand im %s" % v["pr"])
+    return "%s\n\n%s, Commit %s (%s)." % (v["text"], wo, v["commit"][:7], v["datum"])
 
 
 def md():
