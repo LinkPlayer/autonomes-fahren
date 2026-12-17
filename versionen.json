@@ -162,6 +162,15 @@
    "titel": "2.0.0-alpha.8: weniger Python-Arbeit je Kante (17.12.2026)",
    "art": "vorab",
    "text": "Auf der Kamera kostete die Python-Arbeit je Kante am meisten (alpha.7: Zusammenhang 18 ms, Messen 25 ms). Jetzt `zusammenhang` mit zwei mitlaufenden Zeigern und die gezielte Suche nur in jeder 3. Zeile; Simulation und Aufnahmen gleich. Feinere Zeiten für „Messen“ im Terminal. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.9",
+   "commit": "7e03b6733b7ada3b7c63bbfc16118686b95079d0",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.9: Fußpunkte einmal je Bild, ZDD-Aufnahme (17.12.2026)",
+   "art": "vorab",
+   "text": "Die Fußpunkte der Kanten werden nur noch einmal je Bild gesucht (weniger Rechenzeit). Neue Aufnahme `auto_009` von der ZDD-Strecke als Testfall: 2.0 nachgerechnet ohne Sprünge über 25 mm (größter 7 mm), 1.0 hatte 15 (größter 49 mm). Auto-Software 1.0 unverändert."
   }
  ]
 }
