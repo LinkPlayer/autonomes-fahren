@@ -1,5 +1,5 @@
 {
- "programm": "/home/claude/autonomes-fahren/Kamera/OpenMV/main.py",
+ "programm": "Kamera/OpenMV/main.py",
  "aufnahmen": {
   "auto_002": {
    "bilder": 357,
@@ -98,6 +98,20 @@
    "ungueltig": 0,
    "luecke_ms": 0,
    "kreuzung": 521
+  },
+  "auto_009": {
+   "bilder": 2039,
+   "spruenge_25": 15,
+   "spruenge_40": 7,
+   "spruenge_75": 0,
+   "max_sprung_mm": 48.7815,
+   "rucke_50": 16,
+   "rucke_100": 4,
+   "rucke_100_pro_min": 2.354095144678764,
+   "servo_spanne_us": 441.12994164657357,
+   "ungueltig": 0,
+   "luecke_ms": 0,
+   "kreuzung": 3
   }
  },
  "brennpunkte": {

@@ -129,6 +129,8 @@ KAP_GLATT = 3.0 / 1000.0     # Vorwissen "kein Ueberschwingen": 2. Differenz der
                              # gerade -> Kurve (2,1 1/m) bleibt moeglich, ein Hin und Her (-2, +1, 0) wird teuer.
 HUBER = 1.5                  # ab 1,5 Sigma zaehlt eine Kante weniger
 ITER = 2                     # Kalman-Update zweimal (Kurve ist nicht linear)
+LOT_EINMAL = True            # Fusspunkte der Kanten nur in der ersten Iteration suchen (Rechenzeit auf der Kamera);
+                             # die zweite rechnet an denselben Stellen der neuen Kurve (Abstand dort fast gleich)
 ITER_START = 6
 START_KANTEN = 12            # so viele Kanten braucht ein neues Modell
 START_RMS = 25.0             # ... und so gut muessen sie passen (mm)
@@ -525,6 +527,29 @@ def abtasten_np(q, u=0.0, ableitung=True):
     return xs, ys, ths, DX, DY
 
 
+def _lot_np(xs, ys, EXc, EYc, EX2, EY2, E):
+    """Lot aller Kanten auf die Kurve (wie lot()): naechster Punkt, dann der naehere der zwei Abschnitte daneben.
+    -> (i, fc, fi, gueltig): Abschnitt (int), Lage 0 ... 1, Abschnitt als Kommazahl, 1.0 = Lot auf der Kurve."""
+    dxm = EXc - xs.reshape((1, M + 1))
+    dym = EYc - ys.reshape((1, M + 1))
+    best = np.argmin(dxm * dxm + dym * dym, axis=1)
+    i1 = np.clip(best - 1, 0, M - 1)
+    i2 = np.clip(best, 0, M - 1)
+    f12, d12 = _abschnitte(xs, ys, EX2, EY2, np.concatenate((i1, i2)))     # beide Abschnitte auf einmal
+    f1, f2 = f12[:E], f12[E:]
+    d1, d2 = d12[:E], d12[E:]
+    D1 = np.where(best >= 1, d1, 1e30)
+    D2 = np.where(best <= M - 1, d2, 1e30)
+    nimm1 = D1 <= D2                                    # Gleichstand: der vordere (wie lot())
+    i = np.where(nimm1, i1, i2)
+    f = np.where(nimm1, f1, f2)
+    fi = i * 1.0
+    gueltig = (np.minimum(D1, D2) < 1e29) * 1.0
+    gueltig = gueltig * (1.0 - ((fi < 0.5) * 1.0) * ((f < -0.2) * 1.0))
+    gueltig = gueltig * (1.0 - ((fi > M - 1.5) * 1.0) * ((f > 1.0) * 1.0))
+    return i, np.clip(f, 0.0, 1.0), fi, gueltig
+
+
 def _abschnitte(xs, ys, EX, EY, i):
     """Fuer jede Kante den Abschnitt i (Index-Array): Lage f entlang des Abschnitts (0 ... 1, ungeklemmt) und
     Abstandsquadrat zum geklemmten Fusspunkt."""
@@ -888,6 +913,8 @@ class Spurmodell:
             SS = SM2 + SY * SY
             EXc = EX.reshape((E, 1))
             EYc = EY.reshape((E, 1))
+            EX2 = np.concatenate((EX, EX))                        # fuer beide Abschnitte auf einmal (_abschnitte)
+            EY2 = np.concatenate((EY, EY))
             P0a = np.array(P0)
             SK = _skala_np()
         hph = None
@@ -902,24 +929,10 @@ class Spurmodell:
             if E:
                 xs, ys, ths, DX, DY = self._kurve_np(q0 if it == 0 else q, self.u)
                 tz = _teil("Messen: Kurve", tz)
-                # Lot: naechster Punkt der Kurve, dann der naehere der zwei Abschnitte daneben
-                dxm = EXc - xs.reshape((1, M + 1))
-                dym = EYc - ys.reshape((1, M + 1))
-                best = np.argmin(dxm * dxm + dym * dym, axis=1)
-                i1 = np.clip(best - 1, 0, M - 1)
-                i2 = np.clip(best, 0, M - 1)
-                f1, d1 = _abschnitte(xs, ys, EX, EY, i1)
-                f2, d2 = _abschnitte(xs, ys, EX, EY, i2)
-                D1 = np.where(best >= 1, d1, 1e30)
-                D2 = np.where(best <= M - 1, d2, 1e30)
-                nimm1 = D1 <= D2                                    # Gleichstand: der vordere (wie lot())
-                i = np.where(nimm1, i1, i2)
-                f = np.where(nimm1, f1, f2)
-                fi = i * 1.0
-                gueltig = (np.minimum(D1, D2) < 1e29) * 1.0
-                gueltig = gueltig * (1.0 - ((fi < 0.5) * 1.0) * ((f < -0.2) * 1.0))
-                gueltig = gueltig * (1.0 - ((fi > M - 1.5) * 1.0) * ((f > 1.0) * 1.0))
-                fc = np.clip(f, 0.0, 1.0)
+                if it > 0 and LOT_EINMAL:
+                    pass        # Fusspunkte (i, f) aus der ersten Iteration: die Kurve hat sich nur wenig bewegt
+                else:
+                    i, fc, fi, gueltig = _lot_np(xs, ys, EXc, EYc, EX2, EY2, E)
                 ip = i + 1
                 th_i = np.take(ths, i)
                 t = th_i + fc * (np.take(ths, ip) - th_i)

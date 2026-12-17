@@ -15,6 +15,7 @@ AUFNAHMEN = {
     "auto_006": "dieselbe Strecke, Kp ca. 1,3: am ruhigsten",
     "auto_007": "dieselbe Strecke, Kp ca. 1,45, nur 12 s",
     "auto_008": "dieselbe Strecke, Kp ca. 1,0: zuckt wieder mehr",
+    "auto_009": "ZDD-Strecke 17.12., 1.0 faehrt (Firmware vom 08.12.), 107 s ohne Not-Stopp, Aufnahme ab Countdown",
 }
 
 # (aufnahme, von, bis, art, was 1.0 dort falsch gemacht hat)

@@ -125,6 +125,8 @@ Jetzt rechnet 2.0 die schweren Teile mit **ulab** (numpy in C, steckt in der Ope
 
 - Beim Start steht im Terminal, womit gerechnet wird, z. B. `Version 2.0, MODUS schatten, Spurmodell mit ulab 6.x`. Fehlt ulab oder kann es etwas nicht, steht dort `reines Python (langsam)`: 2.0 läuft dann wie vorher, nur langsam.
 - Zum Messen das Bild in der IDE ausschalten (Knopf „Ein“ über dem Bild) und die Kamera auf eine Strecke schauen lassen. Ohne Spur rechnet 2.0 fast nichts, die Zeit sagt dann nichts.
+- **Erste Aufnahme von der ZDD-Strecke** (`auto_009`, 17.12., 1.0 fährt 107 s): 2.0 nachgerechnet ohne einen Sprung über 25 mm (größter 7 mm) und ohne Rucke im Lenkbefehl; 1.0 hatte 15 Sprünge über 25 mm (größter 49 mm) und 16 Rucke. Die Aufnahme speichert jedes 2. Bild, 2.0 lief dabei also mit ca. 20 Bildern/s: Das reicht auf dieser Strecke. Die vorhergesagten Linien liegen auf den Kanten, die Geometrie passt.
+- Auf der Kamera (alpha.7, IDE verbunden): 1.0 22 ms, 2.0 61 ms (Messen 25, Zusammenhang 18, Fenster 7, Boden 5, Randlinien 4), Zeichnen für die IDE 15 ms. Engpass ist die Python-Arbeit je Kante. Seit alpha.8/alpha.9 weniger davon (Zusammenhang mit zwei Zeigern, Suche in jeder 3. Zeile, Fußpunkte nur einmal je Bild).
 - `pruefstand/test_micropython.py` lässt den Kamera-Ordner unter echtem MicroPython laufen (am PC gebaut, 32-Bit-Kommazahlen wie die Kamera, wahlweise mit ulab). Bauanleitung steht oben in der Datei.
 
 ## Auf die Kamera bringen
