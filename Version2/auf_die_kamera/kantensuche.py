@@ -56,8 +56,9 @@ def randlinien(modell):
     return erg
 
 
-def _randlinien_np(modell):
-    """randlinien() mit numpy/ulab: Unsicherheit und Bildpunkte fuer alle Kurvenpunkte auf einmal."""
+def _randlinien_arrays(modell):
+    """Randlinien mit numpy/ulab: (n, u, v, ok, sq), u/v/ok erst n Punkte links, dann n rechts; sq (n) =
+    Unsicherheit quer (mm) an den n Kurvenpunkten 0, j, 2j ... bis S_BIS."""
     import spurmodell as SM
     from boden import bild_np
     np = SM.np
@@ -70,16 +71,27 @@ def _randlinien_np(modell):
     H = -(nx.reshape((n, 1)) * DX[0:n * j:j] + ny.reshape((n, 1)) * DY[0:n * j:j]) * SM._skala_np()
     hph = np.sum(np.dot(H, np.array(modell.P)) * H, axis=1)
     s_best = getattr(modell, "s_bestaetigt", 1e9)     # dahinter nur hochgerechnet: Fenster weiter
-    sp = np.array([i * j * SM.SCHRITT for i in range(n)]) - s_best
+    if _s_np[0] != (n, j):
+        _s_np[0] = (n, j)
+        _s_np[1] = np.array([i * j * SM.SCHRITT for i in range(n)])
+    sp = _s_np[1] - s_best
     spiel = np.where(sp > 0.0, sp * sp * (0.5 * SM.KAP_UNBESTAETIGT), 0.0)
-    sq = np.sqrt(np.maximum(hph, 0.0) + spiel * spiel).tolist()
+    sq = np.sqrt(np.maximum(hph, 0.0) + spiel * spiel)
     x0, y0 = xs[0:n * j:j], ys[0:n * j:j]
-    erg = {}
-    for seite in (-1, 1):
-        u, v, ok = bild_np(x0 + nx * (seite * SM.HALB), y0 + ny * (seite * SM.HALB))
-        ul, vl, okl = u.tolist(), v.tolist(), ok.tolist()
-        erg[seite] = [(ul[i], vl[i], sq[i]) if okl[i] > 0.5 else None for i in range(n)]
-    return erg
+    ox, oy = nx * SM.HALB, ny * SM.HALB
+    u, v, ok = bild_np(np.concatenate((x0 - ox, x0 + ox)), np.concatenate((y0 - oy, y0 + oy)))
+    return n, u, v, ok, sq
+
+
+_s_np = [None, None]     # (n, j), Bogenlaenge der Randlinien-Punkte als Array
+
+
+def _randlinien_np(modell):
+    """randlinien() mit numpy/ulab (Tupel, z. B. fuers Zeichnen)."""
+    n, u, v, ok, sq = _randlinien_arrays(modell)
+    ul, vl, okl, sql = u.tolist(), v.tolist(), ok.tolist(), sq.tolist()
+    return {-1: [(ul[i], vl[i], sql[i]) if okl[i] > 0.5 else None for i in range(n)],
+            1: [(ul[n + i], vl[n + i], sql[i]) if okl[n + i] > 0.5 else None for i in range(n)]}
 
 
 def _mm_pro_pixel(v, w):
@@ -248,7 +260,11 @@ from spurmodell import TEILE, _teil, _ticks_us  # noqa: E402,F401  (Rechenzeit j
 
 
 def suchen(buf, w, h, zeilen, modell, schwelle, kontrast, maske=None):
-    """Kanten (x, y, seite, v) in mm fuer die Bildzeilen 'zeilen' (Liste von v), gesucht um die Vorhersage."""
+    """Kanten (x, y, seite, v) in mm fuer die Bildzeilen 'zeilen' (Liste von v), gesucht um die Vorhersage.
+    Mit numpy/ulab als spurmodell.Kanten (Arrays), je Seite von nah nach fern."""
+    import spurmodell as SM
+    if SM.VEKTOR and hasattr(modell, "_kurve_np"):
+        return _suchen_np(buf, w, zeilen, modell, schwelle, kontrast, maske)
     t = _ticks_us()
     linien = randlinien(modell)
     t = _teil("Suche: Randlinien", t)
@@ -271,3 +287,185 @@ def suchen(buf, w, h, zeilen, modell, schwelle, kontrast, maske=None):
             kanten.append((p[0], p[1], -1 if _auftraege[5 * k + 1] == 0 else 1, v))
     _teil("Suche: Boden", t)
     return kanten
+
+
+# auftraege() in ganzen Zahlen (Viper): Bildpunkte der Randlinien, u in 1/32 Pixel, v in 1/16 Pixel (je + 32768,
+# v = 0: ungueltig), sigma in 1/16 mm, je Bildzeile g = 3 / mm_pro_pixel * 1024. Ausgabe je Seite nach Zeile
+# absteigend (nah -> fern), bei gleicher Zeile nach Linienstueck: so, wie v2.zusammenhang die Kanten braucht.
+# Produkte bleiben unter 2^31, weil u auf +-1000 und v auf -500 ... 740 Pixel begrenzt werden (Punkte weit
+# ausserhalb des Bilds) und sigma auf 4000 mm (das Fenster ist dann ohnehin am breitesten).
+_FENSTER_SRC = """
+@micropython.viper
+def fenster(pts, npt: int, zeilen, gz, nz: int, par, jobs) -> int:
+    P = ptr16(pts)
+    Z = ptr16(zeilen)
+    G = ptr16(gz)
+    Q = ptr32(par)
+    J = ptr16(jobs)
+    w = int(Q[0])
+    m0 = int(Q[1])
+    m1 = int(Q[2])
+    m2 = int(Q[3])
+    nmax = int(Q[4])
+    fmin = int(Q[5])
+    fmax = int(Q[6])
+    sb = 4 * npt
+    n = 0
+    s = 0
+    while s < 2:
+        ub = s * npt
+        vb = 2 * npt + s * npt
+        r = 0
+        while r < nz:
+            v = int(Z[r])
+            v16 = (v << 4) + 32768
+            g = int(G[r])
+            i = 0
+            while i < npt - 1:
+                va = int(P[vb + i])
+                vc = int(P[vb + i + 1])
+                if va != 0 and vc != 0 and va != vc:
+                    lo_v = va
+                    hi_v = vc
+                    if vc < va:
+                        lo_v = vc
+                        hi_v = va
+                    if v16 >= lo_v and v16 < hi_v:
+                        num = v16 - va
+                        den = vc - va
+                        if den < 0:
+                            num = 0 - num
+                            den = 0 - den
+                        d = int(P[ub + i + 1]) - int(P[ub + i])
+                        if d < 0:
+                            du = 0 - (num * (0 - d)) // den
+                        else:
+                            du = (num * d) // den
+                        d = int(P[sb + i + 1]) - int(P[sb + i])
+                        if d < 0:
+                            ds = 0 - (num * (0 - d)) // den
+                        else:
+                            ds = (num * d) // den
+                        uv = (int(P[ub + i]) + du - 32752) >> 5
+                        fen = fmin + (((int(P[sb + i]) + ds) * g) >> 14)
+                        if fen > fmax:
+                            fen = fmax
+                        lo = uv - fen
+                        if lo < 2:
+                            lo = 2
+                        hi = uv + fen
+                        if hi > w - 3:
+                            hi = w - 3
+                        if lo <= hi and n < nmax:
+                            if v < m0 or hi < m1 or lo > m2:
+                                k = 5 * n
+                                J[k] = v
+                                J[k + 1] = s
+                                J[k + 2] = lo
+                                J[k + 3] = hi
+                                if uv < 0:
+                                    uv = 0
+                                J[k + 4] = uv
+                                n += 1
+                i += 1
+            r += 1
+        s += 1
+    return n
+"""
+_fenster = [None]                # (Funktion, Viper ja/nein), beim Laden bestimmt (_fenster_pruefen)
+_zeilen_merk = [None, None, None]     # Schluessel, Bildzeilen und g je Zeile (array H)
+
+
+def _fenster_pruefen():
+    """Viper-Fassung von fenster mit kuenstlichen Randlinien pruefen (ungueltige Punkte, Linie kehrt um, Rand)."""
+    import spurmodell as SM
+    np = SM.np
+    if np is None:
+        _fenster[0] = (SM.uebersetzen(_FENSTER_SRC, "fenster", False)[0], False)
+        return
+    z = SM.Zufall(5)
+    npt = 31
+    pts = []
+    for seite in (0, 1):
+        u = 32768 + 32 * (60 + 140 * seite + z(80))
+        for i in range(npt):
+            u += 32 * (z(30) - 15) + z(32)
+            pts.append(u)
+    for seite in (0, 1):
+        v = 32768 + 16 * 236
+        for i in range(npt):
+            v -= 16 * (z(9) - 1) + z(16)                        # meist nach oben, manchmal zurueck
+            pts.append(0 if z(15) == 0 else v)
+    for i in range(npt):
+        pts.append(16 * (5 + z(300)))
+    zeilen = array("H", list(range(230, 35, -6)))
+    g = array("H", [400 + 60 * i for i in range(len(zeilen))])
+    par = array("i", [320, 165, 95, 212, AUFTRAEGE_MAX, FENSTER_MIN, FENSTER_MAX])
+
+    def probe(f, viper):
+        jobs = array("H", [0] * (5 * AUFTRAEGE_MAX))
+        n = f(np.array(pts, dtype=np.uint16) if viper else pts, npt, zeilen, g, len(zeilen), par, jobs)
+        return n, list(jobs[:5 * n])
+    _fenster[0] = SM.viper_waehlen(_FENSTER_SRC, "fenster", probe)
+
+
+def _auftraege_np(zeilen, n_p, u, v, ok, sq, w, maske):
+    """auftraege() fuer die Randlinien als Arrays (_randlinien_arrays), in ganzen Zahlen: Fenster in _auftraege,
+    je Seite nach Zeile absteigend. -> Anzahl."""
+    import spurmodell as SM
+    np = SM.np
+    if not zeilen:
+        return 0
+    key = (zeilen[0], zeilen[-1], len(zeilen), w)
+    if _zeilen_merk[0] != key:
+        z = sorted(zeilen, reverse=True)
+        _zeilen_merk[0] = key
+        _zeilen_merk[1] = array("H", z)
+        _zeilen_merk[2] = array("H", [min(65535, int(3.0 / max(_mm_pro_pixel(int(a), w), 0.5) * 1024.0 + 0.5))
+                                      for a in z])
+    Z, G = _zeilen_merk[1], _zeilen_merk[2]
+    U = np.floor(np.clip(u, -1000.0, 1000.0) * 32.0 + 32768.5)
+    V = np.floor(np.clip(v, -500.0, 740.0) * 16.0 + 32768.5) * ok
+    S = np.floor(np.clip(sq, 0.0, 4000.0) * 16.0 + 0.5)
+    pts = np.array(np.concatenate((U, V, S)), dtype=np.uint16)
+    par = array("i", [w, maske[0] if maske else 65535, maske[1] if maske else 0, maske[2] if maske else 0,
+                      AUFTRAEGE_MAX, FENSTER_MIN, FENSTER_MAX])
+    if _fenster[0] is None:
+        _fenster_pruefen()
+    f, viper = _fenster[0]
+    return f(pts if viper else pts.tolist(), n_p, Z, G, len(Z), par, _auftraege)
+
+
+_fenster_pruefen()
+
+
+def _suchen_np(buf, w, zeilen, modell, schwelle, kontrast, maske):
+    """suchen() mit numpy/ulab: gefundene Kanten als spurmodell.Kanten (Arrays), je Seite von nah nach fern."""
+    import spurmodell as SM
+    from boden import boden_np
+    np = SM.np
+    t = _ticks_us()
+    n_p, u, v, ok, sq = _randlinien_arrays(modell)
+    t = _teil("Suche: Randlinien", t)
+    n = _auftraege_np(zeilen, n_p, u, v, ok, sq, w, maske)
+    t = _teil("Suche: Fenster", t)
+    if n == 0:
+        return SM.Kanten(np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.uint16), 0)
+    if _suche[0] is None:
+        _suche[0] = _waehle(buf, w, n, schwelle, kontrast)
+    _suche[0](buf, w, _auftraege, n, schwelle, kontrast, _ergebnis)
+    t = _teil("Suche: Viper", t)
+    J = np.frombuffer(_auftraege, dtype=np.uint16)
+    U = np.frombuffer(_ergebnis, dtype=np.uint16)[0:n]
+    da = U != KEINE
+    V = J[0:5 * n:5][da]
+    S = J[1:5 * n:5][da]
+    U = U[da]
+    X, Y, ok = boden_np(V, U)
+    da = ok > 0.5
+    V = V[da]
+    S = S[da]
+    k = SM.Kanten(X[da], Y[da], S * 2.0 - 1.0, V, 0)
+    k.n_links = len(V) - int(np.sum(S))
+    _teil("Suche: Boden", t)
+    return k

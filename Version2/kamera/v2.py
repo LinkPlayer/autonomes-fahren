@@ -56,7 +56,9 @@ NAH_MM = 450.0          # verbunden heisst auch: die Linie beginnt nah am Auto (
 
 
 def kanten_aus_zeilen(out, n, keine):
-    """Kanten des Scanners von 1.0 als Bodenpunkte (x, y, seite, v)."""
+    """Kanten des Scanners von 1.0 als Bodenpunkte (x, y, seite, v); mit numpy/ulab als SM.Kanten (Arrays)."""
+    if SM.VEKTOR:
+        return _kanten_aus_zeilen_np(out, n, keine)
     kanten = []
     for seite, spalte in ((-1, 1), (1, 2)):
         for i in range(n):
@@ -66,6 +68,30 @@ def kanten_aus_zeilen(out, n, keine):
                 if p is not None:
                     kanten.append((p[0], p[1], seite, out[3 * i]))
     return kanten
+
+
+def _kanten_aus_zeilen_np(out, n, keine):
+    np = SM.np
+    from boden import boden_np
+    if n <= 0:
+        return SM.Kanten(np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.uint16), 0)
+    try:
+        O = np.frombuffer(out, dtype=np.uint16)
+    except (TypeError, ValueError):
+        O = np.array(list(out[:3 * n]), dtype=np.uint16)
+    V = O[0:3 * n:3]
+    teile = []
+    for spalte in (1, 2):
+        U = O[spalte:3 * n:3]
+        da = U != keine
+        Vs = V[da]
+        X, Y, ok = boden_np(Vs, U[da])
+        g = ok > 0.5
+        teile.append((X[g], Y[g], Vs[g]))
+    nl, nr = len(teile[0][0]), len(teile[1][0])
+    return SM.Kanten(np.concatenate((teile[0][0], teile[1][0])), np.concatenate((teile[0][1], teile[1][1])),
+                     np.concatenate((np.zeros(nl) - 1.0, np.ones(nr))), np.concatenate((teile[0][2], teile[1][2])),
+                     nl)
 
 
 def _richtung(a, b):
@@ -79,7 +105,10 @@ def zusammenhang(kanten, schritt):
     verbunden = die Kante haengt ohne Luecke, ohne Sprung und ohne Knick an den Kanten derselben Seite naeher am Auto.
     Was dahinter liegt, kann zu einem anderen Teil der Strecke gehoeren (Kreuzung: dort endet die eigene Randlinie
     und geht in die der kreuzenden Spur ueber). richtung = Laufrichtung der Linie an der Kante (Einheitsvektor,
-    aus den Nachbarkanten derselben Seite) oder None."""
+    aus den Nachbarkanten derselben Seite) oder None.
+    SM.Kanten (Arrays, je Seite schon von nah nach fern) rechnet _zusammenhang_np: Viper auf der Kamera."""
+    if isinstance(kanten, SM.Kanten):
+        return _zusammenhang_np(kanten, schritt)
     erg = []
     cos_knick = math.cos((KNICK_GRAD) * GRAD)
     b2 = KNICK_BASIS * KNICK_BASIS
@@ -191,6 +220,247 @@ def zusammenhang(kanten, schritt):
                 richtung = r1 or r2
             erg.append((k[0], k[1], seite, i < getrennt_ab, richtung))
     return erg
+
+
+# zusammenhang() fuer Arrays in ganzen Zahlen (Viper): Lage in 1/4 mm (+ 32768, damit nie negativ), Abstaende im
+# Quadrat. Je Seite wie oben: Abschnitte (Luecke, Sprung), Nachbarn zurueck/vor (mindestens KNICK_BASIS, sonst Ende des
+# Abschnitts), Knick, verbunden; Richtung als ganzzahliger Vektor (Winkelhalbierende, ohne Laenge) oder (0, 0).
+# Grenzen: Punkte eines Abschnitts liegen hoechstens SPRUNG_MM auseinander, die Nachbarn also unter
+# KNICK_BASIS + SPRUNG_MM (180 mm = 720): alle Produkte bleiben unter 2^31.
+_ZUS_SRC = """
+@micropython.viper
+def zus(xa, ya, va, n: int, nl: int, par, aus):
+    X = ptr16(xa)
+    Y = ptr16(ya)
+    W = ptr16(va)
+    P = ptr32(par)
+    O = ptr16(aus)
+    luecke = int(P[0])
+    s_u = int(P[1])
+    s2u = int(P[2])
+    b2u = int(P[3])
+    h2u = int(P[4])
+    c1024 = int(P[5])
+    nah_u = int(P[6])
+    s0 = 0
+    s1 = nl
+    seite = 0
+    while seite < 2:
+        if seite == 1:
+            s0 = nl
+            s1 = n
+        ab0 = s1
+        m = s0 + 1
+        while m < s1:
+            dv = int(W[m - 1]) - int(W[m])
+            dx = int(X[m - 1]) - int(X[m])
+            dy = int(Y[m - 1]) - int(Y[m])
+            if dx < 0:
+                dx = 0 - dx
+            if dy < 0:
+                dy = 0 - dy
+            if dv > luecke or dx > s_u or dy > s_u or dx * dx + dy * dy > s2u:
+                ab0 = m
+                break
+            m += 1
+        gaa = s0
+        if s1 > s0:
+            if int(Y[s0]) <= nah_u:
+                gaa = ab0
+        i = s0
+        while i < s1:
+            xi = int(X[i])
+            yi = int(Y[i])
+            j = i
+            ddj = 0
+            m = i
+            while m > s0:
+                dv = int(W[m - 1]) - int(W[m])
+                dx = int(X[m - 1]) - int(X[m])
+                dy = int(Y[m - 1]) - int(Y[m])
+                if dx < 0:
+                    dx = 0 - dx
+                if dy < 0:
+                    dy = 0 - dy
+                if dv > luecke or dx > s_u or dy > s_u or dx * dx + dy * dy > s2u:
+                    break
+                m -= 1
+                dx = xi - int(X[m])
+                dy = yi - int(Y[m])
+                j = m
+                ddj = dx * dx + dy * dy
+                if ddj >= b2u:
+                    break
+            k = i
+            ddk = 0
+            m = i
+            while m + 1 < s1:
+                dv = int(W[m]) - int(W[m + 1])
+                dx = int(X[m]) - int(X[m + 1])
+                dy = int(Y[m]) - int(Y[m + 1])
+                if dx < 0:
+                    dx = 0 - dx
+                if dy < 0:
+                    dy = 0 - dy
+                if dv > luecke or dx > s_u or dy > s_u or dx * dx + dy * dy > s2u:
+                    break
+                m += 1
+                dx = int(X[m]) - xi
+                dy = int(Y[m]) - yi
+                k = m
+                ddk = dx * dx + dy * dy
+                if ddk >= b2u:
+                    break
+            ux = xi - int(X[j])
+            uy = yi - int(Y[j])
+            wx = int(X[k]) - xi
+            wy = int(Y[k]) - yi
+            bx = 0
+            by = 0
+            if ddj >= h2u and ddk >= h2u:
+                x = ddj
+                lu = 0
+                b = 1 << 30
+                while b > x:
+                    b = b >> 2
+                while b != 0:
+                    if x >= lu + b:
+                        x = x - lu - b
+                        lu = (lu >> 1) + b
+                    else:
+                        lu = lu >> 1
+                    b = b >> 2
+                x = ddk
+                lw = 0
+                b = 1 << 30
+                while b > x:
+                    b = b >> 2
+                while b != 0:
+                    if x >= lw + b:
+                        x = x - lw - b
+                        lw = (lw >> 1) + b
+                    else:
+                        lw = lw >> 1
+                    b = b >> 2
+                if (ux * wx + uy * wy) * 1024 < c1024 * lu * lw:
+                    if i < gaa:
+                        gaa = i + 1
+                else:
+                    bx = (ux * lw + wx * lu) >> 6
+                    by = (uy * lw + wy * lu) >> 6
+            elif ddj >= h2u:
+                bx = ux
+                by = uy
+            elif ddk >= h2u:
+                bx = wx
+                by = wy
+            O[n + i] = bx
+            O[n + n + i] = by
+            i += 1
+        i = s0
+        while i < s1:
+            if i < gaa:
+                O[i] = 1
+            else:
+                O[i] = 0
+            i += 1
+        seite += 1
+"""
+_zus = [None]            # (Funktion, Viper ja/nein), beim Laden bestimmt (_zus_pruefen)
+
+
+_zus_par = {}
+
+
+def _zus_parameter(schritt):
+    p = _zus_par.get(schritt)
+    if p is None:
+        p = _zus_par[schritt] = _zus_parameter_neu(schritt)
+    return p
+
+
+def _zus_parameter_neu(schritt):
+    from array import array
+    return array("i", [(LUECKE_ZEILEN + 1) * schritt, int(SPRUNG_MM * 4), int(SPRUNG_MM * 4) ** 2,
+                       int(KNICK_BASIS * 4) ** 2, int(KNICK_BASIS * 2) ** 2,
+                       int(math.cos(KNICK_GRAD * GRAD) * 1024.0 + 0.5), int(NAH_MM * 4) + 32768])
+
+
+def _zus_python(f, XU, YU, VU, n, nl, par):
+    aus = [0] * (3 * n)
+    f(XU.tolist(), YU.tolist(), VU.tolist(), n, nl, par, aus)
+    return aus
+
+
+def _zus_pruefen():
+    """Viper-Fassung von zus mit kuenstlichen Kanten pruefen (Luecken, Spruenge, Knicke, beide Seiten)."""
+    np = SM.np
+    if np is None:
+        _zus[0] = (SM.uebersetzen(_ZUS_SRC, "zus", False)[0], False)
+        return
+    z = SM.Zufall(3)
+    xs, ys, vs, nl = [], [], [], 0
+    for seite in (0, 1):
+        x, y, v = 32768 + (z(800) - 1400 if seite == 0 else z(800) + 600), 32768 + 600 + z(800), 230
+        dx, dy = z(60) - 30, 40 + z(160)
+        for _ in range(28):
+            v -= 6 * (1 + (z(10) == 0) + 4 * (z(25) == 0))
+            if v < 36:
+                break
+            if z(8) == 0:
+                dx, dy = z(400) - 200, 20 + z(300)            # Knick
+            x += dx * (1 + 3 * (z(20) == 0))                   # manchmal ein Sprung
+            y += dy
+            xs.append(x)
+            ys.append(y)
+            vs.append(v)
+        if seite == 0:
+            nl = len(xs)
+    n = len(xs)
+    par = _zus_parameter(2)
+
+    def probe(f, viper):
+        if viper:
+            a = np.zeros(3 * n, dtype=np.int16)
+            f(np.array(xs, dtype=np.uint16), np.array(ys, dtype=np.uint16), np.array(vs, dtype=np.uint16), n, nl,
+              par, a)
+            return a.tolist()
+        a = [0] * (3 * n)
+        f(xs, ys, vs, n, nl, par, a)
+        return a
+    _zus[0] = SM.viper_waehlen(_ZUS_SRC, "zus", probe)
+
+
+def _zusammenhang_np(K, schritt):
+    """zusammenhang() fuer SM.Kanten: setzt K.verb, K.rx, K.ry, K.hat_r (Arrays) und gibt K zurueck."""
+    np = SM.np
+    n = len(K)
+    if n == 0:
+        K.verb = K.rx = K.ry = K.hat_r = np.zeros(0)
+        return K
+    XU = np.array(np.floor(np.clip(K.x * 4.0 + 32768.0, 0.0, 65535.0)), dtype=np.uint16)
+    YU = np.array(np.floor(np.clip(K.y * 4.0 + 32768.0, 0.0, 65535.0)), dtype=np.uint16)
+    par = _zus_parameter(schritt)
+    if _zus[0] is None:
+        _zus_pruefen()
+    f, viper = _zus[0]
+    if viper:
+        aus = np.zeros(3 * n, dtype=np.int16)
+        f(XU, YU, K.v, n, K.n_links, par, aus)
+    else:
+        aus = np.array(_zus_python(f, XU, YU, K.v, n, K.n_links, par), dtype=np.int16)
+    K.verb = aus[0:n] * 1.0
+    bx = aus[n:2 * n] * 1.0
+    by = aus[2 * n:3 * n] * 1.0
+    lb = np.sqrt(bx * bx + by * by)
+    K.hat_r = (lb > 0.5) * 1.0
+    lb = np.maximum(lb, 1e-9)
+    K.rx = bx / lb
+    K.ry = by / lb
+    return K
+
+
+_zus_pruefen()
 
 
 def verarbeite(M1, buf, scanner, out, start, zustand):
