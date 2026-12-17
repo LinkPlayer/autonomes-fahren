@@ -8,16 +8,16 @@
 # So geht es:
 #   1. Auto auf ebenen, hellen Boden stellen, Raeder gerade. Regler-Stecker ab.
 #   2. Zwei Streifen schwarzes Klebeband (mindestens 4 cm breit, ca. 40 cm lang, z. B. zwei Streifen nebeneinander)
-#      quer vor das Auto legen, parallel zur
-#      Hinterachse, mittig vor dem Auto. Abstand jeweils von der Hinterachse (Mitte der Radnabe, senkrecht auf den
-#      Boden) bis zur NAHEN Kante des Bands (die Kante, die zum Auto zeigt). Vorschlag: 50 cm und 100 cm.
+#      quer und mittig vor das Auto legen, parallel zur Hinterachse. Abstand jeweils von der Hinterachse (Mitte der
+#      Radnabe, senkrecht auf den Boden) bis zur NAHEN Kante des Bands (die Kante, die zum Auto zeigt).
+#      Vorschlag: 50 cm und 100 cm.
 #   3. Die beiden Abstaende unten bei BAND_MM eintragen, das Skript in der IDE starten.
 #   4. Im Terminal steht alle paar Sekunden: in welchen Bildzeilen die Kanten liegen und welche Hoehe und welcher
 #      Abstand Linse - Hinterachse dazu passen. Die Linien im Bild zeigen, welche Kanten gefunden wurden (sie sollen
 #      genau auf den nahen Kanten der Baender liegen).
 #   5. Die Zeile mit "passt zu" an Claude schicken. Dann wird die Geometrie mit diesen Werten neu gerechnet.
 #
-# Die Tabelle unten (Bodenabstand je Bildzeile fuer mehrere Kamerahoehen) kommt aus den Aufnahmen vom 08.12.
+# Die Tabelle unten (Bodenabstand je Bildzeile fuer mehrere Kamerahoehen) kommt aus den Aufnahmen auto_002-auto_008
 # (Version2/geometrie/kalibrierung_aus_aufnahmen.py) und wird von Version2/geometrie/hoehe_pruefen_tabelle.py
 # erzeugt. Wurde die Kamera seitdem verstellt (Halter, Neigung, Objektiv gedreht), stimmt sie nicht mehr.
 
