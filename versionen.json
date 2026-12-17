@@ -135,6 +135,15 @@
    "titel": "2.0 Entwurf 5: schneller mit ulab (17.12.2026)",
    "art": "vorab",
    "text": "Die schwere Rechnung des Spurmodells läuft jetzt mit `ulab` (numpy in C, in der OpenMV-Firmware), dazu gezielte Suche nur in jeder 2. Scannerzeile. Am PC unter MicroPython ca. 4-mal schneller (2,6 statt 10,6 ms pro Bild), Simulation und Aufnahmen praktisch gleich. Neuer Test `test_micropython.py`. Auf der Kamera noch nicht gemessen. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0-entwurf6",
+   "commit": "8025a7df28f619110314f1e225f52be950069197",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0 Entwurf 6: Update ganz in ulab (17.12.2026)",
+   "art": "vorab",
+   "text": "Wie Entwurf 5, die Update-Rechnung jetzt ganz in ulab, `zusammenhang` schneller; Ergebnisse gleich. Etwa 7 % weniger Rechenzeit als Entwurf 5. Auto-Software 1.0 unverändert."
   }
  ]
 }
