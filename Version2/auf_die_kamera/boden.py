@@ -49,3 +49,30 @@ def bild(x, y):
     thd = th * (1.0 + t2 * (k[0] + t2 * (k[1] + t2 * (k[2] + t2 * k[3]))))
     s = thd / r
     return (KAMERA_F[0] * a * s + KAMERA_MITTE[0], KAMERA_F[1] * b * s + KAMERA_MITTE[1])
+
+
+def bild_np(X, Y):
+    """Wie bild(), fuer Arrays (numpy oder ulab): (u, v, ok) als Arrays, ok = 1.0 vor der Kamera, sonst 0.0
+    (u, v sind dort ohne Bedeutung)."""
+    import spurmodell as SM
+    np = SM.np
+    R, C = KAMERA_R, KAMERA_C
+    px, py, pz = X - C[0], Y - C[1], -C[2]
+    cx = px * R[0] + py * R[1] + R[2] * pz
+    cy = px * R[3] + py * R[4] + R[5] * pz
+    cz = px * R[6] + py * R[7] + R[8] * pz
+    ok = (cz > 1.0) * 1.0
+    cz = np.maximum(cz, 1.0)
+    a, b = cx / cz, cy / cz
+    r = np.maximum(np.sqrt(a * a + b * b), 1e-9)
+    th = _atan(np, r)
+    t2 = th * th
+    k = KAMERA_K
+    thd = th * (1.0 + t2 * (k[0] + t2 * (k[1] + t2 * (k[2] + t2 * k[3]))))
+    s = thd / r
+    return a * s * KAMERA_F[0] + KAMERA_MITTE[0], b * s * KAMERA_F[1] + KAMERA_MITTE[1], ok
+
+
+def _atan(np, x):
+    f = getattr(np, "atan", None)          # ulab und numpy 2: atan, aeltere numpy: arctan
+    return f(x) if f is not None else np.arctan(x)

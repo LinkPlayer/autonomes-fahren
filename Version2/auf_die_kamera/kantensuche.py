@@ -20,6 +20,7 @@ from boden import bild, boden
 FENSTER_MIN = 4          # Pixel links und rechts der Vorhersage, mindestens ...
 FENSTER_MAX = 30         # ... hoechstens
 S_BIS = 1500.0           # so weit (mm entlang der Spur) wird vorhergesagt
+RANDLINIEN_JEDE = 1      # 2 = Randlinien nur an jedem 2. Kurvenpunkt (spart wenig, auto_002 etwas schlechter, 17.12.)
 AUFTRAEGE_MAX = 500      # Fenster pro Bild hoechstens
 KEINE = 0xFFFF
 
@@ -32,6 +33,8 @@ _mmpx = {}               # mm pro Pixel quer, je Bildzeile (fuer die Fensterbrei
 def randlinien(modell):
     """Vorhergesagte Innenkanten beider Randlinien im Bild: {seite: [(u, v, sigma_quer_mm), ...]} entlang der Spur."""
     import spurmodell as SM
+    if SM.VEKTOR and hasattr(modell, "_kurve_np"):
+        return _randlinien_np(modell)
     q, u0 = modell.q, modell.u
     kurve = modell._kurve(q, u0, True) if hasattr(modell, "_kurve") else SM.abtasten(q, u0, True)
     xs, ys, ths = kurve[0], kurve[1], kurve[2]
@@ -41,11 +44,41 @@ def randlinien(modell):
     n = int(S_BIS / SM.SCHRITT)
     for i in range(0, n + 1):
         nx, ny = math.cos(ths[i]), -math.sin(ths[i])
-        H = SM._jacobi(kurve, i, 0.0) if i < SM.M else SM._jacobi(kurve, i - 1, 1.0)
-        sq = math.sqrt(max(0.0, SM._quad(H, P)) + SM.spielraum(i * SM.SCHRITT - s_best) ** 2)
+        if i < SM.M:
+            H = SM._jacobi_m(kurve, i, 0.0, nx, ny)
+        else:
+            t = ths[i - 1] + 1.0 * (ths[i] - ths[i - 1])
+            H = SM._jacobi_m(kurve, i - 1, 1.0, math.cos(t), -math.sin(t))
+        sq = math.sqrt(max(0.0, SM._quad_m(H, P)) + SM.spielraum(i * SM.SCHRITT - s_best) ** 2)
         for seite in (-1, 1):
             b = bild(xs[i] + seite * SM.HALB * nx, ys[i] + seite * SM.HALB * ny)
             erg[seite].append(None if b is None else (b[0], b[1], sq))
+    return erg
+
+
+def _randlinien_np(modell):
+    """randlinien() mit numpy/ulab: Unsicherheit und Bildpunkte fuer alle Kurvenpunkte auf einmal."""
+    import spurmodell as SM
+    from boden import bild_np
+    np = SM.np
+    xs, ys, ths, DX, DY = modell._kurve_np(modell.q, modell.u)
+    j = RANDLINIEN_JEDE
+    n = int(S_BIS / SM.SCHRITT) // j + 1               # Punkte 0, j, 2j ... bis S_BIS
+    th = ths[0:n * j:j]
+    nx = np.cos(th)
+    ny = -np.sin(th)
+    H = -(nx.reshape((n, 1)) * DX[0:n * j:j] + ny.reshape((n, 1)) * DY[0:n * j:j]) * SM._skala_np()
+    hph = np.sum(np.dot(H, np.array(modell.P)) * H, axis=1)
+    s_best = getattr(modell, "s_bestaetigt", 1e9)     # dahinter nur hochgerechnet: Fenster weiter
+    sp = np.array([i * j * SM.SCHRITT for i in range(n)]) - s_best
+    spiel = np.where(sp > 0.0, sp * sp * (0.5 * SM.KAP_UNBESTAETIGT), 0.0)
+    sq = np.sqrt(np.maximum(hph, 0.0) + spiel * spiel).tolist()
+    x0, y0 = xs[0:n * j:j], ys[0:n * j:j]
+    erg = {}
+    for seite in (-1, 1):
+        u, v, ok = bild_np(x0 + nx * (seite * SM.HALB), y0 + ny * (seite * SM.HALB))
+        ul, vl, okl = u.tolist(), v.tolist(), ok.tolist()
+        erg[seite] = [(ul[i], vl[i], sq[i]) if okl[i] > 0.5 else None for i in range(n)]
     return erg
 
 

@@ -42,7 +42,9 @@ def _abstaende_fuer(y_nah, y_mitte, y_fern, x_mitte):
 
 GEZIELT = True          # Kanten dort suchen, wo das Modell sie erwartet (kantensuche.py), statt die ersten von innen
 GEZIELT_SIGMA = 40.0    # ... aber nur, wenn das Modell die seitliche Lage so genau kennt (mm, 1 Sigma)
-GEZIELT_MIN = 12        # ... und so viele Kanten findet; sonst die Kanten des Scanners von 1.0
+GEZIELT_MIN = 12        # ... und so viele Kanten findet (bei voller Zeilenzahl; wird durch ZEILEN_JEDE geteilt), sonst Scanner
+ZEILEN_JEDE = 2         # gezielte Suche nur in jeder 2. Zeile des Scanners (4 Pixel Abstand): halb so viele Kanten,
+                        # spart auf der Kamera Rechenzeit; das Spurmodell nimmt ohnehin hoechstens KANTEN_MAX (17.12.)
 SPRUNG_MM = 120.0       # Kanten zweier Zeilen hintereinander (derselben Seite) hoechstens so weit auseinander ...
 LUECKE_ZEILEN = 3       # ... hoechstens so viele ausgewertete Zeilen ohne Kante dazwischen ...
 KNICK_GRAD = 35.0       # ... und kein Knick: eine Randlinie biegt sich auf 6 cm hoechstens ~16 Grad (innen in der
@@ -80,27 +82,38 @@ def zusammenhang(kanten, schritt):
     b2 = KNICK_BASIS * KNICK_BASIS
     h2 = (0.5 * KNICK_BASIS) * (0.5 * KNICK_BASIS)
     s2 = SPRUNG_MM * SPRUNG_MM
+    luecke_px = (LUECKE_ZEILEN + 1) * schritt      # Luecke in Pixeln (gilt auch, wenn nur jede 2. Zeile gesucht wird)
+    sqrt = math.sqrt
     for seite in (-1, 1):
         pts = sorted([k for k in kanten if k[2] == seite], key=lambda k: -k[3])     # nah -> fern
         n = len(pts)
         xs = [k[0] for k in pts]
         ys = [k[1] for k in pts]
-        # Abschnitte ohne Luecke und ohne Sprung
-        abschnitt = [0] * n
+        # Abschnitte ohne Luecke und ohne Sprung; je Kante Anfang und Ende ihres Abschnitts
+        anfang = [0] * n
+        ende = [0] * n
+        a0 = 0
+        abschnitt0 = n                              # erste Kante hinter dem ersten Abschnitt
         for i in range(1, n):
-            a, b = pts[i - 1], pts[i]
-            luecke = (a[3] - b[3]) // schritt - 1
-            dx, dy = a[0] - b[0], a[1] - b[1]
-            neu = luecke > LUECKE_ZEILEN or dx * dx + dy * dy > s2
-            abschnitt[i] = abschnitt[i - 1] + (1 if neu else 0)
+            dx, dy = xs[i - 1] - xs[i], ys[i - 1] - ys[i]
+            if pts[i - 1][3] - pts[i][3] > luecke_px or dx * dx + dy * dy > s2:
+                for j in range(a0, i):
+                    ende[j] = i - 1
+                if abschnitt0 == n:
+                    abschnitt0 = i
+                a0 = i
+            anfang[i] = a0
+        for j in range(a0, n):
+            ende[j] = n - 1
         # Richtung je Kante aus Nachbarn im selben Abschnitt (mindestens KNICK_BASIS mm vor und zurueck)
         vor = [None] * n
         nach = [None] * n
         for i in range(n):
-            px, py, ab = xs[i], ys[i], abschnitt[i]
+            px, py = xs[i], ys[i]
             j = i
             dd_j = 0.0
-            while j > 0 and abschnitt[j - 1] == ab:
+            a_i = anfang[i]
+            while j > a_i:
                 dx, dy = xs[j] - px, ys[j] - py
                 dd_j = dx * dx + dy * dy
                 if dd_j >= b2:
@@ -111,7 +124,8 @@ def zusammenhang(kanten, schritt):
                 dd_j = dx * dx + dy * dy
             k = i
             dd_k = 0.0
-            while k < n - 1 and abschnitt[k + 1] == ab:
+            e_i = ende[i]
+            while k < e_i:
                 dx, dy = xs[k] - px, ys[k] - py
                 dd_k = dx * dx + dy * dy
                 if dd_k >= b2:
@@ -121,20 +135,27 @@ def zusammenhang(kanten, schritt):
                 dx, dy = xs[k] - px, ys[k] - py
                 dd_k = dx * dx + dy * dy
             if dd_j >= h2:
-                vor[i] = _richtung(pts[j], pts[i])
+                dx, dy = px - xs[j], py - ys[j]
+                d = sqrt(dx * dx + dy * dy)
+                vor[i] = (dx / d, dy / d) if d > 1e-9 else None
             if dd_k >= h2:
-                nach[i] = _richtung(pts[i], pts[k])
+                dx, dy = xs[k] - px, ys[k] - py
+                d = sqrt(dx * dx + dy * dy)
+                nach[i] = (dx / d, dy / d) if d > 1e-9 else None
         # verbunden: erster Abschnitt bis zum ersten Knick, und nur wenn er nah am Auto beginnt
         getrennt_ab = n if (n and pts[0][1] <= NAH_MM) else 0
-        for i in range(getrennt_ab):
-            if abschnitt[i] > 0:
-                getrennt_ab = i
-                break
+        if abschnitt0 < getrennt_ab:
+            getrennt_ab_abschnitt = abschnitt0
+        else:
+            getrennt_ab_abschnitt = getrennt_ab
+        for i in range(getrennt_ab_abschnitt):
             r1, r2 = vor[i], nach[i]
             if r1 and r2 and r1[0] * r2[0] + r1[1] * r2[1] < cos_knick:
-                getrennt_ab = i + 1
+                getrennt_ab_abschnitt = i + 1
                 break
-        for i, k in enumerate(pts):
+        getrennt_ab = getrennt_ab_abschnitt
+        for i in range(n):
+            k = pts[i]
             r1, r2 = vor[i], nach[i]
             if r1 and r2:
                 if r1[0] * r2[0] + r1[1] * r2[1] < cos_knick:
@@ -167,10 +188,10 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
         G.vorhersagen(None, None)
     kanten = None
     if GEZIELT and G.q is not None and G.sigma_d() <= GEZIELT_SIGMA:
-        zeilen = [out[3 * i] for i in range(n)]
+        zeilen = [out[3 * i] for i in range(0, n, ZEILEN_JEDE)]
         kanten = KS.suchen(buf, M1.W, M1.H, zeilen, G, M1.SCHWELLE, M1.KONTRAST,
                            (M1.AUTO_OBEN, M1.AUTO_L, M1.AUTO_R))
-        if len(kanten) < GEZIELT_MIN:
+        if len(kanten) < GEZIELT_MIN // ZEILEN_JEDE:
             kanten = None
     zustand["gezielt"] = kanten is not None
     if kanten is None:
