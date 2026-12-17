@@ -520,6 +520,35 @@ def _abschnitte(xs, ys, EX, EY, i):
     return f, qx * qx + qy * qy
 
 
+def _inv_arr(Aa):
+    """Inverse eines Arrays (symmetrisch gemacht), mit linalg oder sonst mit _inverse."""
+    if _LINALG:
+        Ai = np.linalg.inv(Aa)
+    else:
+        Ai = np.array(_inverse(Aa.tolist()))
+    return (Ai + Ai.transpose()) * 0.5
+
+
+def _vorwissen_np():
+    """Konstanter Teil des Vorwissens als Matrix (interne Einheiten): "eher gerade" auf der Diagonale der
+    Kruemmungen und "glatt" (2. Differenz). Information A += V, b += V . q/SKALA (wie _vorwissen)."""
+    m = _np_fest.get("vorwissen")
+    if m is None:
+        V = [[0.0] * N for _ in range(N)]
+        for k in range(N_KNOTEN):
+            V[2 + k][2 + k] += (SKALA[2 + k] / KAP_VORWISSEN) ** 2
+        w = (SKALA[2] / KAP_GLATT) ** 2
+        c3 = (1.0, -2.0, 1.0)
+        for k in range(1, N_KNOTEN - 1):
+            idx = (1 + k, 2 + k, 3 + k)
+            for a1 in range(3):
+                for a2 in range(3):
+                    V[idx[a1]][idx[a2]] += w * c3[a1] * c3[a2]
+        m = np.array(V)
+        _np_fest["vorwissen"] = m
+    return m
+
+
 def _inverse_np(A):
     """Inverse (Liste von Listen) mit ulab/numpy, sonst wie _inverse."""
     if _LINALG:
@@ -813,7 +842,8 @@ class Spurmodell:
         Unterschied: Das Lot sucht immer den naechsten Kurvenpunkt ueberhaupt (nicht erst nahe der letzten Kante)."""
         q0 = self.q
         P0 = self.P
-        L0 = _inverse_np(P0)
+        L0a = _inv_arr(np.array(P0))
+        V = _vorwissen_np()
         q = q0[:]
         n = N
         E = len(kanten)
@@ -844,7 +874,7 @@ class Spurmodell:
             ok = aus = 0
             summe = 0.0
             s_best = 0.0
-            Adl = bdl = None
+            Ad = bd = None
             if E:
                 xs, ys, ths, DX, DY = self._kurve_np(q0 if it == 0 else q, self.u)
                 # Lot: naechster Punkt der Kurve, dann der naehere der zwei Abschnitte daneben
@@ -907,37 +937,30 @@ class Spurmodell:
                 z = abs(r) / np.sqrt(S)
                 wt = np.where(z <= HUBER, 1.0, HUBER / np.maximum(z, 1e-9)) / SM2 * an
                 Hw = H * wt.reshape((E, 1))
-                Adl = np.dot(Hw.transpose(), H).tolist()
-                bdl = np.dot(Hw.transpose(), r).tolist()
+                Ad = np.dot(Hw.transpose(), H)
+                bd = np.dot(Hw.transpose(), r)
                 if ok:
                     summe = float(np.sum(an * r2))
                     s_best = float(np.max(an * s_kante))
                 letzte = (gueltig, weg, sgn, r)
             c = 1.0 if ok <= N_EFF else N_EFF / float(ok)
-            if Adl is None:
-                Adl = [[0.0] * n for _ in range(n)]
-                bdl = [0.0] * n
-            A = [[L0[a][k] + c * Adl[a][k] for k in range(n)] for a in range(n)]
-            b = [0.0] * n
-            for a in range(n):
-                La = L0[a]
-                s_ = 0
-                for k in range(n):
-                    s_ = s_ + La[k] * dz[k]
-                b[a] = s_ + c * bdl[a]
-            self._vorwissen(A, b, q)
-            for a in range(n):
-                for c2 in range(a):
-                    A[c2][a] = A[a][c2]
-            Ainv = _inverse_np(A)
-            dzn = [0.0] * n
-            for a in range(n):
-                Ia = Ainv[a]
-                s_ = 0
-                for k in range(n):
-                    s_ = s_ + Ia[k] * b[k]
-                dzn[a] = -s_
-            q = [q[k] + dzn[k] * SKALA[k] for k in range(n)]
+            # Information: Vorwissen aus dem letzten Bild + Kanten + Vorwissen zur Kruemmung (wie _update_py)
+            Aa = L0a + V
+            ba = np.dot(L0a, np.array(dz)) + np.dot(V, np.array([q[k] / SKALA[k] for k in range(n)]))
+            if Ad is not None:
+                Aa = Aa + Ad * c
+                ba = ba + bd * c
+            for k in range(N_KNOTEN):                # nicht enger als KAP_MAX (selten)
+                kk = q[2 + k]
+                if abs(kk) > KAP_MAX:
+                    r_ = (kk - (KAP_MAX if kk > 0 else -KAP_MAX)) / SKALA[2 + k]
+                    w_ = 1.0 / (0.05 * KAP_MAX / SKALA[2 + k]) ** 2
+                    Aa[2 + k, 2 + k] = Aa[2 + k, 2 + k] + w_
+                    ba[2 + k] = ba[2 + k] + w_ * r_
+            A = Aa
+            Ainv = _inv_arr((Aa + Aa.transpose()) * 0.5)
+            dzn = np.dot(Ainv, ba).tolist()
+            q = [q[k] - dzn[k] * SKALA[k] for k in range(n)]
             self.angenommen, self.abgelehnt = ok, aus
             s_best_iter = s_best
             self.rms = math.sqrt(summe / ok) if ok else 0.0
@@ -954,36 +977,12 @@ class Spurmodell:
                         self.letzte_kanten.append((k[0], k[1], int(sl[j]), rl[j]))
         q[I_TEMPO] = min(TEMPO_GRENZEN[1], max(TEMPO_GRENZEN[0], q[I_TEMPO]))
         self.q = q
-        self.P = Ainv if A is not None else P0
+        self.P = Ainv.tolist() if A is not None else P0
         if A is not None and self.angenommen >= MIN_KANTEN:
             self.s_bestaetigt = s_best_iter
         self.tempo_faktor = q[I_TEMPO]
         self.sigma_tempo = math.sqrt(self.P[I_TEMPO][I_TEMPO]) * SKALA[I_TEMPO]
         self.ausreisser += self.abgelehnt
-
-    def _vorwissen(self, A, b, q):
-        """Scheinmessungen fuer die Kruemmung (in A und b eintragen): eher gerade, glatt, nicht enger als KAP_MAX."""
-        for k in range(N_KNOTEN):
-            kk = q[2 + k]
-            w = (SKALA[2 + k] / KAP_VORWISSEN) ** 2
-            A[2 + k][2 + k] += w
-            b[2 + k] += w * kk / SKALA[2 + k]
-        w = (SKALA[2] / KAP_GLATT) ** 2
-        for k in range(1, N_KNOTEN - 1):
-            idx = (1 + k, 2 + k, 3 + k)
-            c3 = (1.0, -2.0, 1.0)
-            dd = (q[idx[0]] - 2.0 * q[idx[1]] + q[idx[2]]) / SKALA[2]
-            for a1 in range(3):
-                b[idx[a1]] += w * c3[a1] * dd
-                for a2 in range(3):
-                    A[idx[a1]][idx[a2]] += w * c3[a1] * c3[a2]
-        for k in range(N_KNOTEN):
-            kk = q[2 + k]
-            if abs(kk) > KAP_MAX:
-                r = (kk - (KAP_MAX if kk > 0 else -KAP_MAX)) / SKALA[2 + k]
-                w = 1.0 / (0.05 * KAP_MAX / SKALA[2 + k]) ** 2
-                A[2 + k][2 + k] += w
-                b[2 + k] += w * r
 
     def _update_py(self, kanten, iterationen, scanner_seiten):
         q0 = self.q
