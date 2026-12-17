@@ -30,10 +30,13 @@ def md():
          "Jede Zwischenversion, die in `main` übernommen wurde. Neueste oben. „ansehen“ zeigt den Stand auf GitHub, "
          "„ZIP“ lädt ihn herunter. Dieselben Versionen gibt es als Releases (Tags), sobald die GitHub-Action "
          "`versionen.yml` gelaufen ist.", "",
+         "Versionsnummern nach SemVer (vMAJOR.MINOR.PATCH): 2.0 vor dem ersten Fahren `v2.0.0-alpha.N`, nach den "
+         "ersten erfolgreichen Fahrten `v2.0.0-beta.N`, dann `v2.0.0`. Danach Fehlerbehebung = PATCH (z. B. 2.0.1), "
+         "neue Funktion = MINOR (z. B. 2.1.0).", "",
          "Erzeugt aus `versionen.json` mit `python .github/versionen.py --md`, nicht von Hand ändern.", "",
          "| Version | Datum | Was | Links |", "|---|---|---|---|"]
     for v in reversed(vs):
-        art = {"stabil": " **(stabil)**", "vorab": " (Entwurf)"}.get(v["art"], "")
+        art = {"stabil": " **(stabil)**", "vorab": " (Vorabversion)"}.get(v["art"], "")
         text = v["text"].split("\n\n")[0].replace("\n", " ").replace("|", "/")
         if len(text) > 260:
             text = text[:257].rsplit(" ", 1)[0] + " …"
