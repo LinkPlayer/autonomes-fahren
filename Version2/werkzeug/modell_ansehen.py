@@ -63,6 +63,8 @@ def aufzeichnen(strecke, gas, bis_bild, programm=S.PROGRAMM_2):
         d, x_auto = P._abstaende_fuer(P.Y_NAH, P.Y_MITTE, P.Y_FERN, P.X_MITTE)
         kurve = (list(G.kurve[0]), list(G.kurve[1])) if G.kurve else None
         roh = z2.get("kanten_zuletzt", [])
+        if hasattr(roh, "liste"):            # Arrays (SM.Kanten) -> Tupel
+            roh = roh.liste()
         rec.append(dict(pose=pose, kurve=kurve, kanten=list(G.letzte_kanten), roh=roh, gezielt=z2.get("gezielt"), g2=bool(g), w2=list(w),
                         w1=list(erg1["werte"]), g1=erg1["gueltig"], ziel=[G.zielpunkt(L) for L in d], L=d,
                         groessen=G.groessen(), kreuzung=erg1.get("kreuzung"),

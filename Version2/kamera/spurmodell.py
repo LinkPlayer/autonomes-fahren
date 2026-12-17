@@ -57,6 +57,187 @@ except AttributeError:
 GRAD = 0.017453292519943295      # pi / 180 (math.radians fehlt in manchen MicroPython-Versionen)
 
 try:
+    from time import ticks_diff as _ticks_diff
+    from time import ticks_us as _ticks_us
+except ImportError:                     # PC
+    import time as _time
+
+    def _ticks_us():
+        return int(_time.perf_counter() * 1000000)
+
+    def _ticks_diff(a, b):
+        return a - b
+
+TEILE = {}      # Rechenzeit je Teil von 2.0 (us, aufsummiert); main_v2.py gibt sie alle 50 Bilder aus und leert sie
+
+
+def _teil(name, t0):
+    t = _ticks_us()
+    TEILE[name] = TEILE.get(name, 0) + _ticks_diff(t, t0)
+    return t
+
+
+# ---------------------------------------------------------------------- Viper (Kamera): schnelle Schleifen
+# Viper uebersetzt eine Python-Funktion beim Laden in Maschinencode (nur ganze Zahlen und Zeiger, sehr schnell).
+# Jede Viper-Funktion steht als Text im Programm; am PC (oder wenn Viper fehlt) laeuft derselbe Text als normales
+# Python. Wer sie benutzt, vergleicht beim ersten Mal beide Fassungen und nimmt Viper nur, wenn beide gleich rechnen.
+
+def _ptr(x):
+    return x
+
+
+def uebersetzen(src, name, viper=True):
+    """Viper-Funktion aus dem Text src -> (funktion, True); geht das nicht (oder viper=False), dieselbe als Python
+    -> (funktion, False)."""
+    if viper:
+        try:
+            import micropython
+            g = {"micropython": micropython}
+            exec(src, g)
+            return g[name], True
+        except Exception:
+            pass
+    g = {"ptr8": _ptr, "ptr16": _ptr, "ptr32": _ptr}
+    exec(src.replace("@micropython.viper\n", ""), g)
+    return g[name], False
+
+
+def viper_waehlen(src, name, probe):
+    """Viper-Fassung von src, wenn sie bei der Probe dasselbe liefert wie die Python-Fassung -> (funktion, True),
+    sonst die Python-Fassung -> (funktion, False). probe(f, viper) rechnet mit kuenstlichen Daten (beim Laden, damit
+    das erste echte Bild nicht stockt) und gibt etwas Vergleichbares zurueck."""
+    fp = uebersetzen(src, name, False)[0]
+    fv, viper = uebersetzen(src, name)
+    if not viper:
+        return fp, False
+    try:
+        if probe(fv, True) == probe(fp, False):
+            return fv, True
+        print("WARNUNG: 2.0, Viper-Fassung von %s rechnet anders -> Python (langsam)" % name)
+    except Exception as e:
+        print("WARNUNG: 2.0, Viper-Fassung von %s geht nicht (%s) -> Python (langsam)" % (name, e))
+    return fp, False
+
+
+class Zufall:
+    """Einfacher Zufall (lineare Kongruenz) fuer die Proben: auf Kamera und PC dieselbe Folge."""
+
+    def __init__(self, s=12345):
+        self.s = s
+
+    def __call__(self, n):
+        """ganze Zahl 0 ... n-1"""
+        self.s = (self.s * 1103515245 + 12345) & 0x7FFFFFFF
+        return (self.s >> 8) % n
+
+
+# Werte aus einem Array holen (wie np.take): ulab braucht dafuer auf der Kamera viel Zeit, Viper kopiert die 32-Bit-
+# Woerter direkt. Nur fuer float-Arrays aus Rechnungen (zusammenhaengend im Speicher, keine Ausschnitte mit Schritt).
+_SAMMELN_SRC = """
+@micropython.viper
+def sammeln(src, idx, n: int, k: int, plus: int, dst):
+    s = ptr32(src)
+    ix = ptr16(idx)
+    d = ptr32(dst)
+    e = 0
+    while e < n:
+        a = (int(ix[e]) + plus) * k
+        b = e * k
+        j = 0
+        while j < k:
+            d[b + j] = s[a + j]
+            j += 1
+        e += 1
+"""
+_sammeln = [None]        # Viper-Funktion, wenn sie auf dieser Kamera richtig rechnet (_sammeln_pruefen), sonst np.take
+
+
+def nimm(a, idx, plus=0):
+    """a[idx + plus] (1D float-Array a, ganze Zahlen idx >= 0 als Array)."""
+    f = _sammeln[0]
+    if f is None:
+        return np.take(a, idx + plus) if plus else np.take(a, idx)
+    n = len(idx)
+    d = np.zeros(n)
+    f(a, idx, n, 1, plus, d)
+    return d
+
+
+def nimm_zeilen(A, idx, plus=0):
+    """Zeilen A[idx + plus, :] eines 2D float-Arrays."""
+    f = _sammeln[0]
+    if f is None:
+        return np.take(A, idx + plus if plus else idx, axis=0)
+    n = len(idx)
+    k = A.shape[1]
+    d = np.zeros((n, k))
+    f(A, idx, n, k, plus, d)
+    return d
+
+
+def _sammeln_pruefen():
+    """Viper fuer nimm() nur, wenn es hier dasselbe liefert wie np.take (z. B. nicht bei 64-Bit-float in ulab)."""
+    if np is None:
+        return
+    try:
+        f, viper = uebersetzen(_SAMMELN_SRC, "sammeln")
+        if not viper:
+            return
+        a = np.array([0.5 * i - 3.0 for i in range(12)])
+        A = np.array([[0.25 * i + j for j in range(3)] for i in range(4)])
+        idx = np.array([2, 0, 1, 1, 2], dtype=np.uint16)
+        d = np.zeros(5)
+        f(a, idx, 5, 1, 1, d)
+        D = np.zeros((3, 3))
+        f(A, idx, 3, 3, 1, D)
+        if d.tolist() == np.take(a, idx + 1).tolist() and D.tolist() == [A[3].tolist(), A[1].tolist(),
+                                                                         A[2].tolist()]:
+            _sammeln[0] = f
+    except Exception:
+        pass
+
+
+_sammeln_pruefen()
+
+
+class Kanten:
+    """Kanten eines Bilds als Arrays (numpy/ulab) statt als Liste von Tupeln (Rechenzeit auf der Kamera).
+    x, y: Bodenpunkt in mm; seite: -1.0 links, +1.0 rechts (wie die Suche sie fand); v: Bildzeile (uint16).
+    Reihenfolge: erst die n_links linken, dann die rechten Kanten, je Seite von nah nach fern (v absteigend).
+    Nach v2.zusammenhang auch: verb (1.0 = verbunden), rx, ry (Richtung der Linie, Einheitsvektor), hat_r
+    (1.0 = Richtung bekannt)."""
+
+    def __init__(self, x, y, seite, v, n_links):
+        self.x = x
+        self.y = y
+        self.seite = seite
+        self.v = v
+        self.n_links = n_links
+        self.verb = self.rx = self.ry = self.hat_r = None
+
+    def __len__(self):
+        return len(self.x)
+
+    def auswahl(self, idx):
+        """Nur die Kanten idx (aufsteigende Liste von Indizes); ohne v."""
+        ix = np.array(idx, dtype=np.uint16)
+        k = Kanten(nimm(self.x, ix), nimm(self.y, ix), nimm(self.seite, ix), None,
+                   sum(1 for i in idx if i < self.n_links))
+        if self.verb is not None:
+            k.verb, k.rx, k.ry, k.hat_r = nimm(self.verb, ix), nimm(self.rx, ix), nimm(self.ry, ix), nimm(self.hat_r, ix)
+        return k
+
+    def liste(self):
+        """Wie frueher als Liste von Tupeln: (x, y, seite) bzw. nach zusammenhang (x, y, seite, verbunden, richtung)."""
+        n = len(self)
+        xs, ys, ss = self.x.tolist(), self.y.tolist(), self.seite.tolist()
+        if self.verb is None:
+            return [(xs[i], ys[i], -1 if ss[i] < 0 else 1) for i in range(n)]
+        vb, rx, ry, hr = self.verb.tolist(), self.rx.tolist(), self.ry.tolist(), self.hat_r.tolist()
+        return [(xs[i], ys[i], -1 if ss[i] < 0 else 1, vb[i] > 0.5, (rx[i], ry[i]) if hr[i] > 0.5 else None)
+                for i in range(n)]
+
+try:
     from boden import boden  # noqa: F401  (fuer Aufrufer)
 except ImportError:
     boden = None
@@ -109,6 +290,10 @@ KAP_GLATT = 3.0 / 1000.0     # Vorwissen "kein Ueberschwingen": 2. Differenz der
                              # gerade -> Kurve (2,1 1/m) bleibt moeglich, ein Hin und Her (-2, +1, 0) wird teuer.
 HUBER = 1.5                  # ab 1,5 Sigma zaehlt eine Kante weniger
 ITER = 2                     # Kalman-Update zweimal (Kurve ist nicht linear)
+ABLEITUNG_EINMAL = True      # 2. Iteration mit den Ableitungen der 1. (nur die Lage der Kurve neu): spart auf der
+                             # Kamera die teuerste Rechnung (laufende Summen ueber die Kurve), Ergebnis fast gleich
+LOT_EINMAL = True            # Fusspunkte der Kanten nur in der ersten Iteration suchen (Rechenzeit auf der Kamera);
+                             # die zweite rechnet an denselben Stellen der neuen Kurve (Abstand dort fast gleich)
 ITER_START = 6
 START_KANTEN = 12            # so viele Kanten braucht ein neues Modell
 START_RMS = 25.0             # ... und so gut muessen sie passen (mm)
@@ -257,12 +442,16 @@ def lot(kurve, px, py, i0=None):
     return None if l is None else l[:4]
 
 
-def _lot_nh(kurve, px, py, i0=None):
+def _lot_nh(kurve, px, py, i0=None, best=None):
     """Wie lot(), dazu die Normale (nx, ny) an der Stelle: (i, f, quer, best, nx, ny). Die Normale braucht auch
-    die Jacobi-Zeile; so wird sie nur einmal gerechnet (Rechenzeit auf der Kamera)."""
+    die Jacobi-Zeile; so wird sie nur einmal gerechnet (Rechenzeit auf der Kamera).
+    best: naechster Kurvenpunkt, schon gesucht (z. B. mit ulab), sonst sucht _lot_nh selbst."""
     xs, ys = kurve[0], kurve[1]
-    best, bd = 0, 1e30
-    if i0 is not None:
+    if best is not None:
+        i0 = -1
+    else:
+        best, bd = 0, 1e30
+    if i0 is not None and i0 >= 0:
         # erst in der Naehe der letzten Kante suchen (Kanten kommen Zeile fuer Zeile, die Stelle wandert langsam)
         i_lo = i0 - 4 if i0 > 4 else 0
         i_hi = i0 + 5 if i0 + 5 < M + 1 else M + 1
@@ -433,6 +622,29 @@ def _lt():
     return m
 
 
+BLOCK = 8                        # laufende Summen in Bloecken dieser Laenge (M muss ein Vielfaches sein)
+
+
+def _laufende_summe(Z):
+    """(M + 1) x K: Zeile i = Summe der Zeilen 0 ... i-1 von Z (M x K), erste Zeile 0. Wie np.dot(_lt(), Z), aber in
+    Bloecken: ulab rechnet bei dot jede Null der Dreiecksmatrix mit (auf der Kamera teuer)."""
+    if M % BLOCK:
+        return np.dot(_lt(), Z)
+    L = _np_fest.get("lt_block")
+    if L is None:
+        L = np.array([[1.0 if j <= i else 0.0 for j in range(BLOCK)] for i in range(BLOCK)])
+        _np_fest["lt_block"] = L
+    teile = [np.zeros((1, Z.shape[1]))]
+    o = None
+    for b in range(0, M, BLOCK):
+        C = np.dot(L, Z[b:b + BLOCK])
+        if o is not None:
+            C = C + o
+        teile.append(C)
+        o = C[BLOCK - 1:BLOCK]
+    return np.concatenate(tuple(teile))
+
+
 def _skala_np():
     m = _np_fest.get("skala")
     if m is None:
@@ -464,10 +676,14 @@ def _tabellen_np(u):
     if _np_tab[0] is not None and _np_tab[0] == u:
         return _np_tab[1], _np_tab[2]
     h = SCHRITT
-    W_n = _hut_np(np.array([u + i * h for i in range(M + 1)]))            # Abschnittsgrenzen
-    W_m = _hut_np(np.array([u + (i + 0.5) * h for i in range(M)]))        # Mitten
+    s_n = _np_fest.get("s_n")
+    if s_n is None:
+        s_n = _np_fest["s_n"] = np.array([i * h for i in range(M + 1)])
+        _np_fest["s_m"] = np.array([(i + 0.5) * h for i in range(M)])
+    W_n = _hut_np(s_n + u)                                                  # Abschnittsgrenzen
+    W_m = _hut_np(_np_fest["s_m"] + u)                                      # Mitten
     W0 = W_n[:M]
-    CUM = np.dot(_lt(), (W0 + W_n[1:]) * (0.5 * h))                         # Integral bis zur Grenze i
+    CUM = _laufende_summe((W0 + W_n[1:]) * (0.5 * h))                       # Integral bis zur Grenze i
     TN = CUM[1:]
     TM = CUM[:M] + (W0 + W_m) * (0.25 * h)
     _np_tab[0], _np_tab[1], _np_tab[2] = u, TM, TN
@@ -486,12 +702,20 @@ def abtasten_np(q, u=0.0, ableitung=True):
     hs = np.sin(th_m) * h
     hc = np.cos(th_m) * h
     c, s = math.cos(th), math.sin(th)
-    LT = _lt()
-    sx = np.dot(LT, hs)                      # laufende Summen, erster Punkt 0
-    sy = np.dot(LT, hc)
+    ths = np.concatenate((np.array([th]), th_n))
+    # laufende Summen (erster Punkt 0) aller Spalten auf einmal: h sin, h cos und dazu fuer die Ableitungen
+    # h cos * phi_k, h sin * phi_k
+    Z = np.zeros((M, 2 + 2 * N_KNOTEN if ableitung else 2))
+    Z[:, 0] = hs
+    Z[:, 1] = hc
+    if ableitung:
+        Z[:, 2:2 + N_KNOTEN] = TM * hc.reshape((M, 1))
+        Z[:, 2 + N_KNOTEN:] = TM * hs.reshape((M, 1))
+    C = _laufende_summe(Z)
+    sx = C[:, 0]
+    sy = C[:, 1]
     xs = sx + (-d * c)
     ys = sy + d * s
-    ths = np.concatenate((np.array([th]), th_n))
     if not ableitung:
         return xs, ys, ths, None, None
     DX = np.zeros((M + 1, N))
@@ -500,19 +724,124 @@ def abtasten_np(q, u=0.0, ableitung=True):
     DY[:, 0] = s
     DX[:, 1] = sy + d * s                    # dP/dth: d * T(0) + Summe h * N(th_m)
     DY[:, 1] = d * c - sx
-    DX[:, 2:2 + N_KNOTEN] = np.dot(LT, TM * hc.reshape((M, 1)))       # dP/dkap_k: Summe h * N(th_m) * phi_k
-    DY[:, 2:2 + N_KNOTEN] = -np.dot(LT, TM * hs.reshape((M, 1)))
+    DX[:, 2:2 + N_KNOTEN] = C[:, 2:2 + N_KNOTEN]          # dP/dkap_k: Summe h * N(th_m) * phi_k
+    DY[:, 2:2 + N_KNOTEN] = -C[:, 2 + N_KNOTEN:]
     return xs, ys, ths, DX, DY
+
+
+# Naechster Kurvenpunkt je Kante, in ganzen mm (Viper): ulab braucht dafuer eine Matrix Kanten x Kurvenpunkte.
+# Lage + 32768 (nie negativ), auf +-10000 mm begrenzt: Abstandsquadrate bleiben unter 2^31.
+_NAECHSTER_SRC = """
+@micropython.viper
+def naechster(ex, ey, n: int, kx, ky, m: int, aus):
+    EX = ptr16(ex)
+    EY = ptr16(ey)
+    KX = ptr16(kx)
+    KY = ptr16(ky)
+    O = ptr16(aus)
+    e = 0
+    while e < n:
+        x = int(EX[e])
+        y = int(EY[e])
+        best = 0
+        dx = int(KX[0]) - x
+        dy = int(KY[0]) - y
+        bd = dx * dx + dy * dy
+        i = 1
+        while i < m:
+            dx = int(KX[i]) - x
+            dy = int(KY[i]) - y
+            d = dx * dx + dy * dy
+            if d < bd:
+                bd = d
+                best = i
+            i += 1
+        O[e] = best
+        e += 1
+"""
+_naechster_f = [None]    # (Funktion, Viper ja/nein), beim Laden bestimmt (_naechster_pruefen)
+
+
+def _mm16(a):
+    """Lage in ganzen mm + 32768 als uint16 (fuer _naechster)."""
+    return np.array(np.floor(np.clip(a, -10000.0, 10000.0) + 32768.5), dtype=np.uint16)
+
+
+def _naechster_pruefen():
+    if np is None:
+        _naechster_f[0] = (None, False)
+        return
+    z = Zufall(7)
+    ex = [32768 + z(4000) - 2000 for _ in range(30)]
+    ey = [32768 + z(3000) for _ in range(30)]
+    kx, ky = [32768], [32768 + 100]
+    for _ in range(M):
+        kx.append(kx[-1] + z(60) - 30)
+        ky.append(ky[-1] + 50 - z(20))
+
+    def probe(f, viper):
+        if viper:
+            a = np.zeros(30, dtype=np.int16)
+            f(np.array(ex, dtype=np.uint16), np.array(ey, dtype=np.uint16), 30, np.array(kx, dtype=np.uint16),
+              np.array(ky, dtype=np.uint16), M + 1, a)
+            return a.tolist()
+        a = [0] * 30
+        f(ex, ey, 30, kx, ky, M + 1, a)
+        return a
+    f, viper = viper_waehlen(_NAECHSTER_SRC, "naechster", probe)
+    _naechster_f[0] = (f, True) if viper else (None, False)
+
+
+def _naechster(xs, ys, EXu, EYu, EXc, EYc):
+    """Index (int16) des naechsten Kurvenpunkts je Kante. Viper oder numpy (am PC) rechnen in ganzen mm, gleich."""
+    E = len(EXu)
+    KX = _mm16(xs)
+    KY = _mm16(ys)
+    if _naechster_f[0] is None:
+        _naechster_pruefen()
+    f, viper = _naechster_f[0]
+    if viper:
+        aus = np.zeros(E, dtype=np.int16)
+        f(EXu, EYu, E, KX, KY, M + 1, aus)
+        return aus
+    i64 = getattr(np, "int64", None)
+    if i64 is not None:                     # numpy am PC: dieselbe Rechnung in ganzen Zahlen
+        dx = KX.astype(i64).reshape((1, M + 1)) - EXu.astype(i64).reshape((E, 1))
+        dy = KY.astype(i64).reshape((1, M + 1)) - EYu.astype(i64).reshape((E, 1))
+        return np.argmin(dx * dx + dy * dy, axis=1)
+    dxm = EXc - xs.reshape((1, M + 1))      # ulab ohne Viper: in Gleitkomma
+    dym = EYc - ys.reshape((1, M + 1))
+    return np.argmin(dxm * dxm + dym * dym, axis=1)
+
+
+def _lot_np(xs, ys, EXc, EYc, EX2, EY2, E, EXu, EYu):
+    """Lot aller Kanten auf die Kurve (wie lot()): naechster Punkt, dann der naehere der zwei Abschnitte daneben.
+    -> (i, fc, fi, gueltig): Abschnitt (int), Lage 0 ... 1, Abschnitt als Kommazahl, 1.0 = Lot auf der Kurve."""
+    best = _naechster(xs, ys, EXu, EYu, EXc, EYc)
+    i1 = np.clip(best - 1, 0, M - 1)
+    i2 = np.clip(best, 0, M - 1)
+    f12, d12 = _abschnitte(xs, ys, EX2, EY2, np.concatenate((i1, i2)))     # beide Abschnitte auf einmal
+    f1, f2 = f12[:E], f12[E:]
+    d1, d2 = d12[:E], d12[E:]
+    D1 = np.where(best >= 1, d1, 1e30)
+    D2 = np.where(best <= M - 1, d2, 1e30)
+    nimm1 = D1 <= D2                                    # Gleichstand: der vordere (wie lot())
+    i = np.where(nimm1, i1, i2)
+    f = np.where(nimm1, f1, f2)
+    fi = i * 1.0
+    gueltig = (np.minimum(D1, D2) < 1e29) * 1.0
+    gueltig = gueltig * (1.0 - ((fi < 0.5) * 1.0) * ((f < -0.2) * 1.0))
+    gueltig = gueltig * (1.0 - ((fi > M - 1.5) * 1.0) * ((f > 1.0) * 1.0))
+    return i, np.clip(f, 0.0, 1.0), fi, gueltig
 
 
 def _abschnitte(xs, ys, EX, EY, i):
     """Fuer jede Kante den Abschnitt i (Index-Array): Lage f entlang des Abschnitts (0 ... 1, ungeklemmt) und
     Abstandsquadrat zum geklemmten Fusspunkt."""
-    ax = np.take(xs, i)
-    ay = np.take(ys, i)
-    ip = i + 1
-    ux = np.take(xs, ip) - ax
-    uy = np.take(ys, ip) - ay
+    ax = nimm(xs, i)
+    ay = nimm(ys, i)
+    ux = nimm(xs, i, 1) - ax
+    uy = nimm(ys, i, 1) - ay
     f = ((EX - ax) * ux + (EY - ay) * uy) / (ux * ux + uy * uy)
     fc = np.clip(f, 0.0, 1.0)
     qx = ax + fc * ux - EX
@@ -574,8 +903,8 @@ def _vektor_pruefen():
             raise ValueError("Probelauf: Spur nicht gefunden (d = %s)" % (None if G.q is None else G.q[0]))
         from boden import bild_np
         bild_np(np.array([0.0, 100.0]), np.array([500.0, 800.0]))
-        return "mit %s%s" % ("ulab " + getattr(_ulab_modul(), "__version__", "?") if _ulab_modul() else "numpy",
-                              "" if _LINALG else " (ohne linalg)")
+        return "mit %s%s%s" % ("ulab " + getattr(_ulab_modul(), "__version__", "?") if _ulab_modul() else "numpy",
+                                "" if _LINALG else " (ohne linalg)", " und Viper" if _sammeln[0] is not None else "")
     except Exception as e:
         VEKTOR = False
         return "numpy/ulab unvollstaendig (%r), reines Python (langsam)" % (e,)
@@ -673,7 +1002,14 @@ class Spurmodell:
         kurve = self._kurve(q, u, False)
         # neue Hinterachse im alten Fahrzeugsystem (Fahrt auf einem Kreisbogen), Lot auf die alte Kurve
         tx, ty = -ds * math.sin(0.5 * dpsi), ds * math.cos(0.5 * dpsi)
-        l = lot(kurve, tx, ty)
+        best = None
+        if VEKTOR:
+            m = self._np_merk                  # dieselbe Kurve als Arrays: naechster Punkt mit ulab
+            if m is not None and m[3] is kurve:
+                dx = m[2][0] - tx
+                dy = m[2][1] - ty
+                best = int(np.argmin(dx * dx + dy * dy))
+        l = _lot_nh(kurve, tx, ty, best=best)
         if l is None:
             self.q = None
             return
@@ -681,33 +1017,28 @@ class Spurmodell:
         s_f = (i + f) * SCHRITT
         th_f = kurve[2][i] + f * (kurve[2][i + 1] - kurve[2][i])
         neu = [quer, th_f + dpsi] + q[2:]
-        F = [[0.0] * n for _ in range(n)]
-        for a in range(n):
-            F[a][a] = 1.0
+        # F (Ableitung des neuen Zustands nach dem alten) ist die Einheitsmatrix bis auf die Zeilen 0 und 1:
         w0, wf = _hut(u), _hut(u + s_f)
-        F[0][1] = -ds * math.cos(q[1])
-        for k in range(N_KNOTEN):
-            F[0][2 + k] = -0.5 * ds * ds * w0[k]
-            F[1][2 + k] = 0.5 * s_f * (w0[k] + wf[k])
+        F0 = [1.0, -ds * math.cos(q[1])] + [-0.5 * ds * ds * w0[k] for k in range(N_KNOTEN)] + [0.0]
+        F1 = [0.0, 1.0] + [0.5 * s_f * (w0[k] + wf[k]) for k in range(N_KNOTEN)] + [0.0]
         if tempo_geschaetzt:
             # Wirkung des Tempo-Faktors: mehr Weg -> mehr seitlicher Versatz und mehr Spur-Drehung (Kruemmung),
             # und (ohne Gyro) mehr Drehung des Autos
             kap_f = sum(wf[k] * q[2 + k] for k in range(N_KNOTEN))
-            F[0][I_TEMPO] = -ds_ann * math.sin(q[1])
-            F[1][I_TEMPO] = kap_f * ds_ann * math.cos(q[1]) + (dpsi_ann if dpsi_aus_tempo else 0.0)
+            F0[I_TEMPO] = -ds_ann * math.sin(q[1])
+            F1[I_TEMPO] = kap_f * ds_ann * math.cos(q[1]) + (dpsi_ann if dpsi_aus_tempo else 0.0)
         # P = F P F^T + Q, in internen Einheiten. F weicht nur in den Zeilen 0 und 1 von der Einheitsmatrix ab:
         # nur diese Zeilen von F P und diese Spalten von (F P) F^T rechnen, der Rest bleibt wie er ist.
-        Fs0 = [F[0][b] * SKALA[b] / SKALA[0] for b in range(n)]
-        Fs1 = [F[1][b] * SKALA[b] / SKALA[1] for b in range(n)]
+        Fs0 = [F0[b] * SKALA[b] / SKALA[0] for b in range(n)]
+        Fs1 = [F1[b] * SKALA[b] / SKALA[1] for b in range(n)]
         P = self.P
+        Pa = None
         if VEKTOR:
             # F in internen Einheiten: Einheitsmatrix mit den Zeilen 0 und 1 von oben
-            Fa = np.zeros((n, n))
-            for a in range(2, n):
-                Fa[a, a] = 1.0
+            Fa = np.eye(n)
             Fa[0, :] = np.array(Fs0)
             Fa[1, :] = np.array(Fs1)
-            Pn = np.dot(np.dot(Fa, np.array(P)), Fa.transpose()).tolist()
+            Pa = np.dot(np.dot(Fa, np.array(P)), Fa.transpose())
         else:
             nz0 = [k for k in range(n) if Fs0[k] != 0.0]
             nz1 = [k for k in range(n) if Fs1[k] != 0.0]
@@ -730,13 +1061,17 @@ class Spurmodell:
             Q[2 + j] = KAP_RAUSCHEN ** 2 * (s_f / KNOTEN_MM)
         if tempo_geschaetzt:
             Q[I_TEMPO] = TEMPO_RAUSCHEN ** 2
-        for a in range(n):
-            Pn[a][a] += Q[a] / (SKALA[a] * SKALA[a])
-        for a in range(n):                            # symmetrisch halten
-            for b in range(a):
-                m = 0.5 * (Pn[a][b] + Pn[b][a])
-                Pn[a][b] = m
-                Pn[b][a] = m
+        if Pa is not None:
+            Pa = Pa + np.diag(np.array([Q[a] / (SKALA[a] * SKALA[a]) for a in range(n)]))
+            Pn = ((Pa + Pa.transpose()) * 0.5).tolist()          # symmetrisch halten
+        else:
+            for a in range(n):
+                Pn[a][a] += Q[a] / (SKALA[a] * SKALA[a])
+            for a in range(n):                        # symmetrisch halten
+                for b in range(a):
+                    m = 0.5 * (Pn[a][b] + Pn[b][a])
+                    Pn[a][b] = m
+                    Pn[b][a] = m
         self.q = neu
         self.P = Pn
         self.u = u + s_f
@@ -776,7 +1111,8 @@ class Spurmodell:
         verbunden (Standard True): die Kante haengt ohne Luecke an den Kanten vor dem Auto."""
         if len(kanten) > KANTEN_MAX:
             schritt = len(kanten) / float(KANTEN_MAX)
-            kanten = [kanten[int(i * schritt)] for i in range(KANTEN_MAX)]
+            idx = [int(i * schritt) for i in range(KANTEN_MAX)]
+            kanten = kanten.auswahl(idx) if isinstance(kanten, Kanten) else [kanten[j] for j in idx]
         if self.q is None:
             self._starten(kanten)
         else:
@@ -798,13 +1134,17 @@ class Spurmodell:
             self.blind_bilder += 1
             if self.q is not None and self.blind_mm > BLIND_VERGESSEN_MM:
                 self.q = None
+        tz = _ticks_us()
         self.kurve = self._kurve(self.q, self.u, False) if self.q is not None else None
+        _teil("Messen: Ausgabekurve", tz)
         self.punkte_zuletzt = self.angenommen
 
     def _starten(self, kanten):
         self.angenommen = self.abgelehnt = 0
         if len(kanten) < START_KANTEN:
             return
+        if isinstance(kanten, Kanten):
+            kanten = kanten.liste()
         kanten = [k for k in kanten if len(k) < 4 or k[3]]      # zum Start nur zusammenhaengende Kanten
         if len(kanten) < START_KANTEN:
             return
@@ -840,9 +1180,11 @@ class Spurmodell:
     def _update_np(self, kanten, iterationen, scanner_seiten):
         """Wie _update_py, aber alle Kanten auf einmal mit numpy/ulab (Lot, Jacobi-Zeilen, Ausreisser, Information).
         Unterschied: Das Lot sucht immer den naechsten Kurvenpunkt ueberhaupt (nicht erst nahe der letzten Kante)."""
+        tz = _ticks_us()
         q0 = self.q
         P0 = self.P
-        L0a = _inv_arr(np.array(P0))
+        P0a = np.array(P0)
+        L0a = _inv_arr(P0a)
         V = _vorwissen_np()
         q = q0[:]
         n = N
@@ -851,65 +1193,76 @@ class Spurmodell:
         Ainv = None
         s_best_iter = 0.0
         if E:
-            EX = np.array([k[0] for k in kanten])
-            EY = np.array([k[1] for k in kanten])
-            SEITE = np.array([float(k[2]) for k in kanten])
-            VERB = np.array([1.0 if (len(k) < 4 or k[3]) else 0.0 for k in kanten])
-            ri = [k[4] if len(k) > 4 else None for k in kanten]
-            HATR = np.array([0.0 if r is None else 1.0 for r in ri])
-            RX = np.array([0.0 if r is None else r[0] for r in ri])
-            RY = np.array([0.0 if r is None else r[1] for r in ri])
+            if isinstance(kanten, Kanten):                       # Arrays aus kantensuche / v2.zusammenhang
+                EX, EY, SEITE = kanten.x, kanten.y, kanten.seite
+                if kanten.verb is not None:
+                    VERB, HATR, RX, RY = kanten.verb, kanten.hat_r, kanten.rx, kanten.ry
+                else:
+                    VERB = np.ones(E)
+                    HATR = np.zeros(E)
+                    RX = RY = HATR
+            else:
+                EX = np.array([k[0] for k in kanten])
+                EY = np.array([k[1] for k in kanten])
+                SEITE = np.array([float(k[2]) for k in kanten])
+                VERB = np.array([1.0 if (len(k) < 4 or k[3]) else 0.0 for k in kanten])
+                ri = [k[4] if len(k) > 4 else None for k in kanten]
+                HATR = np.array([0.0 if r is None else 1.0 for r in ri])
+                RX = np.array([0.0 if r is None else r[0] for r in ri])
+                RY = np.array([0.0 if r is None else r[1] for r in ri])
             SM = 3.0 + 0.008 * EY + 0.00002 * EY * EY            # sigma_messung
             SY = 8.0 + 0.015 * EY                                 # sigma_system
             SM2 = SM * SM
             SS = SM2 + SY * SY
             EXc = EX.reshape((E, 1))
             EYc = EY.reshape((E, 1))
-            P0a = np.array(P0)
+            EX2 = np.concatenate((EX, EX))                        # fuer beide Abschnitte auf einmal (_abschnitte)
+            EY2 = np.concatenate((EY, EY))
+            EXu = _mm16(EX)                                       # fuer den naechsten Kurvenpunkt (_naechster)
+            EYu = _mm16(EY)
             SK = _skala_np()
+        H = None
         hph = None
         letzte = None
+        q0a = np.array(q0)
+        SKa = _skala_np().reshape((n,))
+        qa = q0a
+        tz = _teil("Messen: Vorbereitung", tz)
         for it in range(iterationen):
-            dz = [(q[k] - q0[k]) / SKALA[k] for k in range(n)]
+            dz = (qa - q0a) / SKa
             ok = aus = 0
             summe = 0.0
             s_best = 0.0
             Ad = bd = None
             if E:
-                xs, ys, ths, DX, DY = self._kurve_np(q0 if it == 0 else q, self.u)
-                # Lot: naechster Punkt der Kurve, dann der naehere der zwei Abschnitte daneben
-                dxm = EXc - xs.reshape((1, M + 1))
-                dym = EYc - ys.reshape((1, M + 1))
-                best = np.argmin(dxm * dxm + dym * dym, axis=1)
-                i1 = np.clip(best - 1, 0, M - 1)
-                i2 = np.clip(best, 0, M - 1)
-                f1, d1 = _abschnitte(xs, ys, EX, EY, i1)
-                f2, d2 = _abschnitte(xs, ys, EX, EY, i2)
-                D1 = np.where(best >= 1, d1, 1e30)
-                D2 = np.where(best <= M - 1, d2, 1e30)
-                nimm1 = D1 <= D2                                    # Gleichstand: der vordere (wie lot())
-                i = np.where(nimm1, i1, i2)
-                f = np.where(nimm1, f1, f2)
-                fi = i * 1.0
-                gueltig = (np.minimum(D1, D2) < 1e29) * 1.0
-                gueltig = gueltig * (1.0 - ((fi < 0.5) * 1.0) * ((f < -0.2) * 1.0))
-                gueltig = gueltig * (1.0 - ((fi > M - 1.5) * 1.0) * ((f > 1.0) * 1.0))
-                fc = np.clip(f, 0.0, 1.0)
-                ip = i + 1
-                th_i = np.take(ths, i)
-                t = th_i + fc * (np.take(ths, ip) - th_i)
+                # 2. Iteration (ABLEITUNG_EINMAL): Kurve nur neu abtasten (ohne Ableitungen), Jacobi-Zeilen wie zuvor
+                fest = it > 0 and ABLEITUNG_EINMAL and LOT_EINMAL and not scanner_seiten
+                if it == 0:
+                    xs, ys, ths, DX, DY = self._kurve_np(q0, self.u)
+                elif fest:
+                    xs, ys, ths = self._kurve_np(q, self.u, False)[0:3]
+                else:
+                    xs, ys, ths, DX, DY = self._kurve_np(q, self.u)
+                tz = _teil("Messen: Kurve", tz)
+                neu_lot = not (it > 0 and LOT_EINMAL)
+                if neu_lot:     # sonst Fusspunkte (i, f) aus der ersten Iteration: die Kurve hat sich kaum bewegt
+                    i, fc, fi, gueltig = _lot_np(xs, ys, EXc, EYc, EX2, EY2, E, EXu, EYu)
+                th_i = nimm(ths, i)
+                t = th_i + fc * (nimm(ths, i, 1) - th_i)
                 nx = np.cos(t)
                 ny = -np.sin(t)
-                x_i = np.take(xs, i)
-                y_i = np.take(ys, i)
-                qx = x_i + fc * (np.take(xs, ip) - x_i)
-                qy = y_i + fc * (np.take(ys, ip) - y_i)
+                x_i = nimm(xs, i)
+                y_i = nimm(ys, i)
+                qx = x_i + fc * (nimm(xs, i, 1) - x_i)
+                qy = y_i + fc * (nimm(ys, i, 1) - y_i)
                 quer = (EX - qx) * nx + (EY - qy) * ny
-                # Jacobi-Zeilen: d(quer)/dq in internen Einheiten
-                g = (1.0 - fc).reshape((E, 1))
-                fr = fc.reshape((E, 1))
-                H = -(nx.reshape((E, 1)) * (g * np.take(DX, i, axis=0) + fr * np.take(DX, ip, axis=0))
-                      + ny.reshape((E, 1)) * (g * np.take(DY, i, axis=0) + fr * np.take(DY, ip, axis=0))) * SK
+                if not fest:
+                    # Jacobi-Zeilen: d(quer)/dq in internen Einheiten
+                    g = (1.0 - fc).reshape((E, 1))
+                    fr = fc.reshape((E, 1))
+                    H = -(nx.reshape((E, 1)) * (g * nimm_zeilen(DX, i) + fr * nimm_zeilen(DX, i, 1))
+                          + ny.reshape((E, 1)) * (g * nimm_zeilen(DY, i) + fr * nimm_zeilen(DY, i, 1))) * SK
+                tz = _teil("Messen: Lot und Jacobi", tz)
                 if scanner_seiten:
                     sgn = np.where(SEITE < 0.0, -1.0, 1.0)
                 else:
@@ -917,50 +1270,57 @@ class Spurmodell:
                 r = quer - sgn * HALB
                 if hph is None:                       # H P0 H^T aus der ersten Iteration (wie _update_py)
                     hph = np.sum(np.dot(H, P0a) * H, axis=1)
-                S = hph + SS
-                s_kante = (fi + fc) * SCHRITT
-                sp = s_kante - self.s_bestaetigt
-                spiel = np.where(sp > 0.0, sp * sp * (0.5 * KAP_UNBESTAETIGT), 0.0)
+                    S = hph + SS
+                    sqS = np.sqrt(S)
+                    w4 = (1.0 - VERB) * np.maximum(1.0 - HATR, (hph > GETRENNT_SIGMA * GETRENNT_SIGMA) * 1.0)
+                if neu_lot:                           # haengt nur an den Fusspunkten (und hph)
+                    s_kante = (fi + fc) * SCHRITT
+                    sp = s_kante - self.s_bestaetigt
+                    spiel = np.where(sp > 0.0, sp * sp * (0.5 * KAP_UNBESTAETIGT), 0.0)
+                    # Ausreisser: ueber GATE Sigma (mit Spielraum hinter den bestaetigten Kanten) oder ueber R_MAX
+                    grenze12 = np.minimum((S + spiel * spiel) * (GATE * GATE), R_MAX * R_MAX)
                 r2 = r * r
                 if scanner_seiten and it >= 2:
                     grenze = 120.0 * 120.0 if it < iterationen - 1 else 60.0 * 60.0
                     weg = (r2 > grenze) * 1.0
                 else:
-                    w1 = (r2 > (S + spiel * spiel) * (GATE * GATE)) * 1.0
-                    w2 = (abs(r) > R_MAX) * 1.0
+                    w12 = (r2 > grenze12) * 1.0
                     w3 = HATR * ((abs(RX * (-ny) + RY * nx) < COS_RICHTUNG) * 1.0)
-                    w4 = (1.0 - VERB) * np.maximum(1.0 - HATR, (hph > GETRENNT_SIGMA * GETRENNT_SIGMA) * 1.0)
-                    weg = np.maximum(np.maximum(w1, w2), np.maximum(w3, w4))
+                    weg = np.maximum(w12, np.maximum(w3, w4))
                 an = gueltig * (1.0 - weg)
                 ok = int(np.sum(an) + 0.5)
-                aus = int(np.sum(gueltig * weg) + 0.5)
-                z = abs(r) / np.sqrt(S)
+                z = abs(r) / sqS
                 wt = np.where(z <= HUBER, 1.0, HUBER / np.maximum(z, 1e-9)) / SM2 * an
-                Hw = H * wt.reshape((E, 1))
-                Ad = np.dot(Hw.transpose(), H)
-                bd = np.dot(Hw.transpose(), r)
-                if ok:
-                    summe = float(np.sum(an * r2))
-                    s_best = float(np.max(an * s_kante))
-                letzte = (gueltig, weg, sgn, r)
+                HwT = (H * wt.reshape((E, 1))).transpose()
+                Ad = np.dot(HwT, H)
+                bd = np.dot(HwT, r)
+                if it == iterationen - 1:             # nur fuer die Ausgabe (letzte Iteration)
+                    aus = int(np.sum(gueltig * weg) + 0.5)
+                    if ok:
+                        summe = float(np.sum(an * r2))
+                        s_best = float(np.max(an * s_kante))
+                    letzte = (gueltig, weg, sgn, r)
+                tz = _teil("Messen: Pruefen und Information", tz)
             c = 1.0 if ok <= N_EFF else N_EFF / float(ok)
             # Information: Vorwissen aus dem letzten Bild + Kanten + Vorwissen zur Kruemmung (wie _update_py)
             Aa = L0a + V
-            ba = np.dot(L0a, np.array(dz)) + np.dot(V, np.array([q[k] / SKALA[k] for k in range(n)]))
+            ba = np.dot(L0a, dz) + np.dot(V, qa / SKa)
             if Ad is not None:
                 Aa = Aa + Ad * c
                 ba = ba + bd * c
-            for k in range(N_KNOTEN):                # nicht enger als KAP_MAX (selten)
-                kk = q[2 + k]
-                if abs(kk) > KAP_MAX:
-                    r_ = (kk - (KAP_MAX if kk > 0 else -KAP_MAX)) / SKALA[2 + k]
-                    w_ = 1.0 / (0.05 * KAP_MAX / SKALA[2 + k]) ** 2
-                    Aa[2 + k, 2 + k] = Aa[2 + k, 2 + k] + w_
-                    ba[2 + k] = ba[2 + k] + w_ * r_
+            if float(np.max(abs(qa[2:2 + N_KNOTEN]))) > KAP_MAX:
+                for k in range(N_KNOTEN):            # nicht enger als KAP_MAX (selten)
+                    kk = q[2 + k]
+                    if abs(kk) > KAP_MAX:
+                        r_ = (kk - (KAP_MAX if kk > 0 else -KAP_MAX)) / SKALA[2 + k]
+                        w_ = 1.0 / (0.05 * KAP_MAX / SKALA[2 + k]) ** 2
+                        Aa[2 + k, 2 + k] = Aa[2 + k, 2 + k] + w_
+                        ba[2 + k] = ba[2 + k] + w_ * r_
             A = Aa
             Ainv = _inv_arr((Aa + Aa.transpose()) * 0.5)
-            dzn = np.dot(Ainv, ba).tolist()
-            q = [q[k] - dzn[k] * SKALA[k] for k in range(n)]
+            qa = qa - np.dot(Ainv, ba) * SKa
+            q = qa.tolist()
+            tz = _teil("Messen: Loesen", tz)
             self.angenommen, self.abgelehnt = ok, aus
             s_best_iter = s_best
             self.rms = math.sqrt(summe / ok) if ok else 0.0
@@ -968,7 +1328,7 @@ class Spurmodell:
             self.letzte_kanten = []
             if letzte is not None:
                 gl, wl, sl, rl = letzte[0].tolist(), letzte[1].tolist(), letzte[2].tolist(), letzte[3].tolist()
-                for j, k in enumerate(kanten):
+                for j, k in enumerate(kanten.liste() if isinstance(kanten, Kanten) else kanten):
                     if gl[j] < 0.5:
                         self.letzte_kanten.append((k[0], k[1], 0, 0.0))
                     elif wl[j] > 0.5:
@@ -1159,4 +1519,5 @@ class Spurmodell:
                 "tempo_faktor": q[I_TEMPO], "sigma_tempo": math.sqrt(self.P[I_TEMPO][I_TEMPO]) * SKALA[I_TEMPO]}
 
 
+_naechster_pruefen()
 RECHNUNG = _vektor_pruefen()     # z. B. "mit ulab 6.5.2": steht beim Start im Terminal (main_v2.py)

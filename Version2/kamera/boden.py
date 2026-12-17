@@ -30,6 +30,42 @@ def boden(v, u):
     return (x0 + (x1 - x0) * w, y0 + (y1 - y0) * w)
 
 
+_tab_np = []             # (Zeilen-Index je Bildzeile, xs, ys aller Zeilen hintereinander, Werte je Zeile) als Arrays
+
+
+def boden_np(V, U):
+    """Wie boden(), fuer Arrays (numpy oder ulab) von Bildzeilen V und Spalten U (ganze Zahlen >= 0):
+    (x, y, ok) als float-Arrays, ok = 1.0, wo boden() einen Punkt liefert (sonst sind x, y ohne Bedeutung)."""
+    import spurmodell as SM
+    np = SM.np
+    if not _tab_np:
+        zeilen = sorted(ZEILEN)
+        k = len(ZEILEN[zeilen[0]][0]) if zeilen else 2
+        ridx = [-1.0] * 512
+        tx, ty = [], []
+        for r, v in enumerate(zeilen):
+            ridx[v] = float(r)
+            tx.extend(ZEILEN[v][0])
+            ty.extend(ZEILEN[v][1])
+        if not zeilen:
+            tx, ty = [float(KEIN_WERT)] * k, [float(KEIN_WERT)] * k
+        _tab_np.extend([np.array(ridx), np.array([float(a) for a in tx]), np.array([float(a) for a in ty]), k])
+    ridx, tx, ty, k = _tab_np
+    r = SM.nimm(ridx, V)
+    gut = (r >= 0.0) * 1.0
+    i = np.minimum(np.floor(U * (1.0 / RASTER)), float(k - 2))      # Spalte der Stuetzstelle links (wie boden)
+    j = np.array(np.maximum(r, 0.0) * float(k) + i, dtype=np.uint16)
+    x0 = SM.nimm(tx, j)
+    x1 = SM.nimm(tx, j, 1)
+    y0 = SM.nimm(ty, j)
+    y1 = SM.nimm(ty, j, 1)
+    u0 = i * float(RASTER)
+    u1 = np.minimum(u0 + float(RASTER), 319.0)
+    w = (U - u0) / (u1 - u0)
+    ok = gut * (x0 != float(KEIN_WERT)) * (x1 != float(KEIN_WERT))
+    return x0 + (x1 - x0) * w, y0 + (y1 - y0) * w, ok
+
+
 def bild(x, y):
     """Bodenpunkt (x, y) in mm -> Bildpunkt (u, v) in Pixeln (Gegenrichtung zu boden) oder None (hinter der Kamera)."""
     R, C = KAMERA_R, KAMERA_C
