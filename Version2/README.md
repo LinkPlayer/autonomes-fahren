@@ -117,6 +117,19 @@ MicroPython hat nur einen Teil des Moduls `math`, `math.hypot` fehlt zum Beispie
 **Noch nicht gut:**
 - Die Höhe muss recht genau stimmen (siehe oben).
 
+## Auf die Kamera bringen
+
+Alles, was auf die SD-Karte gehört, liegt fertig umbenannt in **`Version2/auf_die_kamera`** (dort steht auch eine `LIESMICH.txt`):
+1. Alte `main.py` von der SD-Karte sichern.
+2. Alle `.py`-Dateien aus `auf_die_kamera` direkt auf die SD-Karte kopieren (nicht in einen Unterordner).
+3. `MODUS` oben in `main.py`: `"schatten"` (1.0 lenkt, 2.0 rechnet mit) oder `"fahren"` (2.0 lenkt).
+4. LEDs wie bei 1.0: grün = Spur, rot = keine Spur. Blinkt beim Start die blaue LED 5-mal, konnte 2.0 nicht geladen werden (Datei fehlt?). Fehler stehen im Terminal der IDE und in `kamera_log.txt` auf der Karte.
+5. Aufnahme für die Auswertung: in `kamera_1.py` `AUFNAHME = 4` (jede Fahrt), ohne USB starten.
+
+Den Ordner erzeugt `python Version2/auf_die_kamera_bauen.py` aus den Quellen. `test_main_v2.py` prüft, dass er aktuell ist, und testet ihn so, wie er auf der Karte liegt, auch mit fehlender `v2.py` und mit einem Fehler in 2.0 während der Fahrt.
+
+Kalibrieren (Klebeband-Test oder Matte): **`Version2/KALIBRIEREN.md`**.
+
 ## Was du ohne Strecke tun kannst
 
 1. **Kamerahöhe genauer bestimmen** (wichtigster Punkt): Bisher gilt „ca. 39 cm“, und 2 cm Fehler nach oben reichen in der Simulation schon für einen Ausrutscher in der Acht (siehe oben). Am genauesten geht es mit der Kamera selbst, `kamera/hoehe_pruefen.py`:
@@ -128,7 +141,7 @@ MicroPython hat nur einen Teil des Moduls `math`, `math.hypot` fehlt zum Beispie
    Noch genauer wäre die Kalibrierung auf der Matte (Rapid3r, siehe `Kamera/Kalibrierung/`), weil sie auch Neigung und Rollwinkel misst.
 2. **Schattenbetrieb auf der Kamera** (Rechenzeit und erster Blick aufs Modell):
    - Auto auf die Papierstrecke stellen. Räder in der Luft, Regler-Stecker ab.
-   - Dateien auf die Kamera legen (oben in `kamera/main_v2.py` steht, welche). `MODUS = "schatten"` ist voreingestellt: 1.0 lenkt, 2.0 rechnet nur mit.
+   - Dateien aus `Version2/auf_die_kamera` auf die SD-Karte kopieren (siehe „Auf die Kamera bringen“). `MODUS = "schatten"` ist voreingestellt: 1.0 lenkt, 2.0 rechnet nur mit.
    - Mit der IDE starten. Im Terminal stehen jede Sekunde die Bilder/s und alle 50 Bilder die Rechenzeit von 1.0 und 2.0, dazu Lage, Richtung und Tempo-Faktor.
    - Im Bild der IDE malt 2.0 die erwarteten Randlinien gestrichelt und die drei Zielpunkte als Kreuze. Die Striche sollen auf den Randlinien liegen. Liegen sie oben im Bild deutlich daneben, stimmt die Geometrie nicht (Höhe!).
    - Schick mir die Terminal-Ausgabe und ein Bildschirmfoto. Mit 1.0 allein schafft die Kamera ca. 45 Bilder/s, 2.0 braucht mindestens ca. 20.
@@ -166,6 +179,8 @@ Ohne Bewegung wird es deutlich schlechter (Acht: mitte 95 % 90 mm statt 5 mm).
 
 ## Ordner
 
+- `auf_die_kamera/`: fertig für die SD-Karte (erzeugt von `auf_die_kamera_bauen.py`)
+- `KALIBRIEREN.md`: Kurzanleitung Kalibrierung (Klebeband, Matte)
 - `kamera/`:
   - `spurmodell.py`: Kalman-Filter
   - `kantensuche.py`: gezielte Kantensuche (Viper und Python)
