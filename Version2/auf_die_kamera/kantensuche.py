@@ -244,25 +244,7 @@ def _waehle(buf, w, n, thr, kon):
     return fenster_suche_py
 
 
-try:
-    from time import ticks_diff as _ticks_diff
-    from time import ticks_us as _ticks_us
-except ImportError:                     # PC
-    import time as _time
-
-    def _ticks_us():
-        return int(_time.perf_counter() * 1000000)
-
-    def _ticks_diff(a, b):
-        return a - b
-
-TEILE = {}      # Rechenzeit je Teil von 2.0 (us, aufsummiert); main_v2.py gibt sie alle 50 Bilder aus und leert sie
-
-
-def _teil(name, t0):
-    t = _ticks_us()
-    TEILE[name] = TEILE.get(name, 0) + _ticks_diff(t, t0)
-    return t
+from spurmodell import TEILE, _teil, _ticks_us  # noqa: E402,F401  (Rechenzeit je Teil, main_v2.py gibt sie aus)
 
 
 def suchen(buf, w, h, zeilen, modell, schwelle, kontrast, maske=None):

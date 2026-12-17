@@ -57,6 +57,26 @@ except AttributeError:
 GRAD = 0.017453292519943295      # pi / 180 (math.radians fehlt in manchen MicroPython-Versionen)
 
 try:
+    from time import ticks_diff as _ticks_diff
+    from time import ticks_us as _ticks_us
+except ImportError:                     # PC
+    import time as _time
+
+    def _ticks_us():
+        return int(_time.perf_counter() * 1000000)
+
+    def _ticks_diff(a, b):
+        return a - b
+
+TEILE = {}      # Rechenzeit je Teil von 2.0 (us, aufsummiert); main_v2.py gibt sie alle 50 Bilder aus und leert sie
+
+
+def _teil(name, t0):
+    t = _ticks_us()
+    TEILE[name] = TEILE.get(name, 0) + _ticks_diff(t, t0)
+    return t
+
+try:
     from boden import boden  # noqa: F401  (fuer Aufrufer)
 except ImportError:
     boden = None
@@ -798,7 +818,9 @@ class Spurmodell:
             self.blind_bilder += 1
             if self.q is not None and self.blind_mm > BLIND_VERGESSEN_MM:
                 self.q = None
+        tz = _ticks_us()
         self.kurve = self._kurve(self.q, self.u, False) if self.q is not None else None
+        _teil("Messen: Ausgabekurve", tz)
         self.punkte_zuletzt = self.angenommen
 
     def _starten(self, kanten):
@@ -840,6 +862,7 @@ class Spurmodell:
     def _update_np(self, kanten, iterationen, scanner_seiten):
         """Wie _update_py, aber alle Kanten auf einmal mit numpy/ulab (Lot, Jacobi-Zeilen, Ausreisser, Information).
         Unterschied: Das Lot sucht immer den naechsten Kurvenpunkt ueberhaupt (nicht erst nahe der letzten Kante)."""
+        tz = _ticks_us()
         q0 = self.q
         P0 = self.P
         L0a = _inv_arr(np.array(P0))
@@ -869,6 +892,7 @@ class Spurmodell:
             SK = _skala_np()
         hph = None
         letzte = None
+        tz = _teil("Messen: Vorbereitung", tz)
         for it in range(iterationen):
             dz = [(q[k] - q0[k]) / SKALA[k] for k in range(n)]
             ok = aus = 0
@@ -877,6 +901,7 @@ class Spurmodell:
             Ad = bd = None
             if E:
                 xs, ys, ths, DX, DY = self._kurve_np(q0 if it == 0 else q, self.u)
+                tz = _teil("Messen: Kurve", tz)
                 # Lot: naechster Punkt der Kurve, dann der naehere der zwei Abschnitte daneben
                 dxm = EXc - xs.reshape((1, M + 1))
                 dym = EYc - ys.reshape((1, M + 1))
@@ -910,6 +935,7 @@ class Spurmodell:
                 fr = fc.reshape((E, 1))
                 H = -(nx.reshape((E, 1)) * (g * np.take(DX, i, axis=0) + fr * np.take(DX, ip, axis=0))
                       + ny.reshape((E, 1)) * (g * np.take(DY, i, axis=0) + fr * np.take(DY, ip, axis=0))) * SK
+                tz = _teil("Messen: Lot und Jacobi", tz)
                 if scanner_seiten:
                     sgn = np.where(SEITE < 0.0, -1.0, 1.0)
                 else:
@@ -943,6 +969,7 @@ class Spurmodell:
                     summe = float(np.sum(an * r2))
                     s_best = float(np.max(an * s_kante))
                 letzte = (gueltig, weg, sgn, r)
+                tz = _teil("Messen: Pruefen und Information", tz)
             c = 1.0 if ok <= N_EFF else N_EFF / float(ok)
             # Information: Vorwissen aus dem letzten Bild + Kanten + Vorwissen zur Kruemmung (wie _update_py)
             Aa = L0a + V
@@ -961,6 +988,7 @@ class Spurmodell:
             Ainv = _inv_arr((Aa + Aa.transpose()) * 0.5)
             dzn = np.dot(Ainv, ba).tolist()
             q = [q[k] - dzn[k] * SKALA[k] for k in range(n)]
+            tz = _teil("Messen: Loesen", tz)
             self.angenommen, self.abgelehnt = ok, aus
             s_best_iter = s_best
             self.rms = math.sqrt(summe / ok) if ok else 0.0

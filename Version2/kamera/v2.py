@@ -45,8 +45,9 @@ def _abstaende_fuer(y_nah, y_mitte, y_fern, x_mitte):
 GEZIELT = True          # Kanten dort suchen, wo das Modell sie erwartet (kantensuche.py), statt die ersten von innen
 GEZIELT_SIGMA = 40.0    # ... aber nur, wenn das Modell die seitliche Lage so genau kennt (mm, 1 Sigma)
 GEZIELT_MIN = 12        # ... und so viele Kanten findet (bei voller Zeilenzahl; wird durch ZEILEN_JEDE geteilt), sonst Scanner
-ZEILEN_JEDE = 2         # gezielte Suche nur in jeder 2. Zeile des Scanners (4 Pixel Abstand): halb so viele Kanten,
-                        # spart auf der Kamera Rechenzeit; das Spurmodell nimmt ohnehin hoechstens KANTEN_MAX (17.12.)
+ZEILEN_JEDE = 3         # gezielte Suche nur in jeder 3. Zeile des Scanners (6 Pixel Abstand): weniger Kanten, spart
+                        # auf der Kamera viel Rechenzeit (Python-Arbeit je Kante); Simulation und Aufnahmen gleich (17.12.)
+GEZIELT_MIN_KLEIN = 6   # ... GEZIELT_MIN wird durch ZEILEN_JEDE geteilt, aber nicht unter diese Zahl (sonst auto_002 Sprung)
 SPRUNG_MM = 120.0       # Kanten zweier Zeilen hintereinander (derselben Seite) hoechstens so weit auseinander ...
 LUECKE_ZEILEN = 3       # ... hoechstens so viele ausgewertete Zeilen ohne Kante dazwischen ...
 KNICK_GRAD = 35.0       # ... und kein Knick: eine Randlinie biegt sich auf 6 cm hoechstens ~16 Grad (innen in der
@@ -107,33 +108,55 @@ def zusammenhang(kanten, schritt):
             anfang[i] = a0
         for j in range(a0, n):
             ende[j] = n - 1
-        # Richtung je Kante aus Nachbarn im selben Abschnitt (mindestens KNICK_BASIS mm vor und zurueck)
+        # Richtung je Kante aus Nachbarn im selben Abschnitt, mindestens KNICK_BASIS mm vor und zurueck. Zwei Zeiger
+        # wandern mit (Rechenzeit): der Nachbar dahinter ist der naechste mit mindestens KNICK_BASIS Abstand, davor
+        # ebenso; nur wenn die Linie sich zurueckkruemmt, wird wie frueher Schritt fuer Schritt gesucht.
         vor = [None] * n
         nach = [None] * n
+        jp = 0
+        kp = 0
         for i in range(n):
             px, py = xs[i], ys[i]
+            a_i = anfang[i]
+            e_i = ende[i]
+            # zurueck
             j = i
             dd_j = 0.0
-            a_i = anfang[i]
-            while j > a_i:
-                dx, dy = xs[j] - px, ys[j] - py
-                dd_j = dx * dx + dy * dy
-                if dd_j >= b2:
-                    break
-                j -= 1
-            if j != i:
-                dx, dy = xs[j] - px, ys[j] - py
-                dd_j = dx * dx + dy * dy
+            if i > a_i:
+                if jp < a_i or jp >= i:
+                    jp = a_i
+                while jp + 1 < i:
+                    dx, dy = xs[jp + 1] - px, ys[jp + 1] - py
+                    if dx * dx + dy * dy >= b2:
+                        jp += 1
+                    else:
+                        break
+                dx, dy = xs[jp] - px, ys[jp] - py
+                dd = dx * dx + dy * dy
+                if dd >= b2:
+                    j, dd_j = jp, dd
+                else:
+                    j = jp                          # selten: Linie kruemmt sich zurueck -> wie frueher suchen
+                    while j > a_i:
+                        dx, dy = xs[j] - px, ys[j] - py
+                        dd_j = dx * dx + dy * dy
+                        if dd_j >= b2:
+                            break
+                        j -= 1
+                    dx, dy = xs[j] - px, ys[j] - py
+                    dd_j = dx * dx + dy * dy
+            # vor
             k = i
             dd_k = 0.0
-            e_i = ende[i]
-            while k < e_i:
-                dx, dy = xs[k] - px, ys[k] - py
-                dd_k = dx * dx + dy * dy
-                if dd_k >= b2:
-                    break
-                k += 1
-            if k != i:
+            if i < e_i:
+                if kp <= i or kp > e_i:
+                    kp = i + 1
+                while kp < e_i:
+                    dx, dy = xs[kp] - px, ys[kp] - py
+                    if dx * dx + dy * dy >= b2:
+                        break
+                    kp += 1
+                k = kp
                 dx, dy = xs[k] - px, ys[k] - py
                 dd_k = dx * dx + dy * dy
             if dd_j >= h2:
@@ -195,7 +218,7 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
         zeilen = [out[3 * i] for i in range(0, n, ZEILEN_JEDE)]
         kanten = KS.suchen(buf, M1.W, M1.H, zeilen, G, M1.SCHWELLE, M1.KONTRAST,
                            (M1.AUTO_OBEN, M1.AUTO_L, M1.AUTO_R))
-        if len(kanten) < GEZIELT_MIN // ZEILEN_JEDE:
+        if len(kanten) < max(GEZIELT_MIN_KLEIN, GEZIELT_MIN // ZEILEN_JEDE):
             kanten = None
     zustand["gezielt"] = kanten is not None
     if kanten is None:
