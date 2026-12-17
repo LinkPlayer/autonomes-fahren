@@ -153,6 +153,15 @@
    "titel": "2.0.0-alpha.7: Rechenzeit je Teil (17.12.2026)",
    "art": "vorab",
    "text": "Wie 2.0.0-alpha.6, dazu alle 50 Bilder eine Zeile mit der Rechenzeit jedes Teils von 2.0 (zum Messen auf der Kamera). Erste Messung von 2.0.0-alpha.6 auf der Kamera: 2.0 ca. 60 ms pro Bild statt ca. 210 ms, gesamt ca. 10 Bilder/s, also noch zu langsam. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.8",
+   "commit": "807f5c5f87524231f466cec83a8a02ad72a8c333",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.8: weniger Python-Arbeit je Kante (17.12.2026)",
+   "art": "vorab",
+   "text": "Auf der Kamera kostete die Python-Arbeit je Kante am meisten (alpha.7: Zusammenhang 18 ms, Messen 25 ms). Jetzt `zusammenhang` mit zwei mitlaufenden Zeigern und die gezielte Suche nur in jeder 3. Zeile; Simulation und Aufnahmen gleich. Feinere Zeiten für „Messen“ im Terminal. Auto-Software 1.0 unverändert."
   }
  ]
 }
