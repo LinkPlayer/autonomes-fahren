@@ -244,14 +244,40 @@ def _waehle(buf, w, n, thr, kon):
     return fenster_suche_py
 
 
+try:
+    from time import ticks_diff as _ticks_diff
+    from time import ticks_us as _ticks_us
+except ImportError:                     # PC
+    import time as _time
+
+    def _ticks_us():
+        return int(_time.perf_counter() * 1000000)
+
+    def _ticks_diff(a, b):
+        return a - b
+
+TEILE = {}      # Rechenzeit je Teil von 2.0 (us, aufsummiert); main_v2.py gibt sie alle 50 Bilder aus und leert sie
+
+
+def _teil(name, t0):
+    t = _ticks_us()
+    TEILE[name] = TEILE.get(name, 0) + _ticks_diff(t, t0)
+    return t
+
+
 def suchen(buf, w, h, zeilen, modell, schwelle, kontrast, maske=None):
     """Kanten (x, y, seite, v) in mm fuer die Bildzeilen 'zeilen' (Liste von v), gesucht um die Vorhersage."""
-    n = auftraege(zeilen, randlinien(modell), w, maske)
+    t = _ticks_us()
+    linien = randlinien(modell)
+    t = _teil("Suche: Randlinien", t)
+    n = auftraege(zeilen, linien, w, maske)
+    t = _teil("Suche: Fenster", t)
     if n == 0:
         return []
     if _suche[0] is None:
         _suche[0] = _waehle(buf, w, n, schwelle, kontrast)
     _suche[0](buf, w, _auftraege, n, schwelle, kontrast, _ergebnis)
+    t = _teil("Suche: Viper", t)
     kanten = []
     for k in range(n):
         u = _ergebnis[k]
@@ -261,4 +287,5 @@ def suchen(buf, w, h, zeilen, modell, schwelle, kontrast, maske=None):
         p = boden(v, u)
         if p is not None:
             kanten.append((p[0], p[1], -1 if _auftraege[5 * k + 1] == 0 else 1, v))
+    _teil("Suche: Boden", t)
     return kanten

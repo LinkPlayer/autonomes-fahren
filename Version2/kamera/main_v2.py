@@ -94,6 +94,7 @@ def bewegung():
 
 
 ZEIT_AUSGEBEN = True                  # alle 50 Bilder: Rechenzeit von 1.0 und 2.0 im Terminal der IDE
+TEILE_AUSGEBEN = True                 # ... und eine Zeile mit der Rechenzeit der Teile von 2.0 (Suche, Messen, ...)
 _zeichnen = False
 try:
     import omv
@@ -158,11 +159,14 @@ def verarbeite(buf, scanner, out, start, zustand=None):
     _zeit["ges"] += time.ticks_diff(time.ticks_us(), t0)
     _zeit["n"] += 1
     if _zeichnen:
+        t1 = time.ticks_us()
         try:
             v2.zeichne(buf, M1.W, M1.H, zustand)
         except Exception as e:
             _zeichnen = False
             melden("Zeichnen von 2.0 abgeschaltet (nur die Anzeige, 2.0 rechnet weiter)", e)
+        v2.TEILE["Zeichnen (nur mit IDE)"] = v2.TEILE.get("Zeichnen (nur mit IDE)", 0) + time.ticks_diff(
+            time.ticks_us(), t1)
     if ZEIT_AUSGEBEN and _zeit["n"] >= 50:
         n = _zeit["n"]
         G = zustand.get("g2")
@@ -172,6 +176,10 @@ def verarbeite(buf, scanner, out, start, zustand=None):
             "gezielt" if zustand.get("gezielt") else "Scanner", G.angenommen if G else 0,
             (", d %.0f mm, Richtung %.1f Grad, Tempo-Faktor %.2f" % (gr["d_mm"], gr["th_grad"], gr["tempo_faktor"]))
             if gr else ", keine Spur"))
+        if TEILE_AUSGEBEN and v2.TEILE:
+            print("  Teile in ms pro Bild: " + ", ".join("%s %.1f" % (k, v2.TEILE[k] / 1000.0 / n)
+                                                         for k in sorted(v2.TEILE)))
+        v2.TEILE.clear()
         _zeit["n"] = _zeit["ges"] = _zeit["eins"] = 0
     if MODUS != "fahren":
         return zustand["erg1"]          # Schattenbetrieb: der K64 bekommt die Werte von 1.0

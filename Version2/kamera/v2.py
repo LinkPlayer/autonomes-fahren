@@ -9,6 +9,8 @@ import kantensuche as KS
 import spurmodell as SM
 from boden import boden
 
+from kantensuche import TEILE, _teil, _ticks_us  # noqa: E402  (Rechenzeit je Teil, siehe kantensuche.py)
+
 GRAD = 0.017453292519943295      # pi / 180 (math.radians fehlt in manchen MicroPython-Versionen)
 
 Y_FAHRZEUG = 170        # Zeile kurz vor der Stossstange: dort liegt die Fahrzeugmitte in Spalte X_MITTE
@@ -178,6 +180,7 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     # 1.0 auswerten (auf der Kamera hat main_v2.py M1.verarbeite ersetzt und das Original als verarbeite_1 gemerkt)
     verarbeite_1 = getattr(M1, "verarbeite_1", None) or M1.verarbeite
     n, g1, w1, q1, kr1, fl1, st1 = verarbeite_1(buf, scanner, out, start, zustand)
+    t = _ticks_us()
     G = zustand["g2"]
     bew = zustand.pop("bewegung", None)
     if bew:
@@ -186,6 +189,7 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
                       bool(bew.get("tempo_geschaetzt", False)), bool(bew.get("dpsi_aus_tempo", False)))
     else:
         G.vorhersagen(None, None)
+    t = _teil("Vorhersage", t)
     kanten = None
     if GEZIELT and G.q is not None and G.sigma_d() <= GEZIELT_SIGMA:
         zeilen = [out[3 * i] for i in range(0, n, ZEILEN_JEDE)]
@@ -196,9 +200,12 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     zustand["gezielt"] = kanten is not None
     if kanten is None:
         kanten = kanten_aus_zeilen(out, n, M1.KEINE)
+    t = _teil("Suche", t)
     kanten = zusammenhang(kanten, M1.SCHRITT)
     zustand["kanten_zuletzt"] = kanten
+    t = _teil("Zusammenhang", t)
     G.messen(kanten)
+    t = _teil("Messen", t)
     (d_nah, d_mitte, d_fern), x_auto = _abstaende_fuer(M1.Y_NAH, M1.Y_MITTE, M1.Y_FERN, M1.X_MITTE)
     werte = []
     for d in (d_nah, d_mitte, d_fern):
@@ -220,6 +227,7 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     zustand["erg1"] = (n, g1, w1, q1, kr1, fl1, st1)      # ganzes Ergebnis von 1.0 (Schattenbetrieb auf der Kamera)
     flags = (1 if gueltig else 0) | (fl1 & 6)
     qualitaet = min(100, G.angenommen)
+    _teil("Rest", t)
     return n, gueltig, werte, qualitaet, kr1, flags, st1
 
 
