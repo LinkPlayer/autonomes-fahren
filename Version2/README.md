@@ -117,6 +117,16 @@ MicroPython hat nur einen Teil des Moduls `math`, `math.hypot` fehlt zum Beispie
 **Noch nicht gut:**
 - Die Höhe muss recht genau stimmen (siehe oben).
 
+## Rechenzeit auf der Kamera (17.12.)
+
+Erste Messung auf der echten Kamera (Firmware 5.0.1, MicroPython 1.28, Viper läuft): Die erste 2.0-Fassung brauchte mit Strecke **110–240 ms pro Bild** (je nach Zahl der Kanten), also nur 3–5 Bilder/s. Das Bild in der IDE verdoppelt dabei alle Zeiten ungefähr (1.0: 25–34 ms mit Bild, 10–20 ms ohne). Langsam war nicht die Bildauswertung, sondern die Rechnung des Spurmodells in reinem Python, Kante für Kante.
+
+Jetzt rechnet 2.0 die schweren Teile mit **ulab** (numpy in C, steckt in der OpenMV-Firmware): Kurve abtasten, Kalman-Update für alle Kanten auf einmal, Randlinien, Vorhersage. Dazu sucht 2.0 nur noch in jeder 2. Zeile des Scanners (`ZEILEN_JEDE = 2` in `v2.py`). Am PC unter MicroPython mit ulab und 32-Bit-Kommazahlen braucht 2.0 statt ca. 10,6 ms nur noch ca. 2,6 ms pro Bild, also etwa 4-mal weniger. Simulation und Aufnahmen bleiben praktisch gleich (Abweichung höchstens 0,5 mm). Auf der Kamera erwartet: grob 25–30 ms für 2.0 ohne Bild in der IDE, zusammen mit 1.0 etwa 20–25 Bilder/s. Das muss noch auf der Kamera gemessen werden.
+
+- Beim Start steht im Terminal, womit gerechnet wird, z. B. `Version 2.0, MODUS schatten, Spurmodell mit ulab 6.x`. Fehlt ulab oder kann es etwas nicht, steht dort `reines Python (langsam)`: 2.0 läuft dann wie vorher, nur langsam.
+- Zum Messen das Bild in der IDE ausschalten (Knopf „Ein“ über dem Bild) und die Kamera auf eine Strecke schauen lassen. Ohne Spur rechnet 2.0 fast nichts, die Zeit sagt dann nichts.
+- `pruefstand/test_micropython.py` lässt den Kamera-Ordner unter echtem MicroPython laufen (am PC gebaut, 32-Bit-Kommazahlen wie die Kamera, wahlweise mit ulab). Bauanleitung steht oben in der Datei.
+
 ## Auf die Kamera bringen
 
 Alles, was auf die SD-Karte gehört, liegt fertig umbenannt in **`Version2/auf_die_kamera`** (dort steht auch eine `LIESMICH.txt`):
@@ -158,6 +168,7 @@ Kalibrieren (Klebeband-Test oder Matte): **`Version2/KALIBRIEREN.md`**.
 cd Version2/pruefstand
 python test_spurmodell.py                     # Modell mit künstlichen Kanten (Gerade, Kurve, S, Kreuzung)
 python test_main_v2.py --aufnahme <auto_005>  # Kamera-Programm mit Ersatz-Modulen: 1.0, schatten, fahren
+python test_micropython.py --micropython <micropython mit ulab>   # Kamera-Ordner unter echtem MicroPython (32 Bit)
 python test_hoehe_pruefen.py                  # hoehe_pruefen.py mit künstlichen Bildern zweier Klebebänder
 python pruefe.py --programm ../kamera/programm_v2.py --sim --bewegung k64 --vergleich basis_1_0.json
 python pruefe.py --programm ../kamera/programm_v2.py --aufnahmen <Ordner mit auto_NNN>

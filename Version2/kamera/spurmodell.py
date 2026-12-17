@@ -38,6 +38,22 @@ Zahlen intern skaliert (SKALA), damit die Rechnung auch mit 32-Bit-Gleitkomma (K
 """
 import math
 
+try:
+    from ulab import numpy as np     # Kamera (OpenMV): numpy-Ersatz in C, in der Firmware enthalten
+except ImportError:
+    try:
+        import numpy as np           # PC
+    except ImportError:
+        np = None
+# VEKTOR: die schwere Rechnung (Kurve abtasten, Kalman-Update, Randlinien) fuer alle Kanten auf einmal mit
+# numpy/ulab statt Kante fuer Kante in Python. Auf der Kamera viel schneller (17.12.: Python allein ca. 200 ms
+# pro Bild, Ziel unter 30 ms). False = alte Rechnung in reinem Python (zum Vergleich, oder wenn ulab fehlt).
+VEKTOR = np is not None
+try:
+    _LINALG = VEKTOR and np.linalg.inv is not None
+except AttributeError:
+    _LINALG = False
+
 GRAD = 0.017453292519943295      # pi / 180 (math.radians fehlt in manchen MicroPython-Versionen)
 
 try:
@@ -196,27 +212,33 @@ def abtasten(q, u=0.0, ableitung=True):
         dy = [0.0] * N
         dx[0], dy[0] = -c, s                 # dP(0)/dd = -N(0)
         dx[1], dy[1] = d * s, d * c          # dP(0)/dth = d * T(0)
-        dxs, dys = [dx[:]], [dy[:]]
+        # Gespeichert wird je Punkt nur der Anfang bis zur letzten Stelle != 0 (Rechenzeit auf der Kamera):
+        # Kruemmungen weiter vorn und der Tempo-Faktor wirken dort noch nicht (Rest = 0).
+        dxs, dys = [dx[:2]], [dy[:2]]
     tm, tn, km, kn = _phi_tabelle(u)         # Integral der Hutfunktionen von 0 bis s (Mitte / Ende des Abschnitts)
+    sin, cos = math.sin, math.cos
     for i in range(M):
         phi_m = tm[i]
         t_m = th
-        for k in range(km[i]):
+        kmi = km[i]
+        for k in range(kmi):
             t_m += kap[k] * phi_m[k]
-        sm, cm = math.sin(t_m), math.cos(t_m)
+        sm, cm = sin(t_m), cos(t_m)
         x += h * sm
         y += h * cm
         if ableitung:
             # dP/dq += h * N(th_m) * dth_m/dq, mit N = (cos, -sin), dth/dth0 = 1, dth/dkap_k = phi_k
-            dx[1] += h * cm
-            dy[1] -= h * sm
-            for k in range(km[i]):
+            hc = h * cm
+            hs = h * sm
+            dx[1] += hc
+            dy[1] -= hs
+            for k in range(kmi):
                 p = phi_m[k]
                 if p != 0.0:
-                    dx[2 + k] += h * cm * p
-                    dy[2 + k] -= h * sm * p
-            dxs.append(dx[:])
-            dys.append(dy[:])
+                    dx[2 + k] += hc * p
+                    dy[2 + k] -= hs * p
+            dxs.append(dx[:2 + kmi])          # km waechst mit s: dahinter ist alles 0
+            dys.append(dy[:2 + kmi])
         phi_n = tn[i]
         t_n = th
         for k in range(kn[i]):
@@ -228,19 +250,28 @@ def abtasten(q, u=0.0, ableitung=True):
 
 
 def lot(kurve, px, py, i0=None):
-    """Lot vom Punkt auf die abgetastete Kurve: (i, f, quer) mit s = (i + f) * SCHRITT,
+    """Lot vom Punkt auf die abgetastete Kurve: (i, f, quer, best) mit s = (i + f) * SCHRITT,
     quer = Abstand mit Vorzeichen (+ = rechts der Kurve). None, wenn das Lot vor dem Anfang oder hinter dem Ende
     der Kurve liegt."""
+    l = _lot_nh(kurve, px, py, i0)
+    return None if l is None else l[:4]
+
+
+def _lot_nh(kurve, px, py, i0=None):
+    """Wie lot(), dazu die Normale (nx, ny) an der Stelle: (i, f, quer, best, nx, ny). Die Normale braucht auch
+    die Jacobi-Zeile; so wird sie nur einmal gerechnet (Rechenzeit auf der Kamera)."""
     xs, ys = kurve[0], kurve[1]
     best, bd = 0, 1e30
     if i0 is not None:
         # erst in der Naehe der letzten Kante suchen (Kanten kommen Zeile fuer Zeile, die Stelle wandert langsam)
-        for i in range(max(0, i0 - 4), min(M + 1, i0 + 5)):
+        i_lo = i0 - 4 if i0 > 4 else 0
+        i_hi = i0 + 5 if i0 + 5 < M + 1 else M + 1
+        for i in range(i_lo, i_hi):
             dx, dy = px - xs[i], py - ys[i]
             dd = dx * dx + dy * dy
             if dd < bd:
                 bd, best = dd, i
-        if best in (max(0, i0 - 4), min(M, i0 + 4)) and 0 < best < M:
+        if (best == i_lo or best == (i0 + 4 if i0 + 4 < M else M)) and 0 < best < M:
             i0 = None                               # Rand des Fensters: doch ueberall suchen
     if i0 is None:
         bd = 1e30
@@ -249,7 +280,8 @@ def lot(kurve, px, py, i0=None):
             dd = dx * dx + dy * dy
             if dd < bd:
                 bd, best = dd, i
-    kandidaten = []
+    # die zwei Abschnitte am naechsten Punkt; bei Gleichstand gewinnt der vordere (wie sort() der Tupel)
+    k_dd = k_i = k_f = None
     for i in (best - 1, best):
         if 0 <= i < M:
             ax, ay = xs[i], ys[i]
@@ -258,11 +290,12 @@ def lot(kurve, px, py, i0=None):
             f = ((px - ax) * ux + (py - ay) * uy) / ll
             fc = 0.0 if f < 0.0 else (1.0 if f > 1.0 else f)
             qx, qy = ax + fc * ux - px, ay + fc * uy - py
-            kandidaten.append((qx * qx + qy * qy, i, f))
-    if not kandidaten:
+            dd = qx * qx + qy * qy
+            if k_i is None or dd < k_dd or (dd == k_dd and f < k_f and i == k_i):
+                k_dd, k_i, k_f = dd, i, f
+    if k_i is None:
         return None
-    kandidaten.sort()
-    _dd, i, f = kandidaten[0]
+    i, f = k_i, k_f
     if (i == 0 and f < -0.2) or (i == M - 1 and f > 1.0):
         return None                                 # (knapp vor dem Anfang zaehlt noch als Anfang)
     f = 0.0 if f < 0.0 else (1.0 if f > 1.0 else f)
@@ -271,7 +304,7 @@ def lot(kurve, px, py, i0=None):
     nx, ny = math.cos(t), -math.sin(t)
     qx = xs[i] + f * (xs[i + 1] - xs[i])
     qy = ys[i] + f * (ys[i + 1] - ys[i])
-    return i, f, (px - qx) * nx + (py - qy) * ny, best
+    return i, f, (px - qx) * nx + (py - qy) * ny, best, nx, ny
 
 
 def _jacobi(kurve, i, f):
@@ -283,6 +316,37 @@ def _jacobi(kurve, i, f):
     a2, b2 = dxs[i + 1], dys[i + 1]
     g = 1.0 - f
     return [-(nx * (g * a[k] + f * a2[k]) + ny * (g * b[k] + f * b2[k])) * SKALA[k] for k in range(N)]
+
+
+def _jacobi_m(kurve, i, f, nx, ny):
+    """Wie _jacobi, aber nur die Eintraege, die != 0 sein koennen (d, th, Kruemmungen bis zur Kante; dahinter und
+    der Tempo-Faktor sind 0), und mit der Normale (nx, ny) aus _lot_nh. Gleiche Rechnung, gleiches Ergebnis."""
+    dxs, dys = kurve[3], kurve[4]
+    a, b = dxs[i], dys[i]
+    a2, b2 = dxs[i + 1], dys[i + 1]
+    g = 1.0 - f
+    la = len(a)
+    m = len(a2)
+    H = [0.0] * m
+    for k in range(m):
+        if k < la:
+            H[k] = -(nx * (g * a[k] + f * a2[k]) + ny * (g * b[k] + f * b2[k])) * SKALA[k]
+        else:
+            H[k] = -(nx * (g * 0.0 + f * a2[k]) + ny * (g * 0.0 + f * b2[k])) * SKALA[k]
+    return H
+
+
+def _quad_m(H, P):
+    """H P H^T fuer eine Zeile H aus _jacobi_m (die fehlenden Eintraege sind 0)."""
+    m = len(H)
+    s = 0.0
+    for i in range(m):
+        Pi = P[i]
+        t = 0.0
+        for j in range(m):
+            t += Pi[j] * H[j]
+        s += H[i] * t
+    return s
 
 
 def _passt_richtung(kurve, i, f, richtung, cos_max):
@@ -298,31 +362,39 @@ def _inverse(A):
     """Inverse einer symmetrischen, positiv definiten Matrix (Cholesky)."""
     n = len(A)
     L = [[0.0] * n for _ in range(n)]
+    sqrt = math.sqrt
     for i in range(n):
+        Li = L[i]
+        Ai = A[i]
         for j in range(i + 1):
-            s = A[i][j]
-            Li, Lj = L[i], L[j]
+            s = Ai[j]
+            Lj = L[j]
             for k in range(j):
                 s -= Li[k] * Lj[k]
             if i == j:
-                L[i][i] = math.sqrt(s if s > 1e-12 else 1e-12)
+                Li[i] = sqrt(s if s > 1e-12 else 1e-12)
             else:
-                L[i][j] = s / L[j][j]
-    Li = [[0.0] * n for _ in range(n)]
+                Li[j] = s / Lj[j]
+    R = [[0.0] * n for _ in range(n)]          # Inverse von L
     for i in range(n):
-        Li[i][i] = 1.0 / L[i][i]
+        Li = L[i]
+        Ri = R[i]
+        d = Li[i]
+        Ri[i] = 1.0 / d
         for j in range(i):
             s = 0.0
             for k in range(j, i):
-                s -= L[i][k] * Li[k][j]
-            Li[i][j] = s / L[i][i]
+                s -= Li[k] * R[k][j]
+            Ri[j] = s / d
     inv = [[0.0] * n for _ in range(n)]
     for i in range(n):
+        inv_i = inv[i]
         for j in range(i + 1):
             s = 0.0
             for k in range(i, n):
-                s += Li[k][i] * Li[k][j]
-            inv[i][j] = s
+                Rk = R[k]
+                s += Rk[i] * Rk[j]
+            inv_i[j] = s
             inv[j][i] = s
     return inv
 
@@ -346,6 +418,148 @@ def _quad(H, P, nz=None):
     return s
 
 
+# ---------------------------------------------------------------------------------------------- numpy / ulab
+COS_RICHTUNG = math.cos(RICHTUNG_GRAD * GRAD)
+_np_fest = {}                    # einmal angelegte Arrays (untere Dreiecksmatrix, SKALA)
+_np_tab = [None, None, None]     # u, Integrale der Hutfunktionen (Mitte, Ende) als Arrays
+
+
+def _lt():
+    """(M + 1) x M: Zeile i hat Einsen in den Spalten < i. LT . v = laufende Summe von v (cumsum fehlt in ulab)."""
+    m = _np_fest.get("lt")
+    if m is None:
+        m = np.array([[1.0 if j < i else 0.0 for j in range(M)] for i in range(M + 1)])
+        _np_fest["lt"] = m
+    return m
+
+
+def _skala_np():
+    m = _np_fest.get("skala")
+    if m is None:
+        m = np.array(SKALA).reshape((1, N))
+        _np_fest["skala"] = m
+    return m
+
+
+def _hut_np(S):
+    """_hut() fuer ein Array von Stellen S: Gewichte (len(S) x N_KNOTEN), lineare Interpolation, aussen konstant."""
+    t = (S / KNOTEN_MM).reshape((len(S), 1))
+    W = np.maximum(1.0 - abs(t - _knoten_np()), 0.0)
+    W[:, 0] = np.where(S <= 0.0, 1.0, W[:, 0])
+    W[:, N_KNOTEN - 1] = np.where(S >= (N_KNOTEN - 1) * KNOTEN_MM, 1.0, W[:, N_KNOTEN - 1])
+    return W
+
+
+def _knoten_np():
+    m = _np_fest.get("knoten")
+    if m is None:
+        m = np.array([float(k) for k in range(N_KNOTEN)]).reshape((1, N_KNOTEN))
+        _np_fest["knoten"] = m
+    return m
+
+
+def _tabellen_np(u):
+    """Wie _phi_tabelle(u) (gleiche Trapez-Integration), als Arrays M x N_KNOTEN: Integrale bis zur Mitte (TM)
+    und zum Ende (TN) jedes Abschnitts."""
+    if _np_tab[0] is not None and _np_tab[0] == u:
+        return _np_tab[1], _np_tab[2]
+    h = SCHRITT
+    W_n = _hut_np(np.array([u + i * h for i in range(M + 1)]))            # Abschnittsgrenzen
+    W_m = _hut_np(np.array([u + (i + 0.5) * h for i in range(M)]))        # Mitten
+    W0 = W_n[:M]
+    CUM = np.dot(_lt(), (W0 + W_n[1:]) * (0.5 * h))                         # Integral bis zur Grenze i
+    TN = CUM[1:]
+    TM = CUM[:M] + (W0 + W_m) * (0.25 * h)
+    _np_tab[0], _np_tab[1], _np_tab[2] = u, TM, TN
+    return TM, TN
+
+
+def abtasten_np(q, u=0.0, ableitung=True):
+    """Wie abtasten(), aber mit numpy/ulab: (xs, ys, ths, DX, DY) als Arrays, xs/ys/ths mit M + 1 Punkten,
+    DX/DY (M + 1) x N (d(x, y)/dq an jedem Punkt; None ohne ableitung)."""
+    d, th = q[0], q[1]
+    h = SCHRITT
+    TM, TN = _tabellen_np(u)
+    kap = np.array(q[2:2 + N_KNOTEN])
+    th_m = np.dot(TM, kap) + th              # Richtung in der Mitte jedes Abschnitts
+    th_n = np.dot(TN, kap) + th              # ... am Ende
+    hs = np.sin(th_m) * h
+    hc = np.cos(th_m) * h
+    c, s = math.cos(th), math.sin(th)
+    LT = _lt()
+    sx = np.dot(LT, hs)                      # laufende Summen, erster Punkt 0
+    sy = np.dot(LT, hc)
+    xs = sx + (-d * c)
+    ys = sy + d * s
+    ths = np.concatenate((np.array([th]), th_n))
+    if not ableitung:
+        return xs, ys, ths, None, None
+    DX = np.zeros((M + 1, N))
+    DY = np.zeros((M + 1, N))
+    DX[:, 0] = -c                            # dP/dd = -N(0)
+    DY[:, 0] = s
+    DX[:, 1] = sy + d * s                    # dP/dth: d * T(0) + Summe h * N(th_m)
+    DY[:, 1] = d * c - sx
+    DX[:, 2:2 + N_KNOTEN] = np.dot(LT, TM * hc.reshape((M, 1)))       # dP/dkap_k: Summe h * N(th_m) * phi_k
+    DY[:, 2:2 + N_KNOTEN] = -np.dot(LT, TM * hs.reshape((M, 1)))
+    return xs, ys, ths, DX, DY
+
+
+def _abschnitte(xs, ys, EX, EY, i):
+    """Fuer jede Kante den Abschnitt i (Index-Array): Lage f entlang des Abschnitts (0 ... 1, ungeklemmt) und
+    Abstandsquadrat zum geklemmten Fusspunkt."""
+    ax = np.take(xs, i)
+    ay = np.take(ys, i)
+    ip = i + 1
+    ux = np.take(xs, ip) - ax
+    uy = np.take(ys, ip) - ay
+    f = ((EX - ax) * ux + (EY - ay) * uy) / (ux * ux + uy * uy)
+    fc = np.clip(f, 0.0, 1.0)
+    qx = ax + fc * ux - EX
+    qy = ay + fc * uy - EY
+    return f, qx * qx + qy * qy
+
+
+def _inverse_np(A):
+    """Inverse (Liste von Listen) mit ulab/numpy, sonst wie _inverse."""
+    if _LINALG:
+        Ai = np.linalg.inv(np.array(A))
+        return ((Ai + Ai.transpose()) * 0.5).tolist()
+    return _inverse(A)
+
+
+def _vektor_pruefen():
+    """Kann diese numpy/ulab-Fassung alles, was das Spurmodell braucht? Kurzer Probelauf (Kurve, Update mit ein
+    paar Kanten, Randlinien-Projektion). Sonst zurueck zu reinem Python (langsam, aber es laeuft)."""
+    global VEKTOR, _LINALG
+    if not VEKTOR:
+        return "ohne numpy/ulab (reines Python, langsam)"
+    try:
+        G = Spurmodell()
+        kanten = [(-255.0 + 0.02 * y, y, -1) for y in range(200, 900, 50)] + \
+                 [(255.0 + 0.02 * y, y, 1) for y in range(200, 900, 50)]
+        G.messen(kanten)
+        G.vorhersagen(20.0, 0.01)
+        G.messen(kanten)
+        if G.q is None or not (abs(G.q[0]) < 50.0):
+            raise ValueError("Probelauf: Spur nicht gefunden (d = %s)" % (None if G.q is None else G.q[0]))
+        from boden import bild_np
+        bild_np(np.array([0.0, 100.0]), np.array([500.0, 800.0]))
+        return "mit %s%s" % ("ulab " + getattr(_ulab_modul(), "__version__", "?") if _ulab_modul() else "numpy",
+                              "" if _LINALG else " (ohne linalg)")
+    except Exception as e:
+        VEKTOR = False
+        return "numpy/ulab unvollstaendig (%r), reines Python (langsam)" % (e,)
+
+
+def _ulab_modul():
+    try:
+        import ulab
+        return ulab
+    except ImportError:
+        return None
+
+
 class Spurmodell:
     def __init__(self):
         self.q = None                # Zustand (physikalische Einheiten) oder None = keine Spur bekannt
@@ -367,11 +581,28 @@ class Spurmodell:
         self.merken = False          # True: Kanten des letzten Bilds mit Entscheidung merken (zum Ansehen am PC)
         self.letzte_kanten = []
         self._kurve_merk = None      # (q, u, ableitung, kurve) der letzten Abtastung
+        self._np_merk = None         # (q, u, Arrays, Listen) der letzten Abtastung mit numpy/ulab
         self.s_bestaetigt = 0.0      # bis hierhin (mm entlang der Spur ab Fusspunkt) passten zuletzt Kanten
+
+    def _kurve_np(self, q, u, ableitung=True):
+        """abtasten_np() mit Merker (wie _kurve): (xs, ys, ths, DX, DY) als Arrays."""
+        m = self._np_merk
+        if m is not None and m[0] is q and m[1] == u and (m[2][3] is not None or not ableitung):
+            return m[2]
+        kv = abtasten_np(q, u, ableitung)
+        self._np_merk = (q, u, kv, None)
+        return kv
 
     def _kurve(self, q, u, ableitung):
         """abtasten() mit Merker: Pro Bild braucht es dieselbe Kurve mehrmals (Ende des Updates -> Vorhersage im
-        naechsten Bild, Randlinien -> erste Iteration). q wird nie veraendert, nur ersetzt; deshalb reicht 'is'."""
+        naechsten Bild, Randlinien -> erste Iteration). q wird nie veraendert, nur ersetzt; deshalb reicht 'is'.
+        Mit VEKTOR und ohne Ableitung: Listen aus der numpy-Abtastung."""
+        if VEKTOR and not ableitung:
+            kv = self._kurve_np(q, u, False)
+            m = self._np_merk
+            if m[3] is None:
+                self._np_merk = (m[0], m[1], m[2], (kv[0].tolist(), kv[1].tolist(), kv[2].tolist(), None, None))
+            return self._np_merk[3]
         m = self._kurve_merk
         if m is not None and m[0] is q and m[1] == u and (m[2] or not ableitung):
             return m[3]
@@ -439,17 +670,26 @@ class Spurmodell:
         # nur diese Zeilen von F P und diese Spalten von (F P) F^T rechnen, der Rest bleibt wie er ist.
         Fs0 = [F[0][b] * SKALA[b] / SKALA[0] for b in range(n)]
         Fs1 = [F[1][b] * SKALA[b] / SKALA[1] for b in range(n)]
-        nz0 = [k for k in range(n) if Fs0[k] != 0.0]
-        nz1 = [k for k in range(n) if Fs1[k] != 0.0]
         P = self.P
-        FP = [P[a][:] for a in range(n)]
-        FP[0] = [sum(Fs0[k] * P[k][b] for k in nz0) for b in range(n)]
-        FP[1] = [sum(Fs1[k] * P[k][b] for k in nz1) for b in range(n)]
-        Pn = [FP[a][:] for a in range(n)]
-        for a in range(n):
-            FPa = FP[a]
-            Pn[a][0] = sum(FPa[k] * Fs0[k] for k in nz0)
-            Pn[a][1] = sum(FPa[k] * Fs1[k] for k in nz1)
+        if VEKTOR:
+            # F in internen Einheiten: Einheitsmatrix mit den Zeilen 0 und 1 von oben
+            Fa = np.zeros((n, n))
+            for a in range(2, n):
+                Fa[a, a] = 1.0
+            Fa[0, :] = np.array(Fs0)
+            Fa[1, :] = np.array(Fs1)
+            Pn = np.dot(np.dot(Fa, np.array(P)), Fa.transpose()).tolist()
+        else:
+            nz0 = [k for k in range(n) if Fs0[k] != 0.0]
+            nz1 = [k for k in range(n) if Fs1[k] != 0.0]
+            FP = [P[a][:] for a in range(n)]
+            FP[0] = [sum(Fs0[k] * P[k][b] for k in nz0) for b in range(n)]
+            FP[1] = [sum(Fs1[k] * P[k][b] for k in nz1) for b in range(n)]
+            Pn = [FP[a][:] for a in range(n)]
+            for a in range(n):
+                FPa = FP[a]
+                Pn[a][0] = sum(FPa[k] * Fs0[k] for k in nz0)
+                Pn[a][1] = sum(FPa[k] * Fs1[k] for k in nz1)
         Q = [0.0] * n
         if sigma_dpsi is None:
             sigma_dpsi = ODO_DREH * abs(dpsi) + DREH_RAUSCHEN
@@ -563,6 +803,189 @@ class Spurmodell:
             self.neustarts += 1
 
     def _update(self, kanten, iterationen, scanner_seiten):
+        if VEKTOR:
+            self._update_np(kanten, iterationen, scanner_seiten)
+        else:
+            self._update_py(kanten, iterationen, scanner_seiten)
+
+    def _update_np(self, kanten, iterationen, scanner_seiten):
+        """Wie _update_py, aber alle Kanten auf einmal mit numpy/ulab (Lot, Jacobi-Zeilen, Ausreisser, Information).
+        Unterschied: Das Lot sucht immer den naechsten Kurvenpunkt ueberhaupt (nicht erst nahe der letzten Kante)."""
+        q0 = self.q
+        P0 = self.P
+        L0 = _inverse_np(P0)
+        q = q0[:]
+        n = N
+        E = len(kanten)
+        A = None
+        Ainv = None
+        s_best_iter = 0.0
+        if E:
+            EX = np.array([k[0] for k in kanten])
+            EY = np.array([k[1] for k in kanten])
+            SEITE = np.array([float(k[2]) for k in kanten])
+            VERB = np.array([1.0 if (len(k) < 4 or k[3]) else 0.0 for k in kanten])
+            ri = [k[4] if len(k) > 4 else None for k in kanten]
+            HATR = np.array([0.0 if r is None else 1.0 for r in ri])
+            RX = np.array([0.0 if r is None else r[0] for r in ri])
+            RY = np.array([0.0 if r is None else r[1] for r in ri])
+            SM = 3.0 + 0.008 * EY + 0.00002 * EY * EY            # sigma_messung
+            SY = 8.0 + 0.015 * EY                                 # sigma_system
+            SM2 = SM * SM
+            SS = SM2 + SY * SY
+            EXc = EX.reshape((E, 1))
+            EYc = EY.reshape((E, 1))
+            P0a = np.array(P0)
+            SK = _skala_np()
+        hph = None
+        letzte = None
+        for it in range(iterationen):
+            dz = [(q[k] - q0[k]) / SKALA[k] for k in range(n)]
+            ok = aus = 0
+            summe = 0.0
+            s_best = 0.0
+            Adl = bdl = None
+            if E:
+                xs, ys, ths, DX, DY = self._kurve_np(q0 if it == 0 else q, self.u)
+                # Lot: naechster Punkt der Kurve, dann der naehere der zwei Abschnitte daneben
+                dxm = EXc - xs.reshape((1, M + 1))
+                dym = EYc - ys.reshape((1, M + 1))
+                best = np.argmin(dxm * dxm + dym * dym, axis=1)
+                i1 = np.clip(best - 1, 0, M - 1)
+                i2 = np.clip(best, 0, M - 1)
+                f1, d1 = _abschnitte(xs, ys, EX, EY, i1)
+                f2, d2 = _abschnitte(xs, ys, EX, EY, i2)
+                D1 = np.where(best >= 1, d1, 1e30)
+                D2 = np.where(best <= M - 1, d2, 1e30)
+                nimm1 = D1 <= D2                                    # Gleichstand: der vordere (wie lot())
+                i = np.where(nimm1, i1, i2)
+                f = np.where(nimm1, f1, f2)
+                fi = i * 1.0
+                gueltig = (np.minimum(D1, D2) < 1e29) * 1.0
+                gueltig = gueltig * (1.0 - ((fi < 0.5) * 1.0) * ((f < -0.2) * 1.0))
+                gueltig = gueltig * (1.0 - ((fi > M - 1.5) * 1.0) * ((f > 1.0) * 1.0))
+                fc = np.clip(f, 0.0, 1.0)
+                ip = i + 1
+                th_i = np.take(ths, i)
+                t = th_i + fc * (np.take(ths, ip) - th_i)
+                nx = np.cos(t)
+                ny = -np.sin(t)
+                x_i = np.take(xs, i)
+                y_i = np.take(ys, i)
+                qx = x_i + fc * (np.take(xs, ip) - x_i)
+                qy = y_i + fc * (np.take(ys, ip) - y_i)
+                quer = (EX - qx) * nx + (EY - qy) * ny
+                # Jacobi-Zeilen: d(quer)/dq in internen Einheiten
+                g = (1.0 - fc).reshape((E, 1))
+                fr = fc.reshape((E, 1))
+                H = -(nx.reshape((E, 1)) * (g * np.take(DX, i, axis=0) + fr * np.take(DX, ip, axis=0))
+                      + ny.reshape((E, 1)) * (g * np.take(DY, i, axis=0) + fr * np.take(DY, ip, axis=0))) * SK
+                if scanner_seiten:
+                    sgn = np.where(SEITE < 0.0, -1.0, 1.0)
+                else:
+                    sgn = np.where(quer > 0.0, 1.0, -1.0)
+                r = quer - sgn * HALB
+                if hph is None:                       # H P0 H^T aus der ersten Iteration (wie _update_py)
+                    hph = np.sum(np.dot(H, P0a) * H, axis=1)
+                S = hph + SS
+                s_kante = (fi + fc) * SCHRITT
+                sp = s_kante - self.s_bestaetigt
+                spiel = np.where(sp > 0.0, sp * sp * (0.5 * KAP_UNBESTAETIGT), 0.0)
+                r2 = r * r
+                if scanner_seiten and it >= 2:
+                    grenze = 120.0 * 120.0 if it < iterationen - 1 else 60.0 * 60.0
+                    weg = (r2 > grenze) * 1.0
+                else:
+                    w1 = (r2 > (S + spiel * spiel) * (GATE * GATE)) * 1.0
+                    w2 = (abs(r) > R_MAX) * 1.0
+                    w3 = HATR * ((abs(RX * (-ny) + RY * nx) < COS_RICHTUNG) * 1.0)
+                    w4 = (1.0 - VERB) * np.maximum(1.0 - HATR, (hph > GETRENNT_SIGMA * GETRENNT_SIGMA) * 1.0)
+                    weg = np.maximum(np.maximum(w1, w2), np.maximum(w3, w4))
+                an = gueltig * (1.0 - weg)
+                ok = int(np.sum(an) + 0.5)
+                aus = int(np.sum(gueltig * weg) + 0.5)
+                z = abs(r) / np.sqrt(S)
+                wt = np.where(z <= HUBER, 1.0, HUBER / np.maximum(z, 1e-9)) / SM2 * an
+                Hw = H * wt.reshape((E, 1))
+                Adl = np.dot(Hw.transpose(), H).tolist()
+                bdl = np.dot(Hw.transpose(), r).tolist()
+                if ok:
+                    summe = float(np.sum(an * r2))
+                    s_best = float(np.max(an * s_kante))
+                letzte = (gueltig, weg, sgn, r)
+            c = 1.0 if ok <= N_EFF else N_EFF / float(ok)
+            if Adl is None:
+                Adl = [[0.0] * n for _ in range(n)]
+                bdl = [0.0] * n
+            A = [[L0[a][k] + c * Adl[a][k] for k in range(n)] for a in range(n)]
+            b = [0.0] * n
+            for a in range(n):
+                La = L0[a]
+                s_ = 0
+                for k in range(n):
+                    s_ = s_ + La[k] * dz[k]
+                b[a] = s_ + c * bdl[a]
+            self._vorwissen(A, b, q)
+            for a in range(n):
+                for c2 in range(a):
+                    A[c2][a] = A[a][c2]
+            Ainv = _inverse_np(A)
+            dzn = [0.0] * n
+            for a in range(n):
+                Ia = Ainv[a]
+                s_ = 0
+                for k in range(n):
+                    s_ = s_ + Ia[k] * b[k]
+                dzn[a] = -s_
+            q = [q[k] + dzn[k] * SKALA[k] for k in range(n)]
+            self.angenommen, self.abgelehnt = ok, aus
+            s_best_iter = s_best
+            self.rms = math.sqrt(summe / ok) if ok else 0.0
+        if self.merken:
+            self.letzte_kanten = []
+            if letzte is not None:
+                gl, wl, sl, rl = letzte[0].tolist(), letzte[1].tolist(), letzte[2].tolist(), letzte[3].tolist()
+                for j, k in enumerate(kanten):
+                    if gl[j] < 0.5:
+                        self.letzte_kanten.append((k[0], k[1], 0, 0.0))
+                    elif wl[j] > 0.5:
+                        self.letzte_kanten.append((k[0], k[1], 9, rl[j]))
+                    else:
+                        self.letzte_kanten.append((k[0], k[1], int(sl[j]), rl[j]))
+        q[I_TEMPO] = min(TEMPO_GRENZEN[1], max(TEMPO_GRENZEN[0], q[I_TEMPO]))
+        self.q = q
+        self.P = Ainv if A is not None else P0
+        if A is not None and self.angenommen >= MIN_KANTEN:
+            self.s_bestaetigt = s_best_iter
+        self.tempo_faktor = q[I_TEMPO]
+        self.sigma_tempo = math.sqrt(self.P[I_TEMPO][I_TEMPO]) * SKALA[I_TEMPO]
+        self.ausreisser += self.abgelehnt
+
+    def _vorwissen(self, A, b, q):
+        """Scheinmessungen fuer die Kruemmung (in A und b eintragen): eher gerade, glatt, nicht enger als KAP_MAX."""
+        for k in range(N_KNOTEN):
+            kk = q[2 + k]
+            w = (SKALA[2 + k] / KAP_VORWISSEN) ** 2
+            A[2 + k][2 + k] += w
+            b[2 + k] += w * kk / SKALA[2 + k]
+        w = (SKALA[2] / KAP_GLATT) ** 2
+        for k in range(1, N_KNOTEN - 1):
+            idx = (1 + k, 2 + k, 3 + k)
+            c3 = (1.0, -2.0, 1.0)
+            dd = (q[idx[0]] - 2.0 * q[idx[1]] + q[idx[2]]) / SKALA[2]
+            for a1 in range(3):
+                b[idx[a1]] += w * c3[a1] * dd
+                for a2 in range(3):
+                    A[idx[a1]][idx[a2]] += w * c3[a1] * c3[a2]
+        for k in range(N_KNOTEN):
+            kk = q[2 + k]
+            if abs(kk) > KAP_MAX:
+                r = (kk - (KAP_MAX if kk > 0 else -KAP_MAX)) / SKALA[2 + k]
+                w = 1.0 / (0.05 * KAP_MAX / SKALA[2 + k]) ** 2
+                A[2 + k][2 + k] += w
+                b[2 + k] += w * r
+
+    def _update_py(self, kanten, iterationen, scanner_seiten):
         q0 = self.q
         P0 = self.P
         L0 = _inverse(P0)
@@ -588,26 +1011,26 @@ class Spurmodell:
                 ex, ey, seite = kante[0], kante[1], kante[2]
                 verbunden = len(kante) < 4 or kante[3]
                 richtung = kante[4] if len(kante) > 4 else None
-                l = lot(kurve, ex, ey, i_alt if seite == seite_alt else None)
+                l = _lot_nh(kurve, ex, ey, i_alt if seite == seite_alt else None)
                 seite_alt = seite
                 if l is None:
                     i_alt = None
                     if merken:
                         self.letzte_kanten.append((ex, ey, 0, 0.0))     # 0 = kein Lot (ausserhalb der Kurve)
                     continue
-                i, f, quer, i_alt = l
+                i, f, quer, i_alt, nx, ny = l
                 if scanner_seiten:
                     sgn = -1.0 if seite < 0 else 1.0
                 else:
                     sgn = 1.0 if quer > 0.0 else -1.0
                 r = quer - sgn * HALB
-                H = _jacobi(kurve, i, f)
-                nz = _nicht_null(H)
+                H = _jacobi_m(kurve, i, f, nx, ny)    # nur die Eintraege, die != 0 sein koennen
+                nz = range(len(H))
                 sm = sigma_messung(ey)
                 sy = sigma_system(ey)
                 hph = hph_merk.get(j_kante)
                 if hph is None:
-                    hph = _quad(H, P0, nz)
+                    hph = _quad_m(H, P0)
                     hph_merk[j_kante] = hph
                 S = hph + sm * sm + sy * sy
                 s_kante = (i + f) * SCHRITT
@@ -735,3 +1158,6 @@ class Spurmodell:
                 "sigma_d_mm": self.sigma_d(), "sigma_th_grad": (math.sqrt(self.P[1][1]) * SKALA[1]) / GRAD,
                 "angenommen": self.angenommen, "abgelehnt": self.abgelehnt, "rms_mm": self.rms,
                 "tempo_faktor": q[I_TEMPO], "sigma_tempo": math.sqrt(self.P[I_TEMPO][I_TEMPO]) * SKALA[I_TEMPO]}
+
+
+RECHNUNG = _vektor_pruefen()     # z. B. "mit ulab 6.5.2": steht beim Start im Terminal (main_v2.py)

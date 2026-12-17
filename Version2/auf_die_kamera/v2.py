@@ -42,7 +42,9 @@ def _abstaende_fuer(y_nah, y_mitte, y_fern, x_mitte):
 
 GEZIELT = True          # Kanten dort suchen, wo das Modell sie erwartet (kantensuche.py), statt die ersten von innen
 GEZIELT_SIGMA = 40.0    # ... aber nur, wenn das Modell die seitliche Lage so genau kennt (mm, 1 Sigma)
-GEZIELT_MIN = 12        # ... und so viele Kanten findet; sonst die Kanten des Scanners von 1.0
+GEZIELT_MIN = 12        # ... und so viele Kanten findet (bei voller Zeilenzahl; wird durch ZEILEN_JEDE geteilt), sonst Scanner
+ZEILEN_JEDE = 2         # gezielte Suche nur in jeder 2. Zeile des Scanners (4 Pixel Abstand): halb so viele Kanten,
+                        # spart auf der Kamera Rechenzeit; das Spurmodell nimmt ohnehin hoechstens KANTEN_MAX (17.12.)
 SPRUNG_MM = 120.0       # Kanten zweier Zeilen hintereinander (derselben Seite) hoechstens so weit auseinander ...
 LUECKE_ZEILEN = 3       # ... hoechstens so viele ausgewertete Zeilen ohne Kante dazwischen ...
 KNICK_GRAD = 35.0       # ... und kein Knick: eine Randlinie biegt sich auf 6 cm hoechstens ~16 Grad (innen in der
@@ -87,11 +89,11 @@ def zusammenhang(kanten, schritt):
         ys = [k[1] for k in pts]
         # Abschnitte ohne Luecke und ohne Sprung
         abschnitt = [0] * n
+        luecke_px = (LUECKE_ZEILEN + 1) * schritt      # Luecke in Pixeln (gilt auch, wenn nur jede 2. Zeile gesucht wird)
         for i in range(1, n):
             a, b = pts[i - 1], pts[i]
-            luecke = (a[3] - b[3]) // schritt - 1
             dx, dy = a[0] - b[0], a[1] - b[1]
-            neu = luecke > LUECKE_ZEILEN or dx * dx + dy * dy > s2
+            neu = a[3] - b[3] > luecke_px or dx * dx + dy * dy > s2
             abschnitt[i] = abschnitt[i - 1] + (1 if neu else 0)
         # Richtung je Kante aus Nachbarn im selben Abschnitt (mindestens KNICK_BASIS mm vor und zurueck)
         vor = [None] * n
@@ -167,10 +169,10 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
         G.vorhersagen(None, None)
     kanten = None
     if GEZIELT and G.q is not None and G.sigma_d() <= GEZIELT_SIGMA:
-        zeilen = [out[3 * i] for i in range(n)]
+        zeilen = [out[3 * i] for i in range(0, n, ZEILEN_JEDE)]
         kanten = KS.suchen(buf, M1.W, M1.H, zeilen, G, M1.SCHWELLE, M1.KONTRAST,
                            (M1.AUTO_OBEN, M1.AUTO_L, M1.AUTO_R))
-        if len(kanten) < GEZIELT_MIN:
+        if len(kanten) < GEZIELT_MIN // ZEILEN_JEDE:
             kanten = None
     zustand["gezielt"] = kanten is not None
     if kanten is None:
