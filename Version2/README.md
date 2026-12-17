@@ -140,6 +140,8 @@ Den Ordner erzeugt `python Version2/auf_die_kamera_bauen.py` aus den Quellen. `t
 
 Kalibrieren (Klebeband-Test oder Matte): **`Version2/KALIBRIEREN.md`**.
 
+Ablauf für den ersten Test auf dem Auto (Bock, Aufnahme mit 1.0, erste Fahrt mit 2.0): **`Version2/ERSTER_TEST_2_0.md`**.
+
 ## Was du ohne Strecke tun kannst
 
 1. **Kamerahöhe genauer bestimmen** (wichtigster Punkt): Bisher gilt „ca. 39 cm“, und 2 cm Fehler nach oben reichen in der Simulation schon für einen Ausrutscher in der Acht (siehe oben). Am genauesten geht es mit der Kamera selbst, `kamera/hoehe_pruefen.py`:
