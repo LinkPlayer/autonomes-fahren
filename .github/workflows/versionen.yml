@@ -1,0 +1,20 @@
+# Legt fuer jede Version in versionen.json ein GitHub-Release an (mit Tag), falls es noch fehlt.
+# Laeuft nach jedem Merge in main, der versionen.json aendert, oder von Hand: Actions -> "Versionen als Releases"
+# -> Run workflow.
+name: Versionen als Releases
+on:
+  push:
+    branches: [main]
+    paths: [versionen.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  releases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/versionen.py --github
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
