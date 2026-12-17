@@ -20,6 +20,7 @@ from boden import bild, boden
 FENSTER_MIN = 4          # Pixel links und rechts der Vorhersage, mindestens ...
 FENSTER_MAX = 30         # ... hoechstens
 S_BIS = 1500.0           # so weit (mm entlang der Spur) wird vorhergesagt
+RANDLINIEN_JEDE = 1      # 2 = Randlinien nur an jedem 2. Kurvenpunkt (spart wenig, auto_002 etwas schlechter, 17.12.)
 AUFTRAEGE_MAX = 500      # Fenster pro Bild hoechstens
 KEINE = 0xFFFF
 
@@ -61,17 +62,18 @@ def _randlinien_np(modell):
     from boden import bild_np
     np = SM.np
     xs, ys, ths, DX, DY = modell._kurve_np(modell.q, modell.u)
-    n = int(S_BIS / SM.SCHRITT) + 1                    # Punkte 0 ... S_BIS (n <= M)
-    th = ths[:n]
+    j = RANDLINIEN_JEDE
+    n = int(S_BIS / SM.SCHRITT) // j + 1               # Punkte 0, j, 2j ... bis S_BIS
+    th = ths[0:n * j:j]
     nx = np.cos(th)
     ny = -np.sin(th)
-    H = -(nx.reshape((n, 1)) * DX[:n] + ny.reshape((n, 1)) * DY[:n]) * SM._skala_np()
+    H = -(nx.reshape((n, 1)) * DX[0:n * j:j] + ny.reshape((n, 1)) * DY[0:n * j:j]) * SM._skala_np()
     hph = np.sum(np.dot(H, np.array(modell.P)) * H, axis=1)
     s_best = getattr(modell, "s_bestaetigt", 1e9)     # dahinter nur hochgerechnet: Fenster weiter
-    sp = np.array([i * SM.SCHRITT for i in range(n)]) - s_best
+    sp = np.array([i * j * SM.SCHRITT for i in range(n)]) - s_best
     spiel = np.where(sp > 0.0, sp * sp * (0.5 * SM.KAP_UNBESTAETIGT), 0.0)
     sq = np.sqrt(np.maximum(hph, 0.0) + spiel * spiel).tolist()
-    x0, y0 = xs[:n], ys[:n]
+    x0, y0 = xs[0:n * j:j], ys[0:n * j:j]
     erg = {}
     for seite in (-1, 1):
         u, v, ok = bild_np(x0 + nx * (seite * SM.HALB), y0 + ny * (seite * SM.HALB))
