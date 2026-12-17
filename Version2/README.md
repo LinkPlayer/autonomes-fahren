@@ -124,7 +124,7 @@ Alles, was auf die SD-Karte gehört, liegt fertig umbenannt in **`Version2/auf_d
 2. Alle `.py`-Dateien aus `auf_die_kamera` direkt auf die SD-Karte kopieren (nicht in einen Unterordner).
 3. `MODUS` oben in `main.py`: `"schatten"` (1.0 lenkt, 2.0 rechnet mit) oder `"fahren"` (2.0 lenkt).
 4. LEDs wie bei 1.0: grün = Spur, rot = keine Spur. Blinkt beim Start die blaue LED 5-mal, konnte 2.0 nicht geladen werden (Datei fehlt?). Fehler stehen im Terminal der IDE und in `kamera_log.txt` auf der Karte.
-5. Aufnahme für die Auswertung: in `kamera_1.py` `AUFNAHME = 4` (jede Fahrt), ohne USB starten.
+5. Aufnahme für die Auswertung: in `kamera_1.py` `AUFNAHME = 4` (jede Fahrt), ohne USB starten. Die blaue LED leuchtet dann dauerhaft, die Bilder landen in `fahrten/auto_NNN` auf der Karte.
 
 Den Ordner erzeugt `python Version2/auf_die_kamera_bauen.py` aus den Quellen. `test_main_v2.py` prüft, dass er aktuell ist, und testet ihn so, wie er auf der Karte liegt, auch mit fehlender `v2.py` und mit einem Fehler in 2.0 während der Fahrt.
 

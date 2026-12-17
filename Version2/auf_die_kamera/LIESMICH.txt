@@ -19,14 +19,16 @@ Einstellen
 ----------
 - main.py, ganz oben: MODUS = "schatten" (1.0 lenkt, 2.0 rechnet nur mit, zum Ausprobieren) oder "fahren" (2.0 lenkt).
 - kamera_1.py: AUFNAHME = 4 nimmt jede Fahrt auf (K64 in FAHREN, ab dem Countdown bis 2 s nach dem Halt),
-  1 = in FAHREN und LENKTEST. Aufgenommen wird nur ohne USB/IDE. Die Bilder landen auf der SD-Karte (Ordner auto_NNN);
-  daran kann 2.0 am PC nachgerechnet werden (Version2/pruefstand/pruefe.py --aufnahmen ...).
-  Fuer normale Fahrten wieder AUFNAHME = 0.
+  1 = in FAHREN und LENKTEST. Aufgenommen wird nur ohne USB/IDE, dabei leuchtet die blaue LED dauerhaft.
+  Die Bilder landen auf der SD-Karte im Ordner fahrten/auto_001, auto_002 ...; daran kann 1.0 und 2.0 am PC
+  nachgerechnet werden (Simulation/auswertung.py, Version2/pruefstand/pruefe.py --aufnahmen ...).
+  Am besten eine frisch formatierte, schnelle Karte. Fuer normale Fahrten wieder AUFNAHME = 0.
 
 LEDs
 ----
 - gruen = Spur gefunden, rot = keine Spur (wie bei 1.0). Leuchtet keine von beiden, laeuft das Programm nicht:
   mit der IDE verbinden und ins Terminal schauen.
+- blaue LED dauerhaft an: Aufnahme laeuft (nur mit AUFNAHME > 0).
 - blaue LED blinkt beim Start 5-mal schnell: 2.0 konnte nicht geladen werden (Datei fehlt?). Dann laeuft 1.0 allein
   ("schatten") bzw. die Kamera meldet "ungueltig" und das Auto faehrt nicht ("fahren").
 - Fehler waehrend der Fahrt: 2.0 schaltet sich ab. "schatten": 1.0 lenkt weiter. "fahren": rote LED, der K64 haelt an.

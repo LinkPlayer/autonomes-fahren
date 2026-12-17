@@ -45,7 +45,7 @@ Ausführlich in `Kamera/Kalibrierung/ANLEITUNG_WINDOWS.md`, hier nur die Schritt
 
 ## Wenn eine Strecke da ist: kurze Fahrt aufnehmen
 
-In `kamera_1.py` auf der SD-Karte `AUFNAHME = 4` setzen, **ohne USB** starten und ein paar Runden fahren (gerade Stücke sind am wichtigsten). Danach den neuen Ordner `auto_NNN` von der Karte an Claude schicken, und `AUFNAHME = 0` zurücksetzen. Daraus lässt sich die Kamera auch nach einem Umbau neu berechnen, und 2.0 kann darauf nachgerechnet werden.
+In `kamera_1.py` auf der SD-Karte `AUFNAHME = 4` setzen, **ohne USB** starten und ein paar Runden fahren (gerade Stücke sind am wichtigsten). Während der Aufnahme leuchtet die blaue LED dauerhaft. Danach den neuen Ordner `fahrten/auto_NNN` von der Karte an Claude schicken, und `AUFNAHME = 0` zurücksetzen. Daraus lässt sich die Kamera auch nach einem Umbau neu berechnen, und 2.0 kann darauf nachgerechnet werden.
 
 ## Danach
 
