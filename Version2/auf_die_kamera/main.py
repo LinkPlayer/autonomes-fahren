@@ -179,6 +179,11 @@ def verarbeite(buf, scanner, out, start, zustand=None):
         if TEILE_AUSGEBEN and v2.TEILE:
             print("  Teile in ms pro Bild: " + ", ".join("%s %.1f" % (k, v2.TEILE[k] / 1000.0 / n)
                                                          for k in sorted(v2.TEILE)))
+            if G and G.iter_bilder > _zeit.get("iter_b", 0):
+                print("  Nur eine Iteration in %.0f %% der Bilder mit Spur" % (
+                    100.0 * (G.iter_gespart - _zeit.get("iter_g", 0)) / (G.iter_bilder - _zeit.get("iter_b", 0))))
+        if G:
+            _zeit["iter_g"], _zeit["iter_b"] = G.iter_gespart, G.iter_bilder
         v2.TEILE.clear()
         _zeit["n"] = _zeit["ges"] = _zeit["eins"] = 0
     if MODUS != "fahren":
