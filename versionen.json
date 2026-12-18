@@ -1,203 +1,203 @@
 {
-  "hinweis": "Jede Zwischenversion, die in main kommt, bekommt hier einen Eintrag (neueste unten). Versionsnummern nach SemVer (vMAJOR.MINOR.PATCH): 2.0 vor dem ersten Fahren v2.0.0-alpha.N, nach den ersten erfolgreichen Fahrten v2.0.0-beta.N, dann v2.0.0; danach Fehlerbehebung = PATCH, neue Funktion = MINOR. Nach dem Merge in main legt .github/workflows/versionen.yml daraus Tag und Release an. VERSIONEN.md wird mit python .github/versionen.py --md erzeugt.",
-  "versionen": [
-    {
-      "version": "v0.1.0",
-      "commit": "5c799a042287498a322b80f6f3dc1ef99606d925",
-      "datum": "2026-11-29",
-      "pr": "PR #1",
-      "titel": "0.1.0 – Projektstruktur (29.11.2026)",
-      "art": "alt",
-      "text": "Projektstruktur und Projektnotizen, K64-Firmware v0.1, Kamera-Programm v0."
-    },
-    {
-      "version": "v0.2.0",
-      "commit": "b903291d4413e75c12a60e2dd1c788b9c91cd624",
-      "datum": "2026-11-30",
-      "pr": "PR #2",
-      "titel": "0.2.0 – Simulation (30.11.2026)",
-      "art": "alt",
-      "text": "Simulator mit der echten K64-Logik als Bibliothek und dem Kamera-Code, Auswertung, Strecken-Baukasten. Regelwerk 2026/27 (Streckenteile, Beispielstrecke, Start-/Ziellinie). Kamera robuster, Kp 2,0."
-    },
-    {
-      "version": "v0.3.0",
-      "commit": "e7db72f2b95f718af56e1751eb2d210b8f5c0448",
-      "datum": "2026-12-01",
-      "pr": "PR #4",
-      "titel": "0.3.0 – Kamera ausrichten (01.12.2026)",
-      "art": "alt",
-      "text": "`ausrichten.py` (Live-Bild mit Hilfslinien zum Einstellen des Kamerawinkels), Kamerawinkel in der Simulation untersucht, eigene Strecke `meine_strecke.json`."
-    },
-    {
-      "version": "v0.3.1",
-      "commit": "3ccf6b50b4f45cd6ae58109a74f5ebcc0118fefb",
-      "datum": "2026-12-01",
-      "pr": "PR #5",
-      "titel": "0.3.1 – Zeichenbefehle für Firmware 5.x (01.12.2026)",
-      "art": "alt",
-      "text": "Kamera: Zeichenbefehle mit Tupeln für die OpenMV-Firmware 5.x, `ausrichten.py` repariert."
-    },
-    {
-      "version": "v0.3.2",
-      "commit": "d9d35699d5718923b542845090406c0fc51ea405",
-      "datum": "2026-12-01",
-      "pr": "PR #6",
-      "titel": "0.3.2 – Firmware 5.0.1 (01.12.2026)",
-      "art": "alt",
-      "text": "Kamera: Positionen bei `draw_string`/`set_pixel` als Tupel (Firmware 5.0.1). Notizen zur Startdiagnose der RT1062."
-    },
-    {
-      "version": "v0.4.0",
-      "commit": "8a774ee29d9895642aee7338fbd3a795c3b3ff77",
-      "datum": "2026-12-03",
-      "pr": "PR #7",
-      "titel": "0.4.0 – Kamera ↔ K64 auf dem echten Auto (03.12.2026)",
-      "art": "alt",
-      "text": "Kette Kamera – UART – K64 – Servo auf der echten Hardware geprüft (02.12.), UART-Diagnose-Skripte, Servo-Kalibrierung in `ANLEITUNG_K64`."
-    },
-    {
-      "version": "v0.5.0",
-      "commit": "4f00ff135c1a034108ce538e09731f2e05b6913d",
-      "datum": "2026-12-03",
-      "pr": "PR #8",
-      "titel": "0.5.0 – Flugregler, erste Aufnahme (03.12.2026)",
-      "art": "alt",
-      "text": "Der Pulsar B-30 ist ein Flugregler: `ESC_NEUTRAL_US` 1000 statt 1500. `X_MITTE` 150 für das echte Auto. Aufnahme auf die SD-Karte (standardmäßig aus), erste echte Aufnahme ausgewertet."
-    },
-    {
-      "version": "v0.5.1",
-      "commit": "1ddfa4a8604b454c4073cb1ce33a0bd13e495734",
-      "datum": "2026-12-04",
-      "pr": "PR #9",
-      "titel": "0.5.1 – Motortest (04.12.2026)",
-      "art": "alt",
-      "text": "Motortest bestanden (Räder drehen ab 1060 µs), Anleitung zur ersten Fahrt. Kamera: Neustart nach einer Lücke nur mit beiden Kanten."
-    },
-    {
-      "version": "v0.6.0",
-      "commit": "b9f97609dbf3e024efbe87356b106fe5b72b3c9f",
-      "datum": "2026-12-04",
-      "pr": "PR #10",
-      "titel": "0.6.0 – Lenkgewichte (04.12.2026)",
-      "art": "alt",
-      "text": "Lenkung: Gewichte nah/mitte/fern 0,5/0,35/0,15 statt 0,2/0,5/0,3 (das Auto schnitt enge Kurven)."
-    },
-    {
-      "version": "v1.0.0",
-      "commit": "bea25368847d94c6d9fc34f5b1b85f969a060e99",
-      "datum": "2026-12-12",
-      "pr": "PR #11",
-      "titel": "1.0.0 (12.12.2026)",
-      "art": "stabil",
-      "text": "**Version 1.0 der Auto-Software** (K64-Firmware und `Kamera/OpenMV/main.py`). Daran hat sich seitdem nichts geändert, auch nicht in den 2.0-Entwürfen.\n\n- Firmware: Poti 1 = Kp, Poti 2 = Kd, DIP4 = Glättung der Lenkung, Lenkung im Stand gerade\n- Kamera: steiler geneigt, eigenes Auto ausgeschnitten, Sprünge in mitte/fern und an der 90-Grad-Kreuzung behoben, kein Not-Stopp mehr auf der 90-Grad-Kreuzung, Kreuzungsmodus für die Acht, erkennt „neben der Strecke“\n- Aufnahme nur während der Fahrt (`AUFNAHME = 4`), einzelne JPG-Bilder in Unterordnern, Log-Datei\n- dazu der Prüfstand für 2.0 in der Simulation"
-    },
-    {
-      "version": "v2.0.0-alpha.1",
-      "commit": "fa7e7303532ea7f633e28f26ef517e918f755240",
-      "datum": "2026-12-12",
-      "pr": "PR #12",
-      "titel": "2.0.0-alpha.1: Spurmodell und Kamera-Kern (12.12.2026)",
-      "art": "vorab",
-      "text": "Neuer Ordner `Version2`: Spurmodell (Krümmungsverlauf + Kalman-Filter), gezielte Kantensuche, Kern für die Kamera (`v2.py`, `main_v2.py`), Bewegung aus dem `$S`-Status. Auto-Software 1.0 unverändert. Nie auf der Kamera gelaufen."
-    },
-    {
-      "version": "v2.0.0-alpha.2",
-      "commit": "f8e938afb2d2efcf6bff8a11eab77f4f910ec911",
-      "datum": "2026-12-14",
-      "pr": "PR #13",
-      "titel": "2.0.0-alpha.2: Tempo-Faktor, Viper-Kantensuche (14.12.2026)",
-      "art": "vorab",
-      "text": "Tempo-Faktor im Spurmodell, Welle, Viper-Kantensuche, Schattenbetrieb auf der Kamera, weniger Rechenzeit, Bildrate in der Simulation geprüft. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.3",
-      "commit": "883eb6a85c8365d8bedb56075c5adbe1b5b1892c",
-      "datum": "2026-12-15",
-      "pr": "PR #14",
-      "titel": "2.0.0-alpha.3: gemessene Kamera-Geometrie (15.12.2026)",
-      "art": "vorab",
-      "text": "Gemessene Kamera-Geometrie (Linse ca. 39 cm hoch, 15 cm vor der Hinterachse), `math.hypot` ersetzt (gibt es in MicroPython nicht), `hoehe_pruefen.py`. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.4",
-      "commit": "4e2c8cf6a641b2f7f2c45cb998fb96180f532d3f",
-      "datum": "2026-12-17",
-      "pr": "PR #15",
-      "titel": "2.0.0-alpha.4: Ordner für die SD-Karte (17.12.2026)",
-      "art": "vorab",
-      "text": "Ordner `Version2/auf_die_kamera` (fertig für die SD-Karte), robuster Start (fehlende Datei, Fehler während der Fahrt), Kalibrier-Kurzanleitung. Auto-Software 1.0 unverändert.\n\n**Achtung:** Laut Test unter echtem MicroPython (17.12.) auf der Kamera vermutlich zu langsam (grob 4–7 Bilder/s). Nicht zum Fahren benutzen, auch nicht im Schattenbetrieb."
-    },
-    {
-      "version": "v2.0.0-alpha.5",
-      "commit": "c4b38987cda80b247b3a91ef878238a8fe274d53",
-      "datum": "2026-12-17",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.5: schneller mit ulab (17.12.2026)",
-      "art": "vorab",
-      "text": "Die schwere Rechnung des Spurmodells läuft jetzt mit `ulab` (numpy in C, in der OpenMV-Firmware), dazu gezielte Suche nur in jeder 2. Scannerzeile. Am PC unter MicroPython ca. 4-mal schneller (2,6 statt 10,6 ms pro Bild), Simulation und Aufnahmen praktisch gleich. Neuer Test `test_micropython.py`. Auf der Kamera noch nicht gemessen. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.6",
-      "commit": "8025a7df28f619110314f1e225f52be950069197",
-      "datum": "2026-12-17",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.6: Update ganz in ulab (17.12.2026)",
-      "art": "vorab",
-      "text": "Wie 2.0.0-alpha.5, die Update-Rechnung jetzt ganz in ulab, `zusammenhang` schneller; Ergebnisse gleich. Etwa 7 % weniger Rechenzeit als 2.0.0-alpha.5. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.7",
-      "commit": "3b5413fbb8db29a66aa325f9cbfde3562f33eb51",
-      "datum": "2026-12-17",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.7: Rechenzeit je Teil (17.12.2026)",
-      "art": "vorab",
-      "text": "Wie 2.0.0-alpha.6, dazu alle 50 Bilder eine Zeile mit der Rechenzeit jedes Teils von 2.0 (zum Messen auf der Kamera). Erste Messung von 2.0.0-alpha.6 auf der Kamera: 2.0 ca. 60 ms pro Bild statt ca. 210 ms, gesamt ca. 10 Bilder/s, also noch zu langsam. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.8",
-      "commit": "807f5c5f87524231f466cec83a8a02ad72a8c333",
-      "datum": "2026-12-17",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.8: weniger Python-Arbeit je Kante (17.12.2026)",
-      "art": "vorab",
-      "text": "Auf der Kamera kostete die Python-Arbeit je Kante am meisten (alpha.7: Zusammenhang 18 ms, Messen 25 ms). Jetzt `zusammenhang` mit zwei mitlaufenden Zeigern und die gezielte Suche nur in jeder 3. Zeile; Simulation und Aufnahmen gleich. Feinere Zeiten für „Messen“ im Terminal. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.9",
-      "commit": "7e03b6733b7ada3b7c63bbfc16118686b95079d0",
-      "datum": "2026-12-17",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.9: Fußpunkte einmal je Bild, ZDD-Aufnahme (17.12.2026)",
-      "art": "vorab",
-      "text": "Die Fußpunkte der Kanten werden nur noch einmal je Bild gesucht (weniger Rechenzeit). Neue Aufnahme `auto_009` von der ZDD-Strecke als Testfall: 2.0 nachgerechnet ohne Sprünge über 25 mm (größter 7 mm), 1.0 hatte 15 (größter 49 mm). Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.10",
-      "commit": "68c974468f791df6e56e2dfc56f6565681a8365f",
-      "datum": "2026-12-17",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.10: Kanten als Arrays, Viper (17.12.2026)",
-      "art": "vorab",
-      "text": "Die Kanten laufen als Arrays durch alle Schritte statt Kante für Kante in Python. Ganzzahlige Schleifen als Viper (Suchfenster, Zusammenhang, nächster Kurvenpunkt, Werte holen), laufende Summen über die Kurve in Blöcken, 2. Iteration mit den Ableitungen der 1. Am PC unter MicroPython mit ulab beim Fahren: 2.0 braucht das 1,3-Fache von 1.0 statt das 2,9-Fache (auf der Kamera erwartet ca. 25 statt ca. 50 ms). Simulation und Aufnahmen wie 2.0.0-alpha.9. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.11",
-      "commit": "d6364c5521f5e1fb13ed582291c0e296ac99d367",
-      "datum": "2026-12-18",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.11: Fehlersuche Kamera-Hänger (18.12.2026)",
-      "art": "vorab",
-      "text": "2.0.0-alpha.10 hing auf der Kamera (am PC nicht). Diese Version meldet beim Start jede Viper-Probe und in den ersten drei Bildern jeden Schritt im Terminal, damit man sieht, wo sie hängt. Schalter VIPER und VIPER_AUS oben in spurmodell.py schalten die neuen Viper-Teile ab. Behoben: Die Viper-Funktion für den Zusammenhang ließ sich für den 32-Bit-Prozessor der Kamera nicht übersetzen; der Test prüft das jetzt mit mpy-cross. Auto-Software 1.0 unverändert."
-    },
-    {
-      "version": "v2.0.0-alpha.12",
-      "commit": "a4ef35476826f74686b4f8b7e695cdad2ec2cfe6",
-      "datum": "2026-12-18",
-      "pr": "Branch v2.0",
-      "titel": "2.0.0-alpha.12: weniger Rechenzeit beim Messen (18.12.2026)",
-      "art": "vorab",
-      "text": "Auf der Kamera gemessen (alpha.11): 1.0 21 ms, 2.0 25 ms pro Bild, ohne IDE knapp 20 Bilder/s. Diese Version spart beim Messen die zweite Iteration, wenn die erste die Kurve kaum bewegt hat (unter 20 mm) und dieselben Kanten gelten; das ist beim Fahren in ca. 80-90 % der Bilder so. Schalter ITER2_AB_MM in spurmodell.py (0 = wie alpha.11). Im Terminal steht alle 50 Bilder, wie oft eine Iteration gereicht hat. Simulation und Aufnahmen gleich, nur an den breiten Stellen der Mattenstrecke, wo 2.0 die Spur ohnehin verliert, mal kürzer, mal länger. Auto-Software 1.0 unverändert."
-    }
-  ]
+ "hinweis": "Jede Zwischenversion, die in main kommt, bekommt hier einen Eintrag (neueste unten). Versionsnummern nach SemVer (vMAJOR.MINOR.PATCH): 2.0 vor dem ersten Fahren v2.0.0-alpha.N, nach den ersten erfolgreichen Fahrten v2.0.0-beta.N, dann v2.0.0; danach Fehlerbehebung = PATCH, neue Funktion = MINOR. Nach dem Merge in main legt .github/workflows/versionen.yml daraus Tag und Release an. VERSIONEN.md wird mit python .github/versionen.py --md erzeugt.",
+ "versionen": [
+  {
+   "version": "v0.1.0",
+   "commit": "5c799a042287498a322b80f6f3dc1ef99606d925",
+   "datum": "2026-11-29",
+   "pr": "PR #1",
+   "titel": "0.1.0 – Projektstruktur (29.11.2026)",
+   "art": "alt",
+   "text": "Projektstruktur und Projektnotizen, K64-Firmware v0.1, Kamera-Programm v0."
+  },
+  {
+   "version": "v0.2.0",
+   "commit": "b903291d4413e75c12a60e2dd1c788b9c91cd624",
+   "datum": "2026-11-30",
+   "pr": "PR #2",
+   "titel": "0.2.0 – Simulation (30.11.2026)",
+   "art": "alt",
+   "text": "Simulator mit der echten K64-Logik als Bibliothek und dem Kamera-Code, Auswertung, Strecken-Baukasten. Regelwerk 2026/27 (Streckenteile, Beispielstrecke, Start-/Ziellinie). Kamera robuster, Kp 2,0."
+  },
+  {
+   "version": "v0.3.0",
+   "commit": "e7db72f2b95f718af56e1751eb2d210b8f5c0448",
+   "datum": "2026-12-01",
+   "pr": "PR #4",
+   "titel": "0.3.0 – Kamera ausrichten (01.12.2026)",
+   "art": "alt",
+   "text": "`ausrichten.py` (Live-Bild mit Hilfslinien zum Einstellen des Kamerawinkels), Kamerawinkel in der Simulation untersucht, eigene Strecke `meine_strecke.json`."
+  },
+  {
+   "version": "v0.3.1",
+   "commit": "3ccf6b50b4f45cd6ae58109a74f5ebcc0118fefb",
+   "datum": "2026-12-01",
+   "pr": "PR #5",
+   "titel": "0.3.1 – Zeichenbefehle für Firmware 5.x (01.12.2026)",
+   "art": "alt",
+   "text": "Kamera: Zeichenbefehle mit Tupeln für die OpenMV-Firmware 5.x, `ausrichten.py` repariert."
+  },
+  {
+   "version": "v0.3.2",
+   "commit": "d9d35699d5718923b542845090406c0fc51ea405",
+   "datum": "2026-12-01",
+   "pr": "PR #6",
+   "titel": "0.3.2 – Firmware 5.0.1 (01.12.2026)",
+   "art": "alt",
+   "text": "Kamera: Positionen bei `draw_string`/`set_pixel` als Tupel (Firmware 5.0.1). Notizen zur Startdiagnose der RT1062."
+  },
+  {
+   "version": "v0.4.0",
+   "commit": "8a774ee29d9895642aee7338fbd3a795c3b3ff77",
+   "datum": "2026-12-03",
+   "pr": "PR #7",
+   "titel": "0.4.0 – Kamera ↔ K64 auf dem echten Auto (03.12.2026)",
+   "art": "alt",
+   "text": "Kette Kamera – UART – K64 – Servo auf der echten Hardware geprüft (02.12.), UART-Diagnose-Skripte, Servo-Kalibrierung in `ANLEITUNG_K64`."
+  },
+  {
+   "version": "v0.5.0",
+   "commit": "4f00ff135c1a034108ce538e09731f2e05b6913d",
+   "datum": "2026-12-03",
+   "pr": "PR #8",
+   "titel": "0.5.0 – Flugregler, erste Aufnahme (03.12.2026)",
+   "art": "alt",
+   "text": "Der Pulsar B-30 ist ein Flugregler: `ESC_NEUTRAL_US` 1000 statt 1500. `X_MITTE` 150 für das echte Auto. Aufnahme auf die SD-Karte (standardmäßig aus), erste echte Aufnahme ausgewertet."
+  },
+  {
+   "version": "v0.5.1",
+   "commit": "1ddfa4a8604b454c4073cb1ce33a0bd13e495734",
+   "datum": "2026-12-04",
+   "pr": "PR #9",
+   "titel": "0.5.1 – Motortest (04.12.2026)",
+   "art": "alt",
+   "text": "Motortest bestanden (Räder drehen ab 1060 µs), Anleitung zur ersten Fahrt. Kamera: Neustart nach einer Lücke nur mit beiden Kanten."
+  },
+  {
+   "version": "v0.6.0",
+   "commit": "b9f97609dbf3e024efbe87356b106fe5b72b3c9f",
+   "datum": "2026-12-04",
+   "pr": "PR #10",
+   "titel": "0.6.0 – Lenkgewichte (04.12.2026)",
+   "art": "alt",
+   "text": "Lenkung: Gewichte nah/mitte/fern 0,5/0,35/0,15 statt 0,2/0,5/0,3 (das Auto schnitt enge Kurven)."
+  },
+  {
+   "version": "v1.0.0",
+   "commit": "bea25368847d94c6d9fc34f5b1b85f969a060e99",
+   "datum": "2026-12-12",
+   "pr": "PR #11",
+   "titel": "1.0.0 (12.12.2026)",
+   "art": "stabil",
+   "text": "**Version 1.0 der Auto-Software** (K64-Firmware und `Kamera/OpenMV/main.py`). Daran hat sich seitdem nichts geändert, auch nicht in den 2.0-Entwürfen.\n\n- Firmware: Poti 1 = Kp, Poti 2 = Kd, DIP4 = Glättung der Lenkung, Lenkung im Stand gerade\n- Kamera: steiler geneigt, eigenes Auto ausgeschnitten, Sprünge in mitte/fern und an der 90-Grad-Kreuzung behoben, kein Not-Stopp mehr auf der 90-Grad-Kreuzung, Kreuzungsmodus für die Acht, erkennt „neben der Strecke“\n- Aufnahme nur während der Fahrt (`AUFNAHME = 4`), einzelne JPG-Bilder in Unterordnern, Log-Datei\n- dazu der Prüfstand für 2.0 in der Simulation"
+  },
+  {
+   "version": "v2.0.0-alpha.1",
+   "commit": "fa7e7303532ea7f633e28f26ef517e918f755240",
+   "datum": "2026-12-12",
+   "pr": "PR #12",
+   "titel": "2.0.0-alpha.1: Spurmodell und Kamera-Kern (12.12.2026)",
+   "art": "vorab",
+   "text": "Neuer Ordner `Version2`: Spurmodell (Krümmungsverlauf + Kalman-Filter), gezielte Kantensuche, Kern für die Kamera (`v2.py`, `main_v2.py`), Bewegung aus dem `$S`-Status. Auto-Software 1.0 unverändert. Nie auf der Kamera gelaufen."
+  },
+  {
+   "version": "v2.0.0-alpha.2",
+   "commit": "f8e938afb2d2efcf6bff8a11eab77f4f910ec911",
+   "datum": "2026-12-14",
+   "pr": "PR #13",
+   "titel": "2.0.0-alpha.2: Tempo-Faktor, Viper-Kantensuche (14.12.2026)",
+   "art": "vorab",
+   "text": "Tempo-Faktor im Spurmodell, Welle, Viper-Kantensuche, Schattenbetrieb auf der Kamera, weniger Rechenzeit, Bildrate in der Simulation geprüft. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.3",
+   "commit": "883eb6a85c8365d8bedb56075c5adbe1b5b1892c",
+   "datum": "2026-12-15",
+   "pr": "PR #14",
+   "titel": "2.0.0-alpha.3: gemessene Kamera-Geometrie (15.12.2026)",
+   "art": "vorab",
+   "text": "Gemessene Kamera-Geometrie (Linse ca. 39 cm hoch, 15 cm vor der Hinterachse), `math.hypot` ersetzt (gibt es in MicroPython nicht), `hoehe_pruefen.py`. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.4",
+   "commit": "4e2c8cf6a641b2f7f2c45cb998fb96180f532d3f",
+   "datum": "2026-12-17",
+   "pr": "PR #15",
+   "titel": "2.0.0-alpha.4: Ordner für die SD-Karte (17.12.2026)",
+   "art": "vorab",
+   "text": "Ordner `Version2/auf_die_kamera` (fertig für die SD-Karte), robuster Start (fehlende Datei, Fehler während der Fahrt), Kalibrier-Kurzanleitung. Auto-Software 1.0 unverändert.\n\n**Achtung:** Laut Test unter echtem MicroPython (17.12.) auf der Kamera vermutlich zu langsam (grob 4–7 Bilder/s). Nicht zum Fahren benutzen, auch nicht im Schattenbetrieb."
+  },
+  {
+   "version": "v2.0.0-alpha.5",
+   "commit": "c4b38987cda80b247b3a91ef878238a8fe274d53",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.5: schneller mit ulab (17.12.2026)",
+   "art": "vorab",
+   "text": "Die schwere Rechnung des Spurmodells läuft jetzt mit `ulab` (numpy in C, in der OpenMV-Firmware), dazu gezielte Suche nur in jeder 2. Scannerzeile. Am PC unter MicroPython ca. 4-mal schneller (2,6 statt 10,6 ms pro Bild), Simulation und Aufnahmen praktisch gleich. Neuer Test `test_micropython.py`. Auf der Kamera noch nicht gemessen. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.6",
+   "commit": "8025a7df28f619110314f1e225f52be950069197",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.6: Update ganz in ulab (17.12.2026)",
+   "art": "vorab",
+   "text": "Wie 2.0.0-alpha.5, die Update-Rechnung jetzt ganz in ulab, `zusammenhang` schneller; Ergebnisse gleich. Etwa 7 % weniger Rechenzeit als 2.0.0-alpha.5. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.7",
+   "commit": "3b5413fbb8db29a66aa325f9cbfde3562f33eb51",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.7: Rechenzeit je Teil (17.12.2026)",
+   "art": "vorab",
+   "text": "Wie 2.0.0-alpha.6, dazu alle 50 Bilder eine Zeile mit der Rechenzeit jedes Teils von 2.0 (zum Messen auf der Kamera). Erste Messung von 2.0.0-alpha.6 auf der Kamera: 2.0 ca. 60 ms pro Bild statt ca. 210 ms, gesamt ca. 10 Bilder/s, also noch zu langsam. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.8",
+   "commit": "807f5c5f87524231f466cec83a8a02ad72a8c333",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.8: weniger Python-Arbeit je Kante (17.12.2026)",
+   "art": "vorab",
+   "text": "Auf der Kamera kostete die Python-Arbeit je Kante am meisten (alpha.7: Zusammenhang 18 ms, Messen 25 ms). Jetzt `zusammenhang` mit zwei mitlaufenden Zeigern und die gezielte Suche nur in jeder 3. Zeile; Simulation und Aufnahmen gleich. Feinere Zeiten für „Messen“ im Terminal. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.9",
+   "commit": "7e03b6733b7ada3b7c63bbfc16118686b95079d0",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.9: Fußpunkte einmal je Bild, ZDD-Aufnahme (17.12.2026)",
+   "art": "vorab",
+   "text": "Die Fußpunkte der Kanten werden nur noch einmal je Bild gesucht (weniger Rechenzeit). Neue Aufnahme `auto_009` von der ZDD-Strecke als Testfall: 2.0 nachgerechnet ohne Sprünge über 25 mm (größter 7 mm), 1.0 hatte 15 (größter 49 mm). Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.10",
+   "commit": "68c974468f791df6e56e2dfc56f6565681a8365f",
+   "datum": "2026-12-17",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.10: Kanten als Arrays, Viper (17.12.2026)",
+   "art": "vorab",
+   "text": "Die Kanten laufen als Arrays durch alle Schritte statt Kante für Kante in Python. Ganzzahlige Schleifen als Viper (Suchfenster, Zusammenhang, nächster Kurvenpunkt, Werte holen), laufende Summen über die Kurve in Blöcken, 2. Iteration mit den Ableitungen der 1. Am PC unter MicroPython mit ulab beim Fahren: 2.0 braucht das 1,3-Fache von 1.0 statt das 2,9-Fache (auf der Kamera erwartet ca. 25 statt ca. 50 ms). Simulation und Aufnahmen wie 2.0.0-alpha.9. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.11",
+   "commit": "d6364c5521f5e1fb13ed582291c0e296ac99d367",
+   "datum": "2026-12-18",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.11: Fehlersuche Kamera-Hänger (18.12.2026)",
+   "art": "vorab",
+   "text": "2.0.0-alpha.10 hing auf der Kamera (am PC nicht). Diese Version meldet beim Start jede Viper-Probe und in den ersten drei Bildern jeden Schritt im Terminal, damit man sieht, wo sie hängt. Schalter VIPER und VIPER_AUS oben in spurmodell.py schalten die neuen Viper-Teile ab. Behoben: Die Viper-Funktion für den Zusammenhang ließ sich für den 32-Bit-Prozessor der Kamera nicht übersetzen; der Test prüft das jetzt mit mpy-cross. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.12",
+   "commit": "a4ef35476826f74686b4f8b7e695cdad2ec2cfe6",
+   "datum": "2026-12-18",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.12: weniger Rechenzeit beim Messen (18.12.2026)",
+   "art": "vorab",
+   "text": "Auf der Kamera gemessen (alpha.11): 1.0 21 ms, 2.0 25 ms pro Bild, ohne IDE knapp 20 Bilder/s. Diese Version spart beim Messen die zweite Iteration, wenn die erste die Kurve kaum bewegt hat (unter 20 mm) und dieselben Kanten gelten; das ist beim Fahren in ca. 80-90 % der Bilder so. Schalter ITER2_AB_MM in spurmodell.py (0 = wie alpha.11). Im Terminal steht alle 50 Bilder, wie oft eine Iteration gereicht hat. Simulation und Aufnahmen gleich, nur an den breiten Stellen der Mattenstrecke, wo 2.0 die Spur ohnehin verliert, mal kürzer, mal länger. Auto-Software 1.0 unverändert."
+  }
+ ]
 }
