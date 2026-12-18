@@ -198,6 +198,15 @@
    "titel": "2.0.0-alpha.12: weniger Rechenzeit beim Messen (18.12.2026)",
    "art": "vorab",
    "text": "Auf der Kamera gemessen (alpha.11): 1.0 21 ms, 2.0 25 ms pro Bild, ohne IDE knapp 20 Bilder/s. Diese Version spart beim Messen die zweite Iteration, wenn die erste die Kurve kaum bewegt hat (unter 20 mm) und dieselben Kanten gelten; das ist beim Fahren in ca. 80-90 % der Bilder so. Schalter ITER2_AB_MM in spurmodell.py (0 = wie alpha.11). Im Terminal steht alle 50 Bilder, wie oft eine Iteration gereicht hat. Simulation und Aufnahmen gleich, nur an den breiten Stellen der Mattenstrecke, wo 2.0 die Spur ohnehin verliert, mal kürzer, mal länger. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "archiv-2026-12-18",
+   "commit": "5691cc7e118c12437505fc86f0c3cb1275a6c761",
+   "datum": "2026-12-18",
+   "pr": "Branch v2.0",
+   "titel": "Archiv: alles vor dem Neuaufbau als 3.0 (18.12.2026)",
+   "art": "archiv",
+   "text": "Letzter Stand vor dem Neuaufbau des Repos als Version 3.0, alles in einem Paket: Kamera 1.0 (Zeilen-Scanner, damit ist das Auto bis hier gefahren), Kamera 2.0 (Spurmodell mit Kalman-Filter, zuletzt v2.0.0-alpha.12 auf der Kamera), Entwurf 2.1 (Spurmodell und Sobel ohne 1.0, nie auf der Kamera, Version2/entwurf_2.1_modell), K64-Firmware, Simulator, Prüfstand mit allen Testfällen und die Notizen mit allen Entscheidungen. Ab hier beginnt 3.0: Kanten, Mittelpunkte senkrecht zur Linie, Kreisbogen."
   }
  ]
 }
