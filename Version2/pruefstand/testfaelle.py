@@ -16,6 +16,8 @@ AUFNAHMEN = {
     "auto_007": "dieselbe Strecke, Kp ca. 1,45, nur 12 s",
     "auto_008": "dieselbe Strecke, Kp ca. 1,0: zuckt wieder mehr",
     "auto_009": "ZDD-Strecke 17.12., 1.0 faehrt (Firmware vom 08.12.), 107 s ohne Not-Stopp, Aufnahme ab Countdown",
+    "auto_012": "Mattenstrecke (weisse Puzzlematten auf grauem Teppich, Rand dunkel, Breite wechselt stark), hochgeladen "
+                "18.12., 1.0 faehrt: zwei Laeufe (72 s, 52 s), beide enden neben der Strecke mit Not-Stopp 'keine Linie'",
 }
 
 # (aufnahme, von, bis, art, was 1.0 dort falsch gemacht hat)

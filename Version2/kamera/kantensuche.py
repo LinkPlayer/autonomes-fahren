@@ -433,7 +433,14 @@ def _auftraege_np(zeilen, n_p, u, v, ok, sq, w, maske):
     if _fenster[0] is None:
         _fenster_pruefen()
     f, viper = _fenster[0]
-    return f(pts if viper else pts.tolist(), n_p, Z, G, len(Z), par, _auftraege)
+    if viper and pts.itemsize == 2:
+        SM.spur("Viper fenster ...")
+        n = f(pts, n_p, Z, G, len(Z), par, _auftraege)
+        SM.spur("Viper fenster ok")
+        return n
+    if viper:
+        f = SM.uebersetzen(_FENSTER_SRC, "fenster", False)[0]
+    return f(pts.tolist(), n_p, Z, G, len(Z), par, _auftraege)
 
 
 _fenster_pruefen()
@@ -445,16 +452,20 @@ def _suchen_np(buf, w, zeilen, modell, schwelle, kontrast, maske):
     from boden import boden_np
     np = SM.np
     t = _ticks_us()
+    SM.spur("gezielte Suche: Randlinien ...")
     n_p, u, v, ok, sq = _randlinien_arrays(modell)
     t = _teil("Suche: Randlinien", t)
+    SM.spur("Fenster ...")
     n = _auftraege_np(zeilen, n_p, u, v, ok, sq, w, maske)
     t = _teil("Suche: Fenster", t)
+    SM.spur("%d Fenster; Kantensuche ..." % n)
     if n == 0:
         return SM.Kanten(np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.uint16), 0)
     if _suche[0] is None:
         _suche[0] = _waehle(buf, w, n, schwelle, kontrast)
     _suche[0](buf, w, _auftraege, n, schwelle, kontrast, _ergebnis)
     t = _teil("Suche: Viper", t)
+    SM.spur("Kantensuche fertig; Boden ...")
     J = np.frombuffer(_auftraege, dtype=np.uint16)
     U = np.frombuffer(_ergebnis, dtype=np.uint16)[0:n]
     da = U != KEINE

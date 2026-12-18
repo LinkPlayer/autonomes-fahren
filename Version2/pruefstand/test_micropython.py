@@ -106,9 +106,37 @@ def led_pruefen(erg):
     return falsch, ohne
 
 
+def viper_fuer_arm(mpy_cross):
+    """Alle Viper-Funktionen von 2.0 mit mpy-cross fuer den Prozessor der Kamera (Cortex-M7, 32 Bit) uebersetzen.
+    Am PC (64 Bit) faellt manches nicht auf: z. B. ist 1 << 30 auf der Kamera keine kleine Zahl, Viper bricht dann
+    mit ViperTypeError ab (18.12.). -> Liste der Fehler (leer = gut)."""
+    import subprocess
+    import tempfile
+    sys.path.insert(0, T.KAMERA_2)
+    import kantensuche as KS2
+    import spurmodell as SM2
+    import v2 as V2
+    quellen = {"sammeln": SM2._SAMMELN_SRC, "naechster": SM2._NAECHSTER_SRC, "fenster": KS2._FENSTER_SRC,
+               "zus": V2._ZUS_SRC, "fenster_suche": KS2._VIPER_SRC}
+    fehler = []
+    with tempfile.TemporaryDirectory() as d:
+        for name, src in sorted(quellen.items()):
+            q = os.path.join(d, name + ".py")
+            with open(q, "w") as f:
+                f.write("import micropython\n" + src)
+            for arch in ("armv7emsp", "armv7emdp"):
+                p = subprocess.run([mpy_cross, "-march=" + arch, "-o", os.path.join(d, name + "_" + arch + ".mpy"), q],
+                                   capture_output=True, text=True)
+                if p.returncode != 0:
+                    fehler.append("%s (%s): %s" % (name, arch, (p.stdout + p.stderr).strip().splitlines()[-1]))
+    return fehler
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--micropython", default=os.environ.get("MICROPYTHON", "/tmp/mp32"))
+    ap.add_argument("--mpy-cross", default=os.environ.get("MPY_CROSS", "/tmp/mp/mpy-cross/build/mpy-cross"),
+                    help="mpy-cross von MicroPython: prueft die Viper-Funktionen fuer den ARM-Prozessor der Kamera")
     ap.add_argument("--aufnahme", default="/tmp/karte/auto_005")
     ap.add_argument("--von", type=int, default=150)
     ap.add_argument("--bilder", type=int, default=300)
@@ -118,6 +146,13 @@ def main():
     if not os.path.exists(a.micropython):
         print("MicroPython nicht gefunden (%s), siehe Anleitung oben in dieser Datei" % a.micropython)
         return 2
+    arm_ok = True
+    if os.path.exists(a.mpy_cross):
+        f = viper_fuer_arm(a.mpy_cross)
+        arm_ok = not f
+        print("Viper fuer ARM (mpy-cross): " + ("alle uebersetzbar" if arm_ok else "FEHLER: " + "; ".join(f)))
+    else:
+        print("Viper fuer ARM nicht geprueft: mpy-cross fehlt (%s; make -C micropython/mpy-cross)" % a.mpy_cross)
     A = T.Aufnahme(a.aufnahme)
     idx = [i for i in A.indizes if i >= a.von][:a.bilder]
     bilder, status = [], []
@@ -190,6 +225,7 @@ def main():
     if "1.0" in mp_zeit and "fahren" in mp_zeit:
         print("\nMicroPython am PC: 2.0 braucht %.1fx so viel Rechenzeit pro Bild wie 1.0 allein"
               % (mp_zeit["fahren"] / mp_zeit["1.0"]))
+    ok = ok and arm_ok
     print("\nBESTANDEN" if ok else "\nNICHT BESTANDEN")
     return 0 if ok else 1
 

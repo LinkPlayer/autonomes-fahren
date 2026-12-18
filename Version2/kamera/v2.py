@@ -226,7 +226,8 @@ def zusammenhang(kanten, schritt):
 # Quadrat. Je Seite wie oben: Abschnitte (Luecke, Sprung), Nachbarn zurueck/vor (mindestens KNICK_BASIS, sonst Ende des
 # Abschnitts), Knick, verbunden; Richtung als ganzzahliger Vektor (Winkelhalbierende, ohne Laenge) oder (0, 0).
 # Grenzen: Punkte eines Abschnitts liegen hoechstens SPRUNG_MM auseinander, die Nachbarn also unter
-# KNICK_BASIS + SPRUNG_MM (180 mm = 720): alle Produkte bleiben unter 2^31.
+# KNICK_BASIS + SPRUNG_MM (180 mm = 720): alle Produkte bleiben unter 2^31. Feste Zahlen unter 2^30: auf der Kamera
+# (32 Bit) waere 1 << 30 keine kleine Zahl mehr, Viper meldet dann einen Typfehler (18.12., mpy-cross).
 _ZUS_SRC = """
 @micropython.viper
 def zus(xa, ya, va, n: int, nl: int, par, aus):
@@ -320,7 +321,7 @@ def zus(xa, ya, va, n: int, nl: int, par, aus):
             if ddj >= h2u and ddk >= h2u:
                 x = ddj
                 lu = 0
-                b = 1 << 30
+                b = 1 << 28
                 while b > x:
                     b = b >> 2
                 while b != 0:
@@ -332,7 +333,7 @@ def zus(xa, ya, va, n: int, nl: int, par, aus):
                     b = b >> 2
                 x = ddk
                 lw = 0
-                b = 1 << 30
+                b = 1 << 28
                 while b > x:
                     b = b >> 2
                 while b != 0:
@@ -444,10 +445,14 @@ def _zusammenhang_np(K, schritt):
     if _zus[0] is None:
         _zus_pruefen()
     f, viper = _zus[0]
-    if viper:
+    if viper and XU.itemsize == 2 and YU.itemsize == 2 and K.v.itemsize == 2:
         aus = np.zeros(3 * n, dtype=np.int16)
+        SM.spur("Viper zus ...")
         f(XU, YU, K.v, n, K.n_links, par, aus)
+        SM.spur("Viper zus ok")
     else:
+        if viper:
+            f = SM.uebersetzen(_ZUS_SRC, "zus", False)[0]
         aus = np.array(_zus_python(f, XU, YU, K.v, n, K.n_links, par), dtype=np.int16)
     K.verb = aus[0:n] * 1.0
     bx = aus[n:2 * n] * 1.0
@@ -472,7 +477,9 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
         zustand["g2"] = SM.Spurmodell()
     # 1.0 auswerten (auf der Kamera hat main_v2.py M1.verarbeite ersetzt und das Original als verarbeite_1 gemerkt)
     verarbeite_1 = getattr(M1, "verarbeite_1", None) or M1.verarbeite
+    SM.spur("Bild: 1.0 ...")
     n, g1, w1, q1, kr1, fl1, st1 = verarbeite_1(buf, scanner, out, start, zustand)
+    SM.spur("1.0 fertig, %d Zeilen; Vorhersage ..." % n)
     t = _ticks_us()
     G = zustand["g2"]
     bew = zustand.pop("bewegung", None)
@@ -483,6 +490,7 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     else:
         G.vorhersagen(None, None)
     t = _teil("Vorhersage", t)
+    SM.spur("Vorhersage fertig; Suche ...")
     kanten = None
     if GEZIELT and G.q is not None and G.sigma_d() <= GEZIELT_SIGMA:
         zeilen = [out[3 * i] for i in range(0, n, ZEILEN_JEDE)]
@@ -492,13 +500,17 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
             kanten = None
     zustand["gezielt"] = kanten is not None
     if kanten is None:
+        SM.spur("Kanten aus dem Scanner von 1.0 ...")
         kanten = kanten_aus_zeilen(out, n, M1.KEINE)
     t = _teil("Suche", t)
+    SM.spur("Suche fertig, %d Kanten; Zusammenhang ..." % len(kanten))
     kanten = zusammenhang(kanten, M1.SCHRITT)
     zustand["kanten_zuletzt"] = kanten
     t = _teil("Zusammenhang", t)
+    SM.spur("Zusammenhang fertig; Messen ...")
     G.messen(kanten)
     t = _teil("Messen", t)
+    SM.spur("Messen fertig")
     (d_nah, d_mitte, d_fern), x_auto = _abstaende_fuer(M1.Y_NAH, M1.Y_MITTE, M1.Y_FERN, M1.X_MITTE)
     werte = []
     for d in (d_nah, d_mitte, d_fern):
@@ -521,6 +533,9 @@ def verarbeite(M1, buf, scanner, out, start, zustand):
     flags = (1 if gueltig else 0) | (fl1 & 6)
     qualitaet = min(100, G.angenommen)
     _teil("Rest", t)
+    if SM.SPUR[0] > 0:
+        SM.spur("Bild fertig, gueltig %s, Werte %s" % (gueltig, werte))
+        SM.SPUR[0] -= 1
     return n, gueltig, werte, qualitaet, kr1, flags, st1
 
 
@@ -553,6 +568,7 @@ def zeichne(buf, w, h, zustand):
     G = zustand.get("g2")
     if G is None or G.q is None:
         return
+    SM.spur("Zeichnen ...")
     muster = (0, 0, 255, 255)
     linien = KS.randlinien(G)
     for seite in (-1, 1):

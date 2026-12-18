@@ -208,6 +208,8 @@ if v2 is None:
         melden("2.0 nicht geladen: 1.0 laeuft allein (Dateien auf der Karte pruefen)", V2_FEHLER)
 else:
     print("Version 2.0, MODUS %s, Spurmodell %s" % (MODUS, v2.SM.RECHNUNG))
+    print("2.0 Viper: " + ", ".join("%s %s" % (k, "ja" if v2.SM.VIPER_STAND[k] else "nein")
+                                    for k in sorted(v2.SM.VIPER_STAND)))
     M1.verarbeite_1 = verarbeite_1       # Original von 1.0 (v2.py ruft es auf), mit Zeitmessung
     M1.k64_lesen = k64_lesen
     M1.verarbeite = verarbeite
