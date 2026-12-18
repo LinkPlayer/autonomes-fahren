@@ -31,7 +31,7 @@
 - **Start-/Ziellinie:** Ihre Striche liegen quer in der Spurmitte und dürfen nicht als Randlinie zählen (zu breit, Mittelpunkt weit neben den anderen, mit Gedächtnis außerhalb der Fenster). Später gezielt erkennen (fürs Ziel und den Würfel).
 - **Einblick von Anfang an:** Zeichnung und Statuszeile in der IDE, Grund für „ungültig“, Betrachter am PC. Dylan will schnell eingreifen können, wenn das Auto von der Strecke fährt.
 - **Simulation bleibt** und soll mit echten Messwerten immer näher ans echte Auto kommen.
-- **Repo neu geordnet** (Branch `v3.0`): `Kamera/`, `K64/`, `PC/` (Simulation, Prüfstand, Betrachter, Kalibrierung), `Doku/`, `CAD/`. Alte Branches werden gelöscht.
+- **Repo neu geordnet** (Branch `v3.0`): `Kamera/`, `K64/`, `PC/` (Simulation, Prüfstand, Betrachter, Kalibrierung), `Doku/`, `CAD/`. Auf GitHub gibt es nur noch `main` und `v3.0`.
 
 ## 4. Was wir aus 1.0 und 2.0 wissen
 
@@ -46,7 +46,7 @@
 
 ## 5. Offene Punkte
 
-- [ ] **Dylan:** die alten Branches `projektstruktur-und-stand`, `simulation`, `v2.0` auf GitHub löschen (alle stecken komplett in `main`).
+- [x] Die alten Branches `projektstruktur-und-stand`, `simulation`, `v2.0` sind auf GitHub gelöscht (18.12. abends; alle steckten komplett in `main`).
 - [ ] **Dylan:** den Aufbau auf `v3.0` ansehen, bevor Code dazukommt.
 - [ ] 3.0 bauen, zuerst am PC: Kantenbild, Kantensuche, Mittelpunkte und Bogen, Gedächtnis mit Bewegung, Not-Halt mit Grund, Kreuzungen (Knick, aus der Kurve), Zeichnung und Statuszeile.
 - [ ] Prüfstand und Betrachter für 3.0, Vergleich mit 1.0 und `v2.0.0-alpha.12`.
