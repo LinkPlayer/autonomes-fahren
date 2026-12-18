@@ -1,0 +1,65 @@
+# Notizen (Gedächtnis für Claude und Team)
+
+> Claude liest diese Datei zu Beginn jeder Sitzung und hält sie aktuell. Neu angefangen am 18.12.2026 mit 3.0.
+> Alles davor (1.0, 2.0, Entwurf 2.1, die alten `PROJEKT_NOTIZEN.md`) steht im Release **`archiv-2026-12-18`**.
+
+## 1. Rahmen
+
+- **Wettbewerb:** NXP Cup EMEA, Rennen 2027. **Anmeldung bis 31.01.2027.** Regeln kurz: [`Regelwerk.md`](Regelwerk.md).
+- **Team:** Dylan (Lenkung, Simulation, Kamera-Programm), mit viel Hilfe von Claude.
+- **Auto „Otto“:** Teile und gemessene Werte: [`Hardware.md`](Hardware.md).
+- **Repo:** https://github.com/LinkPlayer/autonomes-fahren (öffentlich). Klon bei Dylan: `C:\Users\dylan\Auto\autonomes-fahren`, Aufnahmen daneben in `C:\Users\dylan\Auto\Fahrten`.
+
+## 2. So arbeiten wir
+
+- **Branches:** `main` ist der geprüfte Stand und ändert sich nur über einen Pull Request, den Dylan merged. Gearbeitet wird auf **`v3.0`**. Wer parallel an etwas anderem arbeitet, nimmt einen eigenen Branch.
+- **Versionen (SemVer):** 3.0 vor dem ersten Fahren `v3.0.0-alpha.N`, nach den ersten erfolgreichen Fahrten `v3.0.0-beta.N`, dann `v3.0.0`. Danach Fehlerbehebung = PATCH, neue Funktion = MINOR. Jede Version für `main` bekommt einen Eintrag in `versionen.json` (neueste unten); nach Dylans Merge legt die GitHub-Action Tag und Release an.
+- Claude kann aus der Sitzung keine Releases oder Tags anlegen und keine Branches auf GitHub löschen (HTTP 403). Das macht Dylan.
+- **Testen am Auto:** Beim Flashen den Regler-Stecker (J8) ab. Motortests nur mit Rädern in der Luft. Den Motor startet nur Dylan (DIP1, SW1). Claude flasht nichts ohne Dylans Zustimmung.
+- **Fremder Code:** Das Kalibrierwerkzeug „Rapid3r“ und das Sobel-Modul (`sobel.mpy` samt Quelltext) gehören anderen Teams und kommen nicht ins Repo. Das Sobel-Modul dürfen wir benutzen (ausdrücklich geteilt, 18.12.); Dylan oder ein Kollege baut `sobel.mpy` nach der Anleitung des Teams.
+
+## 3. Entscheidungen für 3.0 (18.12.2026)
+
+- **Neuanfang nach Dylans Weg:** Bild → Sobel → ca. 30 Kanten → je Kante ein Mittelpunkt (255 mm senkrecht zur Linie nach innen) → ein Kreisbogen durch die Mittelpunkte → Zielpunkte → `$L` an den K64. Kein Spurmodell mit Kalman-Filter mehr, keine Mischung mit 1.0. Ablauf im Einzelnen: [`../Kamera/LIESMICH.md`](../Kamera/LIESMICH.md).
+- **Aufgabenteilung bleibt:** Die Kamera wertet nur das Bild aus. Der K64 regelt die Lenkung (PD), gibt Gas, macht Not-Stopp und Log. Protokoll `$L`/`$S` und K64-Firmware bleiben unverändert.
+- **Gedächtnis in jedem Bild:** Kanten werden in Fenstern um den gemerkten Bogen gesucht. Hinter dem letzten sicheren Punkt geht es gerade weiter.
+- **Bewegung des Autos ist nötig** (Dylans Einwand, richtig): Der gemerkte Bogen wird jedes Bild um Weg (angenommenes Tempo) und Drehung (Lenkwinkel aus dem `$S`-Status) zurückgeschoben. Sonst fährt das Auto einen Kreis.
+- **Not-Halt:** ca. 40–50 cm ohne passende Kanten → „ungültig“, der K64 hält nach 300 ms. Jedes „ungültig“ hat einen Grund, den man sieht (Terminal, IDE, `bilder.csv`).
+- **Kanten müssen zu den Regeln passen:** gleiche Spurbreite, Kurven nicht enger als erlaubt, eine Randlinie knickt nicht.
+- **Kreuzungen:** Ein scharfer Knick in einer Randlinie ist das Ende der Linie. Es gibt 45° und 90° (Regelwerk), also auf jeden scharfen Knick achten. Der Bogen endet am Knick, danach geht es gerade weiter in Richtung der Tangente am Knick. Die Ecken auf der anderen Seite sind die Gegenprobe.
+- **Wichtigster Testfall (Dylan):** **aus einer Kurve in die Kreuzung** (Acht und viele andere Strecken). Gerade auf eine Kreuzung zu ist der leichtere Fall.
+- **Start-/Ziellinie:** Ihre Striche liegen quer in der Spurmitte und dürfen nicht als Randlinie zählen (zu breit, Mittelpunkt weit neben den anderen, mit Gedächtnis außerhalb der Fenster). Später gezielt erkennen (fürs Ziel und den Würfel).
+- **Einblick von Anfang an:** Zeichnung und Statuszeile in der IDE, Grund für „ungültig“, Betrachter am PC. Dylan will schnell eingreifen können, wenn das Auto von der Strecke fährt.
+- **Simulation bleibt** und soll mit echten Messwerten immer näher ans echte Auto kommen.
+- **Repo neu geordnet** (Branch `v3.0`): `Kamera/`, `K64/`, `PC/` (Simulation, Prüfstand, Betrachter, Kalibrierung), `Doku/`, `CAD/`. Auf GitHub gibt es nur noch `main` und `v3.0`.
+
+## 4. Was wir aus 1.0 und 2.0 wissen
+
+- **1.0** (Zeilen-Scanner, bis 18.12. gefahren): fährt die Strecken (ZDD `auto_009`: 107 s), aber unruhig (viele Sprünge und Lenkrucke). 81–86 % seiner Rechenzeit stecken in der Auswertung in Python.
+- **2.0** (Spurmodell, Kalman-Filter): nachgerechnet viel ruhiger, aber auf der Kamera zu langsam; ist nie selbst gefahren. Letzter Stand `v2.0.0-alpha.12`.
+- **30 statt 60 Kanten** geben praktisch dasselbe Ergebnis.
+- **Mattenstrecke** (weiße Puzzlematten mit Inseln, Breite wechselt): Mit fester Spurbreite hängt sich das Spurmodell an falsche Kanten. In der Skizze vom 18.12. ging der Bogen durch die Mittelpunkte richtig an der Insel vorbei.
+- **Not-Stopps auf der Matte (18.12.):** Das Auto kam in engen Kurven nicht herum (lange voll links eingeschlagen), die Erkennung war nicht schuld. Mehr Einschlag geht nicht, also langsamer oder mehr Grip.
+- **Kamera:** MicroPython am PC ist ca. 10-mal (ohne IDE-Bild) bis 20-mal (mit) schneller als auf der Kamera. Das Zeichnen für die IDE kostet ca. 14–16 ms, aber nur mit USB.
+- **Regler:** Am 08.12. war Kp ≈ 1,3 am ruhigsten (Poti 1).
+- **Aus Aufnahmen messbar:** Tempo aus der Bewegung des Bodens, Drehung aus der Drehung des Bildes, Verzögerung (der `$S`-Status kommt ca. 90 ms verspätet an). Nicht drin: direktes Tempo (kein Hall-Sensor), Streckenplan.
+
+## 5. Offene Punkte
+
+- [x] Die alten Branches `projektstruktur-und-stand`, `simulation`, `v2.0` sind auf GitHub gelöscht (18.12. abends; alle steckten komplett in `main`).
+- [ ] **Dylan:** den Aufbau auf `v3.0` ansehen, bevor Code dazukommt.
+- [ ] 3.0 bauen, zuerst am PC: Kantenbild, Kantensuche, Mittelpunkte und Bogen, Gedächtnis mit Bewegung, Not-Halt mit Grund, Kreuzungen (Knick, aus der Kurve), Zeichnung und Statuszeile.
+- [ ] Prüfstand und Betrachter für 3.0, Vergleich mit 1.0 und `v2.0.0-alpha.12`.
+- [ ] Simulation an 3.0 anschließen; danach den `kreuztest` der K64-Tests auf 3.0 umstellen und den Kamera-Teil der K64-Anleitung (Abschnitt 9) neu schreiben.
+- [ ] Aus den Aufnahmen für die Simulation messen: Tempo je Gaswert, Drehrate je Servowert, Verzögerungen.
+- [ ] Messfahrten, sobald eine Strecke da ist: 3 m gerade mit festem Gaswert stoppen; Kreis mit festem Servowert.
+- [ ] Kamerahöhe auf ca. ½ cm bestimmen (`PC/Kalibrierung/LIESMICH.md`).
+- [ ] Lenkeinschlag links bei 1740 µs nachmessen; Lenkspiel finden und verringern.
+- [ ] Gyro U27 nutzen (vorher Pins im Schaltplan nachsehen, Dylan).
+- [ ] Ziellinie erkennen, danach langsamer werden und vor dem Würfel halten (ToF).
+- [ ] Frage an Dylan: Ist die Mattenstrecke die Wettbewerbsstrecke oder nur zum Üben?
+- [ ] Beim nächsten Firmware-Umbau: Kommentare in `car_app.h` und `car_main.c` nennen noch `Simulation/` statt `PC/Simulation/`. Nur zusammen mit einer neuen Windows-DLL ändern (die DLL prüft die Quellen).
+
+## 6. Verlauf
+
+- **18.12.2026 abends: Neuanfang als 3.0.** Ein anderes Team hat uns sein Sobel-Modul gegeben. Dylan hat seinen Weg beschrieben (Kanten → Mittelpunkte → Bogen), wir haben ihn an vier Bildern skizziert und die Punkte in Abschnitt 3 besprochen. Das alte Repo ist mit dem Release `archiv-2026-12-18` abgeschlossen (enthält auch den nie gefahrenen Entwurf 2.1). Auf dem Branch `v3.0` neue Ordnerstruktur und diese neuen, kurzen Notizen, noch ohne neuen Code. Verschoben, sonst unverändert: Simulation nach `PC/Simulation/` (nur Pfade angepasst; ohne Kamera-Programm meldet sie das klar), Kalibrierung nach `PC/Kalibrierung/`, Kamera-Werkzeuge nach `Kamera/werkzeuge/`, Teststrecke nach `Doku/Teststrecke/`. Geprüft: K64-Tests 194 ok, Kreuztest mit 1.0 aus dem Archiv gleich, Selbsttest der Simulation mit 1.0 aus dem Archiv ok (ohne Fenster).

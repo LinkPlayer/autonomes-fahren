@@ -1,10 +1,14 @@
-"""Kreuztest: Nachrichten mit der Funktion aus kamera/main.py bauen, mit dem C-Parser lesen."""
+"""Kreuztest: Nachrichten mit nachricht_L() aus Kamera/main.py bauen, mit dem C-Parser lesen."""
 import os, random, subprocess, sys
 HIER = os.path.dirname(os.path.abspath(__file__))
-for kand in (os.path.join(HIER, "..", "..", "..", "Kamera", "OpenMV"), os.path.join(HIER, "..", "kamera")):
+for kand in (os.path.join(HIER, "..", "..", "..", "Kamera"), os.path.join(HIER, "..", "kamera")):
     if os.path.exists(os.path.join(kand, "main.py")):
         sys.path.insert(0, kand)
         break
+else:
+    # Umbau 3.0 (18.12.2026): 1.0 liegt nur noch im Archiv-Release, 3.0 ist noch im Aufbau.
+    print("kreuztest uebersprungen: keine Kamera/main.py (3.0 im Aufbau)")
+    sys.exit(0)
 import main as kam
 random.seed(1)
 soll, text = [], []

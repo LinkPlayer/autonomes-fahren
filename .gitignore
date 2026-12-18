@@ -41,16 +41,16 @@ desktop.ini
 
 # --- Simulation ---
 # Linux-Bibliothek wird bei Bedarf neu gebaut; die Windows-DLL wird mit eingecheckt
-Simulation/k64lib/bin/*.so
-Simulation/k64lib/bin/*.so.hash
+PC/Simulation/k64lib/bin/*.so
+PC/Simulation/k64lib/bin/*.so.hash
 # Aufzeichnungen (gross) gehoeren nicht ins Repo, sondern z. B. nach C:\Users\dylan\Auto\Fahrten
 Fahrten/
-Simulation/Fahrten/
+PC/Simulation/Fahrten/
 
 # Ergebnis von regressionstest.py / batch.py ohne --csv
-Simulation/batch_ergebnis.csv
+PC/Simulation/batch_ergebnis.csv
 
-# --- Sobel-Modul des anderen Teams (Version2/README.md): nicht ins oeffentliche Repo ---
+# --- Sobel-Modul des anderen Teams (Doku/Notizen.md): nicht ins oeffentliche Repo ---
 sobel.mpy
 sobel_core.c
 sobel_core.h

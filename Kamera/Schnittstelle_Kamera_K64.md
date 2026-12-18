@@ -1,6 +1,6 @@
 # Schnittstelle Kamera ↔ K64
 
-Stand: 29.11.2026 · Version 1. Gilt für `Kamera/OpenMV/main.py`, `uart_test.py` und die K64-Firmware v0.1 (`Car/camproto.c`).
+Stand: 29.11.2026 · Version 1. Gilt für das Kamera-Programm (bis 18.12.2026 1.0 und 2.0, ab dann 3.0 in `Kamera/`), `Kamera/werkzeuge/uart_test.py` und die K64-Firmware ab v0.1 (`Car/camproto.c`).
 
 ## Verkabelung
 
@@ -91,7 +91,7 @@ C (K64): `camproto_checksum()` in `Car/camproto.c`.
 ## Tests
 
 - `K64/Firmware/test/test_host.c`: 148 Prüfungen des Parsers, der Logik, des Reglers und von `car_app.c`.
-- `Simulation/`: Simulator mit echtem `main.py` und echter K64-Logik (siehe `Simulation/ANLEITUNG_SIMULATION.md`).
+- `PC/Simulation/`: Simulator mit echtem `main.py` und echter K64-Logik (siehe `PC/Simulation/ANLEITUNG_SIMULATION.md`).
 - `K64/Firmware/test/kreuztest.py`: 5000 Nachrichten mit dem Python-Code der Kamera bauen und mit dem C-Parser lesen. Ergebnis gleich.
 - Kamera allein: `uart_schleife.py` (P4 und P5 verbunden, die Kamera liest ihre eigenen Zeilen zurück).
 - Am Auto: `uart_test.py` (Kamera sendet einen Sinus, der Servo pendelt).
