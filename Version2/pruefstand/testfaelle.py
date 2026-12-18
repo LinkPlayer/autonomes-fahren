@@ -18,6 +18,14 @@ AUFNAHMEN = {
     "auto_009": "ZDD-Strecke 17.12., 1.0 faehrt (Firmware vom 08.12.), 107 s ohne Not-Stopp, Aufnahme ab Countdown",
     "auto_012": "Mattenstrecke (weisse Puzzlematten auf grauem Teppich, Rand dunkel, Breite wechselt stark), hochgeladen "
                 "18.12., 1.0 faehrt: zwei Laeufe (72 s, 52 s), beide enden neben der Strecke mit Not-Stopp 'keine Linie'",
+    # 18.12.2026, Mattenstrecke, 1.0 (auf der Karte auto_001 ... auto_007, hier umbenannt wegen gleicher Namen)
+    "auto_1812_001": "18.12. Matten, 1.0, ESC 1063, 36 s, Not-Stopp 'keine Linie'",
+    "auto_1812_002": "18.12. Matten, 1.0, ESC 1063, 157 s, Not-Stopp 'keine Linie'",
+    "auto_1812_003": "18.12. Matten, 1.0, ESC 1063, 152 s und 7 s, beide Not-Stopp 'keine Linie'",
+    "auto_1812_004": "18.12. Matten, 1.0, ESC 1063, 26 s und 100 s, Taster",
+    "auto_1812_005": "18.12. Matten, 1.0, ESC 1079, 87 s, Taster",
+    "auto_1812_006": "18.12. Matten, 1.0, ESC 1092, 10 s und 2 s, Taster",
+    "auto_1812_007": "18.12. Matten, 1.0, ESC 1103, 83 s, Not-Stopp 'keine Linie'",
 }
 
 # (aufnahme, von, bis, art, was 1.0 dort falsch gemacht hat)
