@@ -180,6 +180,15 @@
    "titel": "2.0.0-alpha.10: Kanten als Arrays, Viper (17.12.2026)",
    "art": "vorab",
    "text": "Die Kanten laufen als Arrays durch alle Schritte statt Kante für Kante in Python. Ganzzahlige Schleifen als Viper (Suchfenster, Zusammenhang, nächster Kurvenpunkt, Werte holen), laufende Summen über die Kurve in Blöcken, 2. Iteration mit den Ableitungen der 1. Am PC unter MicroPython mit ulab beim Fahren: 2.0 braucht das 1,3-Fache von 1.0 statt das 2,9-Fache (auf der Kamera erwartet ca. 25 statt ca. 50 ms). Simulation und Aufnahmen wie 2.0.0-alpha.9. Auto-Software 1.0 unverändert."
+  },
+  {
+   "version": "v2.0.0-alpha.11",
+   "commit": "d6364c5521f5e1fb13ed582291c0e296ac99d367",
+   "datum": "2026-12-18",
+   "pr": "Branch v2.0",
+   "titel": "2.0.0-alpha.11: Fehlersuche Kamera-Hänger (18.12.2026)",
+   "art": "vorab",
+   "text": "2.0.0-alpha.10 hing auf der Kamera (am PC nicht). Diese Version meldet beim Start jede Viper-Probe und in den ersten drei Bildern jeden Schritt im Terminal, damit man sieht, wo sie hängt. Schalter VIPER und VIPER_AUS oben in spurmodell.py schalten die neuen Viper-Teile ab. Behoben: Die Viper-Funktion für den Zusammenhang ließ sich für den 32-Bit-Prozessor der Kamera nicht übersetzen; der Test prüft das jetzt mit mpy-cross. Auto-Software 1.0 unverändert."
   }
  ]
 }

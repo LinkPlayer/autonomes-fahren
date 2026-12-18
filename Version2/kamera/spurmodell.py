@@ -82,21 +82,42 @@ def _teil(name, t0):
 # Jede Viper-Funktion steht als Text im Programm; am PC (oder wenn Viper fehlt) laeuft derselbe Text als normales
 # Python. Wer sie benutzt, vergleicht beim ersten Mal beide Fassungen und nimmt Viper nur, wenn beide gleich rechnen.
 
+# Schalter, falls die Kamera mit Viper haengt (18.12.: alpha.10 hing auf der Kamera, am PC nicht):
+VIPER = True             # False: keine der neuen Viper-Funktionen (dann Python/ulab: gleiches Ergebnis, langsamer)
+VIPER_AUS = ()           # einzelne abschalten, z. B. ("fenster", "zus"). Namen: sammeln, naechster, fenster, zus
+MELDEN = True            # beim Start und in den ersten Bildern ins Terminal schreiben, wie weit 2.0 kommt
+SPUR = [3]               # so viele Bilder lang jeden Schritt melden (v2.verarbeite zaehlt herunter)
+VIPER_STAND = {}         # Name -> True (Viper) / False (Python), zum Ansehen
+
+
+def meldung(text):
+    if MELDEN:
+        print("2.0: " + text)
+
+
+def spur(text):
+    """In den ersten Bildern jeden Schritt melden: haengt die Kamera, steht im Terminal, wo."""
+    if MELDEN and SPUR[0] > 0:
+        print("2.0 Schritt: " + text)
+
+
 def _ptr(x):
     return x
 
 
 def uebersetzen(src, name, viper=True):
-    """Viper-Funktion aus dem Text src -> (funktion, True); geht das nicht (oder viper=False), dieselbe als Python
-    -> (funktion, False)."""
-    if viper:
+    """Viper-Funktion aus dem Text src -> (funktion, True); geht das nicht (oder viper=False, VIPER aus), dieselbe
+    als Python -> (funktion, False)."""
+    if viper and VIPER and name not in VIPER_AUS:
         try:
             import micropython
             g = {"micropython": micropython}
             exec(src, g)
             return g[name], True
-        except Exception:
-            pass
+        except (ImportError, AttributeError):
+            pass                 # kein Viper hier (PC)
+        except Exception as e:
+            meldung("Viper %s nicht uebersetzbar (%r) -> Python" % (name, e))
     g = {"ptr8": _ptr, "ptr16": _ptr, "ptr32": _ptr}
     exec(src.replace("@micropython.viper\n", ""), g)
     return g[name], False
@@ -105,13 +126,19 @@ def uebersetzen(src, name, viper=True):
 def viper_waehlen(src, name, probe):
     """Viper-Fassung von src, wenn sie bei der Probe dasselbe liefert wie die Python-Fassung -> (funktion, True),
     sonst die Python-Fassung -> (funktion, False). probe(f, viper) rechnet mit kuenstlichen Daten (beim Laden, damit
-    das erste echte Bild nicht stockt) und gibt etwas Vergleichbares zurueck."""
+    das erste echte Bild nicht stockt) und gibt etwas Vergleichbares zurueck. Erst Python, dann Viper (wie 1.0)."""
     fp = uebersetzen(src, name, False)[0]
     fv, viper = uebersetzen(src, name)
+    VIPER_STAND[name] = False
     if not viper:
         return fp, False
     try:
-        if probe(fv, True) == probe(fp, False):
+        soll = probe(fp, False)
+        meldung("Viper %s: Probe ..." % name)
+        ist = probe(fv, True)
+        if ist == soll:
+            meldung("Viper %s: ok" % name)
+            VIPER_STAND[name] = True
             return fv, True
         print("WARNUNG: 2.0, Viper-Fassung von %s rechnet anders -> Python (langsam)" % name)
     except Exception as e:
@@ -135,7 +162,7 @@ class Zufall:
 # Woerter direkt. Nur fuer float-Arrays aus Rechnungen (zusammenhaengend im Speicher, keine Ausschnitte mit Schritt).
 _SAMMELN_SRC = """
 @micropython.viper
-def sammeln(src, idx, n: int, k: int, plus: int, dst):
+def sammeln(src, idx, n: int, k: int, plus: int, dst, ns: int):
     s = ptr32(src)
     ix = ptr16(idx)
     d = ptr32(dst)
@@ -143,6 +170,8 @@ def sammeln(src, idx, n: int, k: int, plus: int, dst):
     while e < n:
         a = (int(ix[e]) + plus) * k
         b = e * k
+        if a + k > ns:
+            a = 0
         j = 0
         while j < k:
             d[b + j] = s[a + j]
@@ -155,28 +184,29 @@ _sammeln = [None]        # Viper-Funktion, wenn sie auf dieser Kamera richtig re
 def nimm(a, idx, plus=0):
     """a[idx + plus] (1D float-Array a, ganze Zahlen idx >= 0 als Array)."""
     f = _sammeln[0]
-    if f is None:
+    if f is None or idx.itemsize != 2 or a.itemsize != 4:
         return np.take(a, idx + plus) if plus else np.take(a, idx)
     n = len(idx)
     d = np.zeros(n)
-    f(a, idx, n, 1, plus, d)
+    f(a, idx, n, 1, plus, d, len(a))
     return d
 
 
 def nimm_zeilen(A, idx, plus=0):
     """Zeilen A[idx + plus, :] eines 2D float-Arrays."""
     f = _sammeln[0]
-    if f is None:
+    if f is None or idx.itemsize != 2 or A.itemsize != 4:
         return np.take(A, idx + plus if plus else idx, axis=0)
     n = len(idx)
     k = A.shape[1]
     d = np.zeros((n, k))
-    f(A, idx, n, k, plus, d)
+    f(A, idx, n, k, plus, d, A.shape[0] * k)
     return d
 
 
 def _sammeln_pruefen():
     """Viper fuer nimm() nur, wenn es hier dasselbe liefert wie np.take (z. B. nicht bei 64-Bit-float in ulab)."""
+    VIPER_STAND["sammeln"] = False
     if np is None:
         return
     try:
@@ -186,15 +216,21 @@ def _sammeln_pruefen():
         a = np.array([0.5 * i - 3.0 for i in range(12)])
         A = np.array([[0.25 * i + j for j in range(3)] for i in range(4)])
         idx = np.array([2, 0, 1, 1, 2], dtype=np.uint16)
+        soll1 = np.take(a, idx + 1).tolist()
+        soll2 = [A[3].tolist(), A[1].tolist(), A[2].tolist()]
+        meldung("Viper sammeln: Probe ...")
         d = np.zeros(5)
-        f(a, idx, 5, 1, 1, d)
+        f(a, idx, 5, 1, 1, d, 12)
         D = np.zeros((3, 3))
-        f(A, idx, 3, 3, 1, D)
-        if d.tolist() == np.take(a, idx + 1).tolist() and D.tolist() == [A[3].tolist(), A[1].tolist(),
-                                                                         A[2].tolist()]:
+        f(A, idx, 3, 3, 1, D, 12)
+        if d.tolist() == soll1 and D.tolist() == soll2:
             _sammeln[0] = f
-    except Exception:
-        pass
+            VIPER_STAND["sammeln"] = True
+            meldung("Viper sammeln: ok")
+        else:
+            print("WARNUNG: 2.0, Viper-Fassung von sammeln rechnet anders -> ulab")
+    except Exception as e:
+        print("WARNUNG: 2.0, Viper-Fassung von sammeln geht nicht (%s) -> ulab" % e)
 
 
 _sammeln_pruefen()
@@ -800,9 +836,11 @@ def _naechster(xs, ys, EXu, EYu, EXc, EYc):
     if _naechster_f[0] is None:
         _naechster_pruefen()
     f, viper = _naechster_f[0]
-    if viper:
+    if viper and EXu.itemsize == 2 and KX.itemsize == 2:
         aus = np.zeros(E, dtype=np.int16)
+        spur("Viper naechster ...")
         f(EXu, EYu, E, KX, KY, M + 1, aus)
+        spur("Viper naechster ok")
         return aus
     i64 = getattr(np, "int64", None)
     if i64 is not None:                     # numpy am PC: dieselbe Rechnung in ganzen Zahlen
@@ -1228,6 +1266,7 @@ class Spurmodell:
         SKa = _skala_np().reshape((n,))
         qa = q0a
         tz = _teil("Messen: Vorbereitung", tz)
+        spur("Messen: %d Kanten, %d Iterationen" % (E, iterationen))
         for it in range(iterationen):
             dz = (qa - q0a) / SKa
             ok = aus = 0
@@ -1244,6 +1283,7 @@ class Spurmodell:
                 else:
                     xs, ys, ths, DX, DY = self._kurve_np(q, self.u)
                 tz = _teil("Messen: Kurve", tz)
+                spur("Iteration %d: Kurve fertig; Lot ..." % it)
                 neu_lot = not (it > 0 and LOT_EINMAL)
                 if neu_lot:     # sonst Fusspunkte (i, f) aus der ersten Iteration: die Kurve hat sich kaum bewegt
                     i, fc, fi, gueltig = _lot_np(xs, ys, EXc, EYc, EX2, EY2, E, EXu, EYu)
@@ -1317,6 +1357,7 @@ class Spurmodell:
                         Aa[2 + k, 2 + k] = Aa[2 + k, 2 + k] + w_
                         ba[2 + k] = ba[2 + k] + w_ * r_
             A = Aa
+            spur("Iteration %d: Loesen ..." % it)
             Ainv = _inv_arr((Aa + Aa.transpose()) * 0.5)
             qa = qa - np.dot(Ainv, ba) * SKa
             q = qa.tolist()
@@ -1520,4 +1561,9 @@ class Spurmodell:
 
 
 _naechster_pruefen()
+_spur_alt = SPUR[0]
+SPUR[0] = 0                      # Selbsttest beim Laden ohne Schritt-Meldungen
+meldung("Selbsttest Spurmodell ...")
 RECHNUNG = _vektor_pruefen()     # z. B. "mit ulab 6.5.2": steht beim Start im Terminal (main_v2.py)
+meldung("Selbsttest fertig")
+SPUR[0] = _spur_alt
