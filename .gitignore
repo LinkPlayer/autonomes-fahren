@@ -49,3 +49,10 @@ Simulation/Fahrten/
 
 # Ergebnis von regressionstest.py / batch.py ohne --csv
 Simulation/batch_ergebnis.csv
+
+# --- Sobel-Modul des anderen Teams (Version2/README.md): nicht ins oeffentliche Repo ---
+sobel.mpy
+sobel_core.c
+sobel_core.h
+sobel_mod.c
+sobel_mpy_share/

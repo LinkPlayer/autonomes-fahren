@@ -3,6 +3,15 @@
 Selbstfahrendes Modellauto (Maßstab 1:10) für den **NXP Cup EMEA 2027** an der Hochschule Düsseldorf.
 Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreuzungen und hält vor einem Hindernis.
 
+> **Archiv-Stand 18.12.2026 (Release `archiv-2026-12-18`): alles vor dem Neuaufbau als Version 3.0.**
+> - Kamera 1.0 (`Kamera/OpenMV/main.py`): Zeilen-Scanner, damit ist das Auto bis hier gefahren.
+> - Kamera 2.0 (`Version2/`): Spurmodell mit Kalman-Filter, zuletzt auf der Kamera `v2.0.0-alpha.12`.
+> - Entwurf 2.1 (`Version2/entwurf_2.1_modell/`): Spurmodell + Sobel ohne 1.0, nie auf der Kamera.
+> - K64-Firmware (`K64/`), Simulator und Prüfstand (`Simulation/`, `Version2/pruefstand/`), Notizen (`PROJEKT_NOTIZEN.md`).
+>
+> Danach wird das Repo als 3.0 neu aufgebaut (Kanten → Mittelpunkte senkrecht zur Linie → Kreisbogen). Was bis hier
+> galt, steht in diesem Release und in den älteren Releases (`VERSIONEN.md`).
+
 > **Stand 30.11.2026:** Firmware v0.2 für den K64 und die Linienerkennung für die Kamera sind geschrieben und am PC getestet.
 > Neu ist ein **Simulator**: Dort fährt die echte Software auf Oval, Acht und Kurs. Dazu gibt es eine **Auswertung** für aufgenommene Fahrten ([`Simulation/ANLEITUNG_SIMULATION.md`](Simulation/ANLEITUNG_SIMULATION.md)).
 > Auf echter Hardware ist noch nichts gelaufen. Der nächste Schritt ist die Inbetriebnahme nach [`K64/ANLEITUNG_K64.md`](K64/ANLEITUNG_K64.md).

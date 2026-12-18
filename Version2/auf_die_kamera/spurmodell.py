@@ -330,6 +330,12 @@ ABLEITUNG_EINMAL = True      # 2. Iteration mit den Ableitungen der 1. (nur die 
                              # Kamera die teuerste Rechnung (laufende Summen ueber die Kurve), Ergebnis fast gleich
 LOT_EINMAL = True            # Fusspunkte der Kanten nur in der ersten Iteration suchen (Rechenzeit auf der Kamera);
                              # die zweite rechnet an denselben Stellen der neuen Kurve (Abstand dort fast gleich)
+ITER2_AB_MM = 20.0           # 2. Iteration nur, wenn die 1. die Kurve an einer angenommenen Kante um mindestens so viel
+                             # verschoben hat (mm) oder danach andere Kanten als Ausreisser gelten wuerden. Sonst aendert
+                             # sie fast nichts (die Kurve ist bei kleinen Schritten fast linear) und kostet auf der
+                             # Kamera ca. 5 ms. 0 = immer zwei Iterationen.
+AUSGABE_LINEAR = True        # ohne 2. Iteration: Ausgabekurve aus der Kurve der 1. und ihren Ableitungen (spart eine
+                             # Abtastung der Kurve pro Bild)
 ITER_START = 6
 START_KANTEN = 12            # so viele Kanten braucht ein neues Modell
 START_RMS = 25.0             # ... und so gut muessen sie passen (mm)
@@ -979,6 +985,8 @@ class Spurmodell:
         self._kurve_merk = None      # (q, u, ableitung, kurve) der letzten Abtastung
         self._np_merk = None         # (q, u, Arrays, Listen) der letzten Abtastung mit numpy/ulab
         self.s_bestaetigt = 0.0      # bis hierhin (mm entlang der Spur ab Fusspunkt) passten zuletzt Kanten
+        self.iter_gespart = 0        # so oft war die 2. Iteration nicht noetig (ITER2_AB_MM, Statistik) ...
+        self.iter_bilder = 0         # ... von so vielen Bildern mit Spur
 
     def _kurve_np(self, q, u, ableitung=True):
         """abtasten_np() mit Merker (wie _kurve): (xs, ys, ths, DX, DY) als Arrays."""
@@ -1154,6 +1162,7 @@ class Spurmodell:
         if self.q is None:
             self._starten(kanten)
         else:
+            self.iter_bilder += 1
             self._update(kanten, ITER, scanner_seiten=False)
             gesamt = self.angenommen + self.abgelehnt
             if gesamt >= SCHLECHT_MIN and self.angenommen < SCHLECHT_ANTEIL * gesamt:
@@ -1265,6 +1274,7 @@ class Spurmodell:
         q0a = np.array(q0)
         SKa = _skala_np().reshape((n,))
         qa = q0a
+        linear = None                 # (Kurve mit Ableitungen bei q0, Schritt): Ausgabekurve ohne neue Abtastung
         tz = _teil("Messen: Vorbereitung", tz)
         spur("Messen: %d Kanten, %d Iterationen" % (E, iterationen))
         for it in range(iterationen):
@@ -1359,8 +1369,29 @@ class Spurmodell:
             A = Aa
             spur("Iteration %d: Loesen ..." % it)
             Ainv = _inv_arr((Aa + Aa.transpose()) * 0.5)
-            qa = qa - np.dot(Ainv, ba) * SKa
+            schritt = np.dot(Ainv, ba)                # Schritt in internen Einheiten (mit -1)
+            qa = qa - schritt * SKa
             q = qa.tolist()
+            if (it == 0 and iterationen == 2 and ok and ITER2_AB_MM > 0.0 and ABLEITUNG_EINMAL and LOT_EINMAL
+                    and not scanner_seiten):
+                dq = np.dot(H, schritt) * (-1.0)      # so weit hat sich die Kurve an jeder Kante verschoben (mm)
+                r_neu = r + dq                        # Reste nach dem Schritt (linear)
+                weg_neu = np.maximum((r_neu * r_neu > grenze12) * 1.0, np.maximum(w3, w4))
+                if (float(np.max(abs(dq) * an)) < ITER2_AB_MM
+                        and float(np.sum(abs(weg_neu - weg) * gueltig)) < 0.5):
+                    # 2. Iteration sparen: Die Kurve hat sich kaum bewegt, und dieselben Kanten wuerden angenommen.
+                    # Ausgabe wie in der letzten Iteration.
+                    aus = int(np.sum(gueltig * weg) + 0.5)
+                    summe = float(np.sum(an * r_neu * r_neu))
+                    s_best = float(np.max(an * s_kante))
+                    letzte = (gueltig, weg, sgn, r_neu)
+                    self.angenommen, self.abgelehnt = ok, aus
+                    s_best_iter = s_best
+                    self.rms = math.sqrt(summe / ok)
+                    self.iter_gespart += 1
+                    linear = (xs, ys, ths, DX, DY, qa - q0a)
+                    tz = _teil("Messen: Loesen", tz)
+                    break
             tz = _teil("Messen: Loesen", tz)
             self.angenommen, self.abgelehnt = ok, aus
             s_best_iter = s_best
@@ -1378,6 +1409,14 @@ class Spurmodell:
                         self.letzte_kanten.append((k[0], k[1], int(sl[j]), rl[j]))
         q[I_TEMPO] = min(TEMPO_GRENZEN[1], max(TEMPO_GRENZEN[0], q[I_TEMPO]))
         self.q = q
+        if linear is not None and AUSGABE_LINEAR:
+            # Ausgabekurve fuer das neue q aus der Kurve bei q0 und ihren Ableitungen (der Schritt war klein, siehe
+            # ITER2_AB_MM: Fehler weit unter 1 mm). Die Richtung ths haengt linear an q, die ist exakt.
+            xs0, ys0, ths0, DX0, DY0, d = linear
+            TN = _tabellen_np(self.u)[1]
+            dth = float(d[1])
+            ths_n = ths0 + np.concatenate((np.array([dth]), np.dot(TN, d[2:2 + N_KNOTEN]) + dth))
+            self._np_merk = (q, self.u, (xs0 + np.dot(DX0, d), ys0 + np.dot(DY0, d), ths_n, None, None), None)
         self.P = Ainv.tolist() if A is not None else P0
         if A is not None and self.angenommen >= MIN_KANTEN:
             self.s_bestaetigt = s_best_iter
