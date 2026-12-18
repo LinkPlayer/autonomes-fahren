@@ -25,7 +25,10 @@ AUFNAHMEN = {
     "auto_1812_004": "18.12. Matten, 1.0, ESC 1063, 26 s und 100 s, Taster",
     "auto_1812_005": "18.12. Matten, 1.0, ESC 1079, 87 s, Taster",
     "auto_1812_006": "18.12. Matten, 1.0, ESC 1092, 10 s und 2 s, Taster",
-    "auto_1812_007": "18.12. Matten, 1.0, ESC 1103, 83 s, Not-Stopp 'keine Linie'",
+    "auto_1812_007": "18.12. Matten, 1.0, ESC 1103, 83 s, Not-Stopp 'keine Linie': Lenkung abgegangen (Dylan), "
+                     "am Ende ca. 3 s Vollanschlag links ohne Wirkung",
+    "auto_1812_008": "18.12., andere Strecke als 001-007 (auf der Karte wieder auto_008), 1.0, ESC 1103, 84 s, "
+                     "Aufnahme endet mitten in der Fahrt",
 }
 
 # (aufnahme, von, bis, art, was 1.0 dort falsch gemacht hat)
