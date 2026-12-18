@@ -173,15 +173,16 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 - **Reihenfolge:** Erst die Kamera einschalten (USB), dann den K64. Ausschalten umgekehrt: erst den K64, dann die Kamera abziehen. Sonst versorgt der K64 die ausgeschaltete Kamera über die Datenleitung mit.
 - **Servo** erst nach dem Kalibrieren (Abschnitt 7) anstecken. Vorher lenkt der Test bis an die ungeprüften Anschläge. Ob die Verbindung steht, zeigen auch ohne Servo LED2, das RTT-Log und die `$S`-Zeilen.
 
-0. **Kamera allein:** Nur P4 und P5 der Kamera mit einem Kabel verbinden, `Kamera/OpenMV/uart_schleife.py` starten. Im Terminal muss jede Sekunde `-> ok` stehen. Dann das Kabel wieder abziehen.
-1. **Verbindungstest:** Kamera an J12 anschließen, `Kamera/OpenMV/uart_test.py` in der OpenMV IDE starten, den K64 auf **LENKTEST** (DIP2 aus, DIP3 an, DIP1 aus). Erwartet:
+0. **Kamera allein:** Nur P4 und P5 der Kamera mit einem Kabel verbinden, `Kamera/werkzeuge/uart_schleife.py` starten. Im Terminal muss jede Sekunde `-> ok` stehen. Dann das Kabel wieder abziehen.
+1. **Verbindungstest:** Kamera an J12 anschließen, `Kamera/werkzeuge/uart_test.py` in der OpenMV IDE starten, den K64 auf **LENKTEST** (DIP2 aus, DIP3 an, DIP1 aus). Erwartet:
    - LED2 leuchtet. Alle 10 s meldet der Test 2 s lang „keine Linie“, dann blinkt LED2.
    - Das RTT-Log zeigt `Kamera 30Hz Linie …`.
    - Im OpenMV-Terminal stehen die `$S,…`-Zeilen vom K64 (statt `(nichts empfangen)`).
    - Mit angestecktem, kalibriertem Servo: Der Servo pendelt.
    - LED2 bleibt aus: Richtung Kamera → K64 fehlt (P4 → J12 Pin 4, GND, Baudrate). LED2 an, aber `(nichts empfangen)`: Richtung K64 → Kamera fehlt (J12 Pin 5 → P5).
-2. **Linienerkennung:** `Kamera/OpenMV/main.py` starten und das Auto in LENKTEST von Hand über die Strecke schieben. Die Räder müssen in die Kurve lenken.
-   Ohne Strecke geht es auch mit zwei Streifen schwarzem Klebeband auf hellem Boden oder weißem Papier, außen gemessen ca. 55 cm auseinander. Oder mit der **Teststrecke zum Ausdrucken**: `Kamera/Teststrecke/Teststrecke_A4.pdf` (10 Blätter A4 quer, ca. 1 m gerade Strecke, Anleitung auf Seite 1). Die Hinterräder stehen dabei schon auf dem Papier. Das Auto mittig stellen und dann zur rechten Linie schieben oder nach rechts drehen. Die Räder müssen nach links lenken, also zurück zur Mitte.
+   > **Umbau 3.0 (18.12.2026):** Die Schritte 2–6 beschreiben das Kamera-Programm 1.0. Es liegt nur noch im Release `archiv-2026-12-18`. Für 3.0 gilt `Kamera/LIESMICH.md`; dieser Teil wird neu geschrieben, sobald 3.0 auf der Kamera läuft.
+2. **Linienerkennung:** `main.py` (1.0) starten und das Auto in LENKTEST von Hand über die Strecke schieben. Die Räder müssen in die Kurve lenken.
+   Ohne Strecke geht es auch mit zwei Streifen schwarzem Klebeband auf hellem Boden oder weißem Papier, außen gemessen ca. 55 cm auseinander. Oder mit der **Teststrecke zum Ausdrucken**: `Doku/Teststrecke/Teststrecke_A4.pdf` (10 Blätter A4 quer, ca. 1 m gerade Strecke, Anleitung auf Seite 1). Die Hinterräder stehen dabei schon auf dem Papier. Das Auto mittig stellen und dann zur rechten Linie schieben oder nach rechts drehen. Die Räder müssen nach links lenken, also zurück zur Mitte.
    Lenken sie **falsch herum**, liegt es an einem von zwei Dingen:
    - Die Kamera hängt kopfüber → in `main.py` `BILD_DREHEN = True` setzen.
    - Links und rechts sind am Servo vertauscht → Schwenk-Test (Abschnitt 7).
@@ -197,7 +198,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    - **Wichtig:** Steckt eine SD-Karte, startet die Kamera die `main.py` **von der Karte**. Also: Karte einstecken, USB an, `main.py` mit `AUFNAHME = 2` über *Tools → Save open script to OpenMV Cam* speichern (landet dann auf der Karte). Ohne `main.py` auf der Karte läuft gar nichts.
    - Nur ohne USB: Ist die IDE verbunden, nimmt die Kamera nicht auf. Die blaue LED der Kamera leuchtet, solange aufgenommen wird.
    - Ausschalten: nach der Fahrt 3 s warten (die Kamera sichert alle 2 s).
-   - Auslesen: Karte in den Kartenleser, den Ordner `fahrten/auto_…` auf den PC kopieren, `python Simulation/auswertung.py <Ordner>`. Die Simulation liest die JPG-Bilder direkt. Zum Weitergeben (z. B. an Claude) den Ordner vorher zippen (Rechtsklick → Senden an → ZIP-komprimierter Ordner): eine Datei statt Hunderter Bilder.
+   - Auslesen: Karte in den Kartenleser, den Ordner `fahrten/auto_…` auf den PC kopieren, `python PC/Simulation/auswertung.py <Ordner>`. Die Simulation liest die JPG-Bilder direkt. Zum Weitergeben (z. B. an Claude) den Ordner vorher zippen (Rechtsklick → Senden an → ZIP-komprimierter Ordner): eine Datei statt Hunderter Bilder.
    - Bremst die Karte (Bildrate im Terminal unter ca. 25), `AUFNAHME_JEDES = 3`. Alte Art (alles roh in `bilder.u8`): `AUFNAHME_JPG = 0`.
    - **Am 03./04.12. kam keine Aufnahme zustande**, und das Auto war nach dem Einschalten ca. 30–50 s „tot“. Ursache war die alte Karte. Mit der neuen Lexar 32 GB (08.12.) startet die Kamera nach 4,6 s. Ein Bild zu speichern dauert im Mittel 15 ms (höchstens 28 ms), die Kamera schafft dabei weiter 45 Bilder/s. Das sind etwa 0,25 MB pro Sekunde (10–12 kB pro Bild). Die Karte kann deshalb auch beim normalen Fahren stecken bleiben. Wird der Strom während des Schreibens abgeschaltet, kann das Dateisystem der Karte kaputtgehen: vor dem Ausschalten das Auto hochheben und 3 s warten.
    - Weniger Bilder (`AUFNAHME_JEDES = 4`) reichen für einen groben Überblick (wo biegt das Auto falsch ab?). Für die Fehlersuche bei 2 bleiben: Viele Ausreißer dauern nur ein einziges gespeichertes Bild (08.12.: 5 in 16 s Fahrt).
@@ -300,7 +301,7 @@ Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12
 **Geprüft am 29.11.:**
 - Alles übersetzt ohne Warnungen für Cortex-M4 (clang, strenge Warnungen) und linkt (14 KB Flash, 3,5 KB RAM).
 - 152 PC-Tests für Logik, Protokoll, Regler und Ablauf (`car_app.c`, auch Start-/Ziellinie) bestanden.
-- In der Simulation (`Simulation/`) fährt dieselbe Logik mit dem echten Kamera-Code die Beispielstrecke aus dem Regelwerk, Oval und Kurs ohne Spurverlust (Kp 2,0).
+- In der Simulation (`PC/Simulation/`) fährt dieselbe Logik mit dem echten Kamera-Code die Beispielstrecke aus dem Regelwerk, Oval und Kurs ohne Spurverlust (Kp 2,0).
 - Neu im Log: `Start-/Ziellinie Nr. n (seit der letzten x s)`, sobald die Kamera die Linie meldet (Flag-Bit 2). Das ist die Rundenzeit.
 - Kreuztest mit 5000 Nachrichten: Python-Code der Kamera ↔ C-Parser gleich.
 - Regelkreis-Simulation siehe Abschnitt 10.
