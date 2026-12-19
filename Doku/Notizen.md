@@ -47,12 +47,14 @@
 ## 5. Offene Punkte
 
 - [x] Die alten Branches `projektstruktur-und-stand`, `simulation`, `v2.0` sind auf GitHub gelöscht (18.12. abends; alle steckten komplett in `main`).
-- [ ] **Dylan:** den Aufbau auf `v3.0` ansehen, bevor Code dazukommt.
+- [x] Aufbau angesehen und nach `main` gemergt (Dylan, PR #20, 18.12. abends).
+- [ ] **Besprechen (Vorschlag 19.12.):** Werte für den K64 kommen von der Kamera (neue Nachricht `$P`, der K64 prüft Grenzen aus `car_config.h`, nimmt sie nur im Stand und bestätigt sie). Potis frei belegbar über die Kamera-Werte, DIP4 = Potis an/aus, MOTORTEST wird MESSFAHRT, LENKTEST bleibt vorerst. Siehe Verlauf 19.12.
 - [ ] 3.0 bauen, zuerst am PC: Kantenbild, Kantensuche, Mittelpunkte und Bogen, Gedächtnis mit Bewegung, Not-Halt mit Grund, Kreuzungen (Knick, aus der Kurve), Zeichnung und Statuszeile.
 - [ ] Prüfstand und Betrachter für 3.0, Vergleich mit 1.0 und `v2.0.0-alpha.12`.
 - [ ] Simulation an 3.0 anschließen; danach den `kreuztest` der K64-Tests auf 3.0 umstellen und den Kamera-Teil der K64-Anleitung (Abschnitt 9) neu schreiben.
 - [ ] Aus den Aufnahmen für die Simulation messen: Tempo je Gaswert, Drehrate je Servowert, Verzögerungen.
-- [ ] Messfahrten, sobald eine Strecke da ist: 3 m gerade mit festem Gaswert stoppen; Kreis mit festem Servowert.
+- [ ] Messfahrten (Strecke ist jetzt da, s. Verlauf 19.12.): gerade mit festem Gaswert stoppen; Kreis mit festem Servowert.
+- [ ] Aufnahmen auf der offiziellen Strecke, vor allem aus der Kurve in die Kreuzung (1.0 in LENKTEST schieben, Aufnahme an), dazu ein Foto oder eine Skizze der Strecke für die Simulation.
 - [ ] Kamerahöhe auf ca. ½ cm bestimmen (`PC/Kalibrierung/LIESMICH.md`).
 - [ ] Lenkeinschlag links bei 1740 µs nachmessen; Lenkspiel finden und verringern.
 - [ ] Gyro U27 nutzen (vorher Pins im Schaltplan nachsehen, Dylan).
@@ -62,4 +64,5 @@
 
 ## 6. Verlauf
 
+- **19.12.2026: Offizielle Strecke zu Hause, Idee „Werte von der Kamera“.** Dylan hat einen offiziellen Streckenabschnitt zu Hause: eine unvollständige Acht (4 von 12 Kurventeilen fehlen), genug zum Testen. Idee Dylan: Die Kamera schickt dem K64 nach dem Verbindungsaufbau Einstellwerte (Kp, Kd usw.), damit man seltener flashen muss. Außerdem die DIP-Betriebsarten und Potis neu überlegen (LENKTEST und einfacher Gastest später kaum noch nötig). Vorschlag Claude: ja, mit Regeln: Grenzen und Not-Stopp bleiben in der Firmware, Übernahme nur im Stand, der K64 bestätigt, ohne Kamera-Werte gilt `car_config.h`. Entscheidung offen.
 - **18.12.2026 abends: Neuanfang als 3.0.** Ein anderes Team hat uns sein Sobel-Modul gegeben. Dylan hat seinen Weg beschrieben (Kanten → Mittelpunkte → Bogen), wir haben ihn an vier Bildern skizziert und die Punkte in Abschnitt 3 besprochen. Das alte Repo ist mit dem Release `archiv-2026-12-18` abgeschlossen (enthält auch den nie gefahrenen Entwurf 2.1). Auf dem Branch `v3.0` neue Ordnerstruktur und diese neuen, kurzen Notizen, noch ohne neuen Code. Verschoben, sonst unverändert: Simulation nach `PC/Simulation/` (nur Pfade angepasst; ohne Kamera-Programm meldet sie das klar), Kalibrierung nach `PC/Kalibrierung/`, Kamera-Werkzeuge nach `Kamera/werkzeuge/`, Teststrecke nach `Doku/Teststrecke/`. Geprüft: K64-Tests 194 ok, Kreuztest mit 1.0 aus dem Archiv gleich, Selbsttest der Simulation mit 1.0 aus dem Archiv ok (ohne Fenster).
