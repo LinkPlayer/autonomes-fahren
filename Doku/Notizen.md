@@ -58,8 +58,10 @@
 - [x] Aufbau angesehen und nach `main` gemergt (Dylan, PR #20, 18.12. abends).
 - [x] Zusammenfassung vom 19.12. gelesen (Dylan), Rückfragen beantwortet (Verlauf 19.12. (2)).
 - [ ] **Dylan:** Reihenfolge 3.0 bestätigen (Abschnitt 3), dann geht es los.
-- [ ] `sobel.mpy` selbst bauen: Dylan oder ein Teamkollege per WSL (Verlauf 19.12. (2)) oder Claude, wenn Paket-Installationen erlaubt sind. Im geteilten Paket ist nur der Quelltext. Ohne das Modul rechnet unser Nachbau (gleiches Ergebnis, langsamer).
-- [ ] Vergleich Kantenbild (Abschnitt 3): Tempo auf der Kamera (Messskript), Ergebnis auf dem Prüfstand. Dazu die Kantenzahl testen (z. B. 15 / 30 / 60).
+- [x] `sobel.mpy` selbst gebaut (Claude, 19.12., `PC/Pruefstand/sobel_bauen.sh`) und geprüft (Verlauf 19.12. (3)). Die Datei ging an Dylan, nicht ins Repo.
+- [ ] **Dylan:** `Kamera/werkzeuge/kanten_tempo.py` auf der Kamera laufen lassen (Anleitung oben in der Datei) und die Ausgabe schicken.
+- [ ] **Dylan:** offizielle Teile nachmessen (Länge der Geraden, Radien der Kurve innen/außen an der Linie, Kreuzungsteil, Linienbreite, Spurbreite zwischen den Linien). Damit baut die Simulation die Strecken genau nach.
+- [ ] Vergleich Kantenbild (Abschnitt 3): Tempo auf der Kamera (Messskript ist fertig, wartet auf Dylans Lauf), Ergebnis auf dem Prüfstand (kommt mit der Kantensuche). Dazu die Kantenzahl testen (z. B. 15 / 30 / 60).
 - [ ] 3.0 bauen nach der Reihenfolge in Abschnitt 3: Kantenbild, Kantensuche, Mittelpunkte und Bogen, Gedächtnis mit Bewegung, Not-Halt mit Grund, Kreuzungen (Knick, aus der Kurve), Zeichnung und Statuszeile.
 - [ ] Prüfstand und Betrachter für 3.0, Vergleich mit 1.0 und `v2.0.0-alpha.12`.
 - [ ] Simulation an 3.0 anschließen; danach den `kreuztest` der K64-Tests auf 3.0 umstellen und den Kamera-Teil der K64-Anleitung (Abschnitt 9) neu schreiben.
@@ -76,6 +78,13 @@
 
 ## 6. Verlauf
 
+- **19.12.2026 (3): `sobel.mpy` selbst gebaut, Kantenbild 3.0 und Messskript.**
+  - Dylan hat für Claudes Code den Netzwerkzugriff erlaubt (Paket-Installationen gehen jetzt). Dylan: Die Puzzle-Teile sind offizielle Wettbewerbsteile, die Maße stimmen.
+  - `sobel.mpy` aus dem Quelltext des Teams gebaut: `arm-none-eabi-gcc` 13.2 (Ubuntu), MicroPython v1.28.0 (mpy 6.3), `ARCH=armv7emsp` wie beim Team (SHA-256 `04a3040b…e287`, 1763 Byte). Vorher den Quelltext gelesen: nur die Sobel-Rechnung, Histogramm, Schwelle und Bit-Packen, mit Prüfung der Puffergrößen. Mit `PC/Pruefstand/sobel_bauen.sh` kommt dieselbe Datei heraus.
+  - Neu in `Kamera/`: `kantenbild.py` (Sobel in den Suchzeilen: `sobel.mpy` Zeile für Zeile oder am Stück, unser Viper-Nachbau, numpy am PC, Python; Probe beim Start), `viper.py` (Viper mit Ersatz und Startmeldung), `einstellungen.py` (Viper-Schalter, Sobel-Schwelle 200 und -Weg). Messskript `werkzeuge/kanten_tempo.py`.
+  - `PC/Pruefstand/test_kantenbild.py` BESTANDEN: Python und numpy gegen eine einfache 3×3-Rechnung (künstliche und 4 echte Bilder); MicroPython 1.28 und 1.26.1 am PC (Viper, Python, `sobel.mpy` x64); MicroPython 1.28 im nachgebildeten Cortex-M7 (qemu `mps2-an500`) mit der ARM-`sobel.mpy` und Viper in 32 Bit; `mpy-cross -march=armv7emsp`. Das Messskript läuft im nachgebildeten Cortex-M7 fehlerfrei durch (Zeiten dort sagen nichts).
+  - Aufgefallen: Die x64-Fassung von `sobel.mpy` mit `-O2` stürzt am PC beim Laden ab, mit `-Os` geht sie. Die ARM-Fassung (`-O2`, wie beim Team) läuft im nachgebildeten Cortex-M7.
+  - 1.0 hat übrigens 97 Zeilen abgesucht (jede 2. Zeile von 230 bis 36). Die Suche selbst (Viper) war billig (6–10 % der Rechenzeit), teuer war die Weiterverarbeitung in Python.
 - **19.12.2026 (2): Rückfragen von Dylan, Foto der Strecke.**
   - Kantenzahl: Die 30 waren nur ein Vorschlag. Einstellbar machen und auf dem Prüfstand testen; mehr, wenn es zuverlässiger wird und die Bildrate reicht.
   - Sobel: nicht einfach übernehmen, weil ein anderes Team es empfiehlt. Vergleich wie in Abschnitt 3.

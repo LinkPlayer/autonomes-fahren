@@ -2,7 +2,7 @@
 
 Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64. Das Protokoll bleibt wie bisher: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 18.12.2026: noch kein Code.** Hier steht der Plan, damit wir ihn vorher zusammen ansehen können.
+**Stand 19.12.2026:** Es gibt das Kantenbild (`kantenbild.py` mit `viper.py` und `einstellungen.py`) und ein Messskript dafür (`werkzeuge/kanten_tempo.py`). Der Rest ist noch Plan.
 
 ## Ablauf pro Bild (Dylans Weg)
 
@@ -46,8 +46,9 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 | Datei | Inhalt | Grundlage |
 |---|---|---|
 | `main.py` | Kamera starten, Schleife, UART (`$L` senden, `$S` lesen, neu: K64-Werte mit `$P` schicken und prüfen), LEDs, Aufnahme | `main_v2.py` aus dem Entwurf 2.1 |
-| `einstellungen.py` | alle Einstellwerte der Kamera an einer Stelle, dazu die Werte für den K64 (Kp, Kd, Glättung, Gas, was die Potis verstellen; siehe `Doku/Notizen.md`, 19.12.) | neu |
-| `kantenbild.py` | Kantenbild im Band: Sobel (`sobel.mpy` oder Nachbau), für den Vergleich umschaltbar auf die bisherige Kantensuche | `kantenbild.py` aus dem Entwurf 2.1 |
+| `einstellungen.py` | alle Einstellwerte der Kamera an einer Stelle, dazu die Werte für den K64 (Kp, Kd, Glättung, Gas, was die Potis verstellen; siehe `Doku/Notizen.md`, 19.12.) | **angefangen**: Viper-Schalter, Sobel-Schwelle und -Weg |
+| `viper.py` | Viper-Funktionen übersetzen, mit Ersatz in Python und Startmeldung | **da** (19.12.) |
+| `kantenbild.py` | Kantenbild in den Suchzeilen: Sobel mit `sobel.mpy` (Zeile für Zeile oder am Stück) oder unserem Nachbau (Viper), alle Bit für Bit gleich; später für den Vergleich umschaltbar auf die bisherige Kantensuche | **da** (19.12.), aus dem Entwurf 2.1 |
 | `kanten.py` | Kanten suchen mit und ohne Gedächtnis, Linien verfolgen, Knicke finden | `kantensuche.py` aus dem Entwurf 2.1, teils neu |
 | `boden.py`, `geometrie_tabelle.py` | Bildpunkt → Boden in mm | aus 2.0; die Tabelle wird aus `PC/Kalibrierung/kamera_auto.json` erzeugt |
 | `bogen.py` | Mittelpunkte, Bogen, Gedächtnis mit Bewegung, Prüfungen, Zielpunkte | neu (Skizze vom 18.12.) |
@@ -77,3 +78,4 @@ Kleine Skripte für die OpenMV IDE, unverändert aus der Zeit vor 3.0:
 | `uart_diagnose.py` | Fehlersuche, wenn die UART-Verbindung nicht geht |
 | `uart_schleife.py` | Test nur mit der Kamera (P4 mit P5 verbinden) |
 | `viper_test.py` | Firmware-Version, Viper, Zeit pro Bild |
+| `kanten_tempo.py` | Tempo des Kantenbilds auf der Kamera: `sobel.mpy`, unser Viper-Nachbau, Python und die 1.0-Kantensuche bei 15, 30 und 60 Suchzeilen. Braucht `kantenbild.py`, `viper.py`, `einstellungen.py` und, wenn vorhanden, `sobel.mpy` auf der Kamera |
