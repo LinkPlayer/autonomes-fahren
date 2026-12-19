@@ -44,8 +44,8 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 
 | Datei | Inhalt | Grundlage |
 |---|---|---|
-| `main.py` | Kamera starten, Schleife, UART, LEDs, Aufnahme | `main_v2.py` aus dem Entwurf 2.1 |
-| `einstellungen.py` | alle Einstellwerte der Kamera an einer Stelle | neu |
+| `main.py` | Kamera starten, Schleife, UART (`$L` senden, `$S` lesen, neu: K64-Werte mit `$P` schicken und prüfen), LEDs, Aufnahme | `main_v2.py` aus dem Entwurf 2.1 |
+| `einstellungen.py` | alle Einstellwerte der Kamera an einer Stelle, dazu die Werte für den K64 (Kp, Kd, Glättung, Gas, was die Potis verstellen; siehe `Doku/Notizen.md`, 19.12.) | neu |
 | `kantenbild.py` | Sobel-Band (`sobel.mpy` oder Nachbau) | `kantenbild.py` aus dem Entwurf 2.1 |
 | `kanten.py` | Kanten suchen mit und ohne Gedächtnis, Linien verfolgen, Knicke finden | `kantensuche.py` aus dem Entwurf 2.1, teils neu |
 | `boden.py`, `geometrie_tabelle.py` | Bildpunkt → Boden in mm | aus 2.0; die Tabelle wird aus `PC/Kalibrierung/kamera_auto.json` erzeugt |
