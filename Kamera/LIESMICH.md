@@ -1,14 +1,22 @@
 # Kamera-Programm 3.0
 
-Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64. Das Protokoll bleibt wie bisher: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
+Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 19.12.2026:** Es gibt das Kantenbild (`kantenbild.py` mit `viper.py` und `einstellungen.py`) und ein Messskript dafür (`werkzeuge/kanten_tempo.py`). Der Rest ist noch Plan.
+**Stand 19.12.2026 abends:** Das Programm ist am PC fertig und geprüft (Prüfstand mit allen Aufnahmen, Simulation mit Wahrheit, Test mit der echten K64-Logik), aber **noch nie auf der Kamera gelaufen**. Erster Test: siehe „So kommt es auf die Kamera“ unten. Braucht die K64-Firmware 3.0 (Protokoll Version 2); mit der alten Firmware sendet die Kamera das alte Format und keine Werte.
+
+## So kommt es auf die Kamera
+
+1. Alle `.py`-Dateien aus `Kamera/` (ohne `werkzeuge/`) und `sobel.mpy` (nicht im Repo) in denselben Ordner auf die Kamera kopieren. Steckt eine SD-Karte, auf die Karte.
+2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`).
+3. Erst ohne Auto in der OpenMV IDE starten: Im Terminal stehen Version, Profil, der Weg fürs Kantenbild (`sobel.mpy` oder `viper`), jede Sekunde Bilder/s, wie viele Bilder ok waren und die Gründe der anderen, alle 50 Bilder die Rechenzeit. Im Bild: weiße Kreuze auf den Kanten, schwarze Kreise = Mittelpunkte, schwarze Linie = Weg der Spurmitte (grau = Gedächtnis), große Kreuze = Zielpunkte, weißer Kreis = Ecke einer Kreuzung, oben eine Statuszeile.
+4. Dann mit dem K64 (Firmware 3.0) in LENKTEST schieben: Die Statuszeile zeigt `LENKTEST bereit | Werte 12/12`, sobald der K64 die Werte übernommen hat. Im RTT-Log des K64 steht jeder Wert (`Kamera-Wert KP = 130 …`).
+5. Läuft das, als `main.py` auf der Karte lassen; die Kamera startet dann ohne PC.
 
 ## Ablauf pro Bild (Dylans Weg)
 
 1. **Bild** in Graustufen, 320 × 240.
-2. **Kantenbild** mit Sobel, nur in einem Band von ca. 15–17 Zeilen. Ob das Modul `sobel.mpy` eines anderen Teams oder unser eigener Nachbau rechnet (Bit für Bit dasselbe), entscheidet ein Vergleich auf der Kamera. Außerdem vergleichen wir Sobel mit unserer bisherigen Kantensuche (Helligkeitssprünge entlang einer Linie wie in 1.0 und 2.0), siehe `Doku/Notizen.md`.
-3. **Kanten suchen** (Zahl einstellbar, Start ca. 30; mehr, wenn der Prüfstand zeigt, dass es hilft und die Bildrate reicht):
+2. **Kantenbild** mit Sobel, nur in den Suchzeilen. Standard ist das Modul `sobel.mpy` eines anderen Teams (Dylan 19.12.), Zeile für Zeile aufgerufen; fehlt es, rechnet unser Viper-Nachbau Bit für Bit dasselbe, nur langsamer.
+3. **Kanten suchen** in 30 Suchzeilen von 230 bis 36 (`ZEILEN_ANZAHL`, je Zeile eine Kante links und rechts):
    - mit Gedächtnis: nur in Fenstern um die gemerkten Randlinien;
    - ohne Gedächtnis (Start, Spur verloren): von der Mitte nach außen; die Seite zur Spur muss heller sein.
 4. **Auf den Boden umrechnen:** jede Kante in mm vor dem Auto (Tabelle aus [`../PC/Kalibrierung/`](../PC/Kalibrierung/)).
@@ -17,20 +25,20 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 7. **Prüfen.** Passt etwas nicht, ist das Bild „ungültig“, **immer mit Grund** (siehe Einblick):
    - genug Punkte, Bogen möglich, Auto nicht neben der Spur oder neben der Strecke;
    - die Kanten passen zu den Regeln: gleiche Spurbreite, Kurven nicht enger als erlaubt, eine Randlinie knickt nicht;
-   - **Not-Halt:** Gibt es ca. 40–50 cm lang keine passenden Kanten, wird es „ungültig“. Der K64 hält dann nach 300 ms an.
-8. **Zielpunkte** 26 / 39 / 60 cm von der Hinterachse auf dem Bogen → `$L` mit nah / mitte / fern in Promille der halben Spurbreite.
+   - **Not-Halt:** Gibt es 45 cm lang (`NOTHALT_MM`) oder 1 s lang keine passenden Kanten, wird es „ungültig“. Der K64 hält dann nach 300 ms an.
+8. **Zielpunkte** 26 / 39 / 60 cm von der Hinterachse auf dem Weg der Spurmitte (Bogen, davor und dahinter gerade) → `$L` mit nah / mitte / fern in Promille der halben Spurbreite, dazu die Krümmung des Bogens fürs Kurventempo.
 
 ## Gedächtnis und Bewegung
 
-- Die Mittelpunkte des letzten Bogens bleiben gemerkt und werden in jedem Bild benutzt.
-- Jedes Bild werden sie um die Bewegung des Autos zurückgeschoben: der Weg aus dem angenommenen Tempo, die Drehung aus dem Lenkwinkel im `$S`-Status des K64. Ohne das blieben die Zielpunkte gleich, der K64 lenkte gleich weiter, und das Auto führe einen Kreis.
-- Hinter dem letzten sicheren Punkt geht es gerade weiter (Tangente).
+- Gemerkt wird der Weg der Spurmitte des letzten gültigen Bildes (Punkte alle 5 cm bis 1,6 m). Im nächsten Bild sucht die Kamera die Kanten nur in Fenstern um die vorhergesagten Randlinien (±7 cm); findet sie dort nichts Brauchbares, sucht sie wie beim Start.
+- Jedes Bild wird der Weg um die Bewegung des Autos zurückgeschoben: der Weg aus dem Gas-Puls, die Drehung aus dem Servo-Puls im `$S`-Status des K64 (beides als Tabelle in `einstellungen.py`, aus den Aufnahmen gemessen). Ohne das blieben die Zielpunkte gleich, der K64 lenkte gleich weiter, und das Auto führe einen Kreis.
+- Vor und hinter dem gesehenen Stück geht es gerade weiter (Tangente).
 
 ## Kreuzungen
 
 - Ein scharfer Knick in einer Randlinie heißt: Die Linie endet (Kreuzung oder Seitenarm). Laut Regelwerk gibt es Kreuzungen mit 45° und 90°. Kanten hinter dem Knick zählen nicht.
 - Der Bogen geht nur bis zum Knick. Danach geht es gerade weiter, in Richtung der Tangente am Knick. Das gilt auch, wenn das Auto **aus einer Kurve in die Kreuzung** fährt (z. B. in der Acht). Das ist unser wichtigster Testfall.
-- Gegenprobe: Die Ecken auf der anderen Seite der Kreuzung liegen auf dieser Geraden, ungefähr eine Spurbreite weiter.
+- Gegenprobe (noch nicht gebaut): Die Ecken auf der anderen Seite der Kreuzung liegen auf dieser Geraden, ungefähr eine Spurbreite weiter.
 - Auf der offiziellen Strecke kommt man oft direkt aus einer engen Schleife (Innenradius ca. 20 cm) in die Kreuzung. Die Innenlinie der Schleife endet dann in einer Spitze an der Kreuzung (der „Tropfen“ in den Bildern).
 - Die Striche der Start-/Ziellinie liegen quer in der Spurmitte. Sie dürfen nicht als Randlinie zählen (zu breit, Mittelpunkt weit neben den anderen, mit Gedächtnis außerhalb der Fenster).
 - Später vielleicht ein Kreuzungs-Bit an den K64 (Protokoll nur zusammen mit `Schnittstelle_Kamera_K64.md` ändern).
@@ -41,19 +49,22 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 - **Terminal:** Grund für jedes „ungültig“, Rechenzeit.
 - **Aufnahme auf der SD-Karte:** Bilder und `bilder.csv` mit dem Grund, damit der Betrachter am PC ([`../PC/Betrachter/`](../PC/Betrachter/)) alles zeigen kann.
 
-## Geplante Dateien
+## Dateien
 
-| Datei | Inhalt | Grundlage |
-|---|---|---|
-| `main.py` | Kamera starten, Schleife, UART (`$L` senden, `$S` lesen, neu: K64-Werte mit `$P` schicken und prüfen), LEDs, Aufnahme | `main_v2.py` aus dem Entwurf 2.1 |
-| `einstellungen.py` | alle Einstellwerte der Kamera an einer Stelle, dazu die Werte für den K64 (Kp, Kd, Glättung, Gas, was die Potis verstellen; siehe `Doku/Notizen.md`, 19.12.) | **angefangen**: Viper-Schalter, Sobel-Schwelle und -Weg |
-| `viper.py` | Viper-Funktionen übersetzen, mit Ersatz in Python und Startmeldung | **da** (19.12.) |
-| `kantenbild.py` | Kantenbild in den Suchzeilen: Sobel mit `sobel.mpy` (Zeile für Zeile oder am Stück) oder unserem Nachbau (Viper), alle Bit für Bit gleich; später für den Vergleich umschaltbar auf die bisherige Kantensuche | **da** (19.12.), aus dem Entwurf 2.1 |
-| `kanten.py` | Kanten suchen mit und ohne Gedächtnis, Linien verfolgen, Knicke finden | `kantensuche.py` aus dem Entwurf 2.1, teils neu |
-| `boden.py`, `geometrie_tabelle.py` | Bildpunkt → Boden in mm | aus 2.0; die Tabelle wird aus `PC/Kalibrierung/kamera_auto.json` erzeugt |
-| `bogen.py` | Mittelpunkte, Bogen, Gedächtnis mit Bewegung, Prüfungen, Zielpunkte | neu (Skizze vom 18.12.) |
+| Datei | Inhalt |
+|---|---|
+| `main.py` | Kamera starten, Schleife, UART, LEDs, Aufnahme auf die SD-Karte, Zeichnen in der IDE |
+| `kamera_app.py` | alles ohne Hardware: ein Bild auswerten, mit dem K64 reden (`$S`, `$P`, `$Q`), Statuszeile, Zeichnung. Benutzen auch die PC-Tests |
+| `einstellungen.py` | alle Einstellwerte: Profile für den K64, Aufnahme, Anzeige, Auswertung |
+| `protokoll.py` | Nachrichten an den K64 bauen und seine lesen (`Schnittstelle_Kamera_K64.md`, Version 2) |
+| `spur.py` | ein Bild auswerten: Kantenbild → Kanten → Bogen, Gedächtnis mit Bewegung, Not-Halt |
+| `kantenbild.py` | Kantenbild (Sobel) in den Suchzeilen: `sobel.mpy` oder unser Viper-Nachbau, Bit für Bit gleich |
+| `kanten.py` | Kanten suchen: Startsuche wie 1.0, mit Gedächtnis in Fenstern (Viper mit Probe) |
+| `bogen.py` | Kette je Randlinie, Knick (Kreuzung), Mittelpunkte, Kreisbogen, Weg der Spurmitte, Zielpunkte, Gründe |
+| `boden.py`, `kamera_geometrie.py` | Bildpunkt ↔ Boden in mm. `kamera_geometrie.py` wird aus `PC/Kalibrierung/kamera_auto.json` erzeugt (`PC/Kalibrierung/geometrie_erzeugen.py`), nicht von Hand ändern |
+| `viper.py` | Viper-Funktionen übersetzen, mit Ersatz in Python und Startmeldung |
 
-„Grundlage“ heißt: Die Datei liegt im Release `archiv-2026-12-18` (Ordner `Version2/entwurf_2.1_modell/` bzw. `Version2/kamera/`). Wir übernehmen nur, was wir brauchen, und prüfen es neu.
+Teile stammen aus 1.0 und dem nie gefahrenen Entwurf 2.1 (Release `archiv-2026-12-18`), alles ist neu geprüft.
 
 Nicht ins Repo: `sobel.mpy` und der Quelltext des anderen Teams (stehen in `.gitignore`).
 

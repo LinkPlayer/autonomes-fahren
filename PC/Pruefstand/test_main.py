@@ -1,0 +1,285 @@
+"""Test von Kamera/main.py am PC: die echte Hauptschleife der Kamera mit Ersatz-Kamera und Ersatz-UART, verbunden mit
+dem echten K64 (Firmware-Logik aus der Simulation, PC/Simulation/k64lib, so eingestellt wie auf dem Auto).
+
+Geprueft wird der ganze Ablauf zwischen Kamera und K64:
+  - der K64 meldet sich ($S mit dem Feld "werte") -> die Kamera schickt ihr Profil ($P) -> der K64 uebernimmt es
+    ($Q, Log "Kamera-Wert ...") -> die Kamera zeigt "Werte 12/12"
+  - $L mit Kruemmung kommt beim K64 ohne Formatfehler an
+  - FAHREN: Start mit SW1, Gas aus dem Profil mit Kurventempo; Not-Stopp, wenn die Kamera verstummt
+  - Zeichnen fuer die IDE: alle Positionen als Tupel (Firmware 5), keine Ausnahme
+
+Bilder: aus der Simulation gerendert (Fahrt ueber die Acht, Kamera wie am Auto) oder mit --fahrt aus einer Aufnahme.
+
+    python PC/Pruefstand/test_main.py
+    python PC/Pruefstand/test_main.py --fahrt ..\\Fahrten\\auto_1812_004 --profil schneller --sekunden 20
+"""
+import argparse
+import math
+import os
+import sys
+import time as _zeit
+import types
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HIER, "..", ".."))
+for _p in (os.path.join(REPO, "Kamera"), os.path.join(REPO, "PC", "Simulation"), HIER):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+BILD_MS = 21          # ca. 47 Bilder/s wie die Kamera
+
+
+class Ende(Exception):
+    """Genug Bilder: beendet main.run()."""
+
+
+class Fehler:
+    liste = []
+
+
+def _tupel(pos, n, wer):
+    if not isinstance(pos, tuple) or len(pos) != n or not all(isinstance(v, int) for v in pos):
+        Fehler.liste.append("%s: Position %r ist kein Tupel aus %d ganzen Zahlen (Firmware 5)" % (wer, pos, n))
+
+
+class ErsatzBild:
+    zeichnungen = 0
+
+    def __init__(self, a):
+        self.a = a
+
+    def width(self):
+        return 320
+
+    def height(self):
+        return 240
+
+    def bytearray(self):
+        return bytearray(self.a.tobytes())
+
+    def draw_cross(self, pos, **k):
+        _tupel(pos, 2, "draw_cross")
+        ErsatzBild.zeichnungen += 1
+
+    def draw_circle(self, pos, **k):
+        _tupel(pos, 3, "draw_circle")
+        ErsatzBild.zeichnungen += 1
+
+    def draw_line(self, pos, **k):
+        _tupel(pos, 4, "draw_line")
+        ErsatzBild.zeichnungen += 1
+
+    def draw_rectangle(self, pos, **k):
+        _tupel(pos, 4, "draw_rectangle")
+
+    def draw_string(self, pos, text, **k):
+        _tupel(pos, 2, "draw_string")
+        if not isinstance(text, str):
+            Fehler.liste.append("draw_string: Text ist kein str")
+
+    def save(self, *a, **k):
+        pass
+
+
+class Welt:
+    """Uhr, Bilder, K64 und die Leitung dazwischen."""
+
+    def __init__(self, bilder, k64, bed, sw1_ab_ms, verstummen_ab_ms):
+        self.bilder = bilder
+        self.k64 = k64
+        self.bed = bed
+        self.jetzt = 0
+        self.t_k64 = 0
+        self.rx = b""                 # K64 -> Kamera
+        self.n = 0
+        self.sw1_ab = sw1_ab_ms
+        self.verstummen_ab = verstummen_ab_ms
+        self.verlauf = []             # (ms, run, esc_us, servo_us) des K64
+        self.log = []
+
+    def _k64_bis(self, t):
+        while self.t_k64 + 10 <= t:
+            self.t_k64 += 10
+            self.bed.sw1 = self.sw1_ab <= self.t_k64 < self.sw1_ab + 60
+            o = self.k64.tick(self.t_k64, self.bed)
+            self.verlauf.append((self.t_k64, o["run"], o["esc_us"], o["servo_us"], o["n_bad_fmt"], o["n_ok"]))
+            self.rx += self.k64.take_tx()
+            self.log += self.k64.take_log()
+
+    def schnappschuss(self, time=None):
+        if self.n >= len(self.bilder):
+            raise Ende()
+        self.jetzt += BILD_MS
+        self._k64_bis(self.jetzt)
+        b = ErsatzBild(self.bilder[self.n])
+        self.n += 1
+        return b
+
+    def schreiben(self, s):
+        if self.jetzt < self.verstummen_ab:
+            self.k64.rx(s.encode() if isinstance(s, str) else s, self.jetzt)
+
+
+def module_einsetzen(welt):
+    """Ersatz fuer csi, machine, omv, pyb; Uhr fuer main.py."""
+    csi = types.ModuleType("csi")
+    csi.GRAYSCALE, csi.QVGA = 1, 2
+
+    class CSI:
+        def reset(self):
+            pass
+
+        def pixformat(self, f):
+            pass
+
+        def framesize(self, f):
+            pass
+
+        def vflip(self, v):
+            pass
+
+        def hmirror(self, v):
+            pass
+
+        def snapshot(self, time=None):
+            return welt.schnappschuss()
+    csi.CSI = CSI
+    machine = types.ModuleType("machine")
+
+    class UART:
+        def __init__(self, nr, baud=115200):
+            pass
+
+        def init(self, *a, **k):
+            pass
+
+        def any(self):
+            return len(welt.rx)
+
+        def read(self, n):
+            d, welt.rx = welt.rx[:n], welt.rx[n:]
+            return d
+
+        def write(self, s):
+            welt.schreiben(s)
+            return len(s)
+
+    class LED:
+        def __init__(self, name):
+            pass
+
+        def on(self):
+            pass
+
+        def off(self):
+            pass
+    machine.UART, machine.LED = UART, LED
+    omv = types.ModuleType("omv")
+    omv.debug_mode = lambda: True
+    omv.version_string = lambda: "5.0.1 (Test)"
+    sys.modules.update({"csi": csi, "machine": machine, "omv": omv})
+
+    uhr = types.SimpleNamespace()
+    uhr.ticks_ms = lambda: welt.jetzt
+    uhr.ticks_us = lambda: int(_zeit.perf_counter() * 1e6)
+    uhr.ticks_diff = lambda a, b: a - b
+    uhr.ticks_add = lambda a, b: a + b
+    uhr.sleep_ms = lambda ms: None
+    return uhr
+
+
+def bilder_simulation(sekunden, strecke="acht", v=400.0):
+    """Gerenderte Bilder einer Fahrt ueber die Strecke (Mittellinie mit leichtem Pendeln), Kamera wie am Auto."""
+    from nxpsim.kamera_modell import KameraModell
+    from nxpsim.render import KameraRenderer, Licht
+    from nxpsim.strecke import Strecke
+    km = KameraModell.aus_kalibrierung(os.path.join(REPO, "PC", "Kalibrierung", "kamera_auto.json"))
+    st = Strecke.vorlage(strecke)
+    rd = KameraRenderer(km, st.welt(seed=3), Licht())
+    s0 = getattr(st, "start_s_mm", 0.0) or 0.0
+    out = []
+    n = int(sekunden * 1000 / BILD_MS)
+    for i in range(n):
+        s = s0 + i * v * BILD_MS / 1000.0
+        X, Y, p = st.punkt(s)
+        e = 50.0 * math.sin(2 * math.pi * s / 2500.0)
+        de = 50.0 * 2 * math.pi / 2500.0 * math.cos(2 * math.pi * s / 2500.0)
+        out.append(rd.render((X + e * math.sin(p), Y - e * math.cos(p), p - math.atan(de))))
+    return out
+
+
+def bilder_aufnahme(ordner, sekunden):
+    import pruefe
+    a = pruefe.Aufnahme(ordner)
+    n = min(a.n, int(sekunden * 1000 / BILD_MS))
+    return [a.bild(i) for i in range(n)]
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Kamera/main.py mit dem echten K64 am PC testen")
+    ap.add_argument("--fahrt", help="Aufnahme statt gerenderter Bilder")
+    ap.add_argument("--profil", default="schneller", help="Profil aus einstellungen.py (Standard: schneller)")
+    ap.add_argument("--sekunden", type=float, default=12.0)
+    a = ap.parse_args()
+
+    from nxpsim.k64 import K64, Bedienung
+    import einstellungen as E
+    E.PROFIL = a.profil
+    E.MELDEN = True
+    print("Bilder %s ..." % ("aus " + a.fahrt if a.fahrt else "aus der Simulation (Acht)"))
+    bilder = bilder_aufnahme(a.fahrt, a.sekunden) if a.fahrt else bilder_simulation(a.sekunden)
+    k64 = K64(0)
+    k64.set_poti_lenkung(True)
+    bed = Bedienung(dip=[True, False, False, False], pot1=0.5, pot2=0.5)    # FAHREN, Motor frei, Potis aus
+    verstummen = len(bilder) * BILD_MS - 1500             # die letzten 1,5 s schickt die Kamera nichts mehr
+    welt = Welt(bilder, k64, bed, sw1_ab_ms=4000, verstummen_ab_ms=verstummen)
+    uhr = module_einsetzen(welt)
+    import main as kamera_main
+    kamera_main.time = uhr
+    t0 = _zeit.perf_counter()
+    try:
+        kamera_main.run()
+    except Ende:
+        pass
+    dauer = _zeit.perf_counter() - t0
+
+    werte = E.PROFILE[a.profil]
+    ok = []
+
+    def pruefe(bed_, text):
+        ok.append((bool(bed_), text))
+        print("%s %s" % ("ok    " if bed_ else "FEHLER", text))
+
+    print()
+    print("%d Bilder in %.1f s am PC, %d Zeichnungen" % (welt.n, dauer, ErsatzBild.zeichnungen))
+    uebernommen = [z for z in welt.log if "Kamera-Wert" in z and "abgelehnt" not in z and "nicht" not in z]
+    pruefe(any("Kamera-Wert KP = %d" % werte["KP"] in z for z in welt.log) or werte["KP"] == 200,
+           "K64 hat KP aus dem Profil uebernommen")
+    pruefe(not any("abgelehnt" in z or "unbekannt" in z for z in welt.log), "K64 hat keinen Wert abgelehnt")
+    pruefe(len(uebernommen) >= 1, "Log des K64 zeigt die Kamera-Werte (%d Zeilen)" % len(uebernommen))
+    letzte = welt.verlauf[-1]
+    pruefe(letzte[4] == 0, "keine Formatfehler beim K64 (7 Felder in $L werden verstanden)")
+    pruefe(letzte[5] > welt.n * 0.8, "K64 hat %d Nachrichten bekommen" % letzte[5])
+    faehrt = [v for v in welt.verlauf if v[1] == 3]
+    pruefe(len(faehrt) > 100, "K64 ist gefahren (%d Takte FAEHRT)" % len(faehrt))
+    if faehrt:
+        esc = sorted(set(v[2] for v in faehrt))
+        print("       Gas beim Fahren (us): %d .. %d" % (esc[0], esc[-1]))
+        pruefe(esc[-1] <= 1000 + werte["GAS"], "Gas nie ueber GAS = %d" % werte["GAS"])
+        if werte["GASK"] < werte["GAS"] and not a.fahrt:
+            pruefe(esc[0] < 1000 + werte["GAS"], "Kurventempo: in Kurven weniger Gas")
+    stopp = [v for v in welt.verlauf if v[0] > verstummen and v[1] != 3]
+    pruefe(len(stopp) > 0 and stopp[0][0] - verstummen <= 200, "Not-Stopp, nachdem die Kamera verstummt ist")
+    pruefe(ErsatzBild.zeichnungen > 0, "fuer die IDE gezeichnet")
+    for f in Fehler.liste[:5]:
+        pruefe(False, f)
+    print("\nLetzte Zeilen im Log des K64:")
+    for z in welt.log[-6:]:
+        print("   ", z)
+    n_fehler = sum(1 for b, _ in ok if not b)
+    print("\n%d Pruefungen ok, %d Fehler" % (len(ok) - n_fehler, n_fehler))
+    return 1 if n_fehler else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

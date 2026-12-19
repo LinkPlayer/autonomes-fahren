@@ -20,6 +20,8 @@ Rechnet das Kamera-Programm 3.0 am PC nach, mit demselben Code wie auf der Kamer
   4. mit `mpy-cross -march=armv7emsp`: Die Viper-Teile lassen sich für den Prozessor der Kamera übersetzen.
 
   Dazu jedes Mal die 1.0-Kantensuche aus `Kamera/werkzeuge/kanten_tempo.py` (Viper gegen Python). Ohne Angaben läuft nur Teil 1. Beispiel mit allem steht oben in der Datei.
+- **`test_main.py`:** startet die echte `Kamera/main.py` am PC, mit Ersatz-Kamera und Ersatz-UART, verbunden mit dem echten K64 (Firmware-Logik aus `PC/Simulation/k64lib`, eingestellt wie am Auto). Prüft den ganzen Ablauf: Der K64 meldet sich, die Kamera schickt ihr Profil (`$P`), der K64 übernimmt es (`$Q`, Log), `$L` mit Krümmung kommt ohne Formatfehler an, FAHREN mit SW1 und Kurventempo, Not-Stopp, wenn die Kamera verstummt, Zeichnen mit Tupeln (Firmware 5). Bilder aus der Simulation (Acht) oder mit `--fahrt ORDNER` aus einer Aufnahme; `--profil` wählt das Profil.
+- **`test_micropython.py`:** rechnet das ganze Kamera-Programm (`kamera_app.py`, Bild für Bild mit Gedächtnis) unter echtem MicroPython und vergleicht die `$L`-Zeilen mit normalem Python: MicroPython am PC (`--micropython`, muss genau gleich sein), im nachgebildeten Cortex-M7 mit 32-Bit-Kommazahlen wie auf der Kamera (`--qemu`, kleine Unterschiede bis `--toleranz` Promille erlaubt) und `mpy-cross -march=armv7emsp` für alle Viper-Teile. Bilder aus der Simulation (Acht, auf eine Kreuzung zu), mit `--aufnahmen` auch echte. Stand 19.12.: am PC 13 von 13 Bildern gleich, im Cortex-M7 11 von 13 gleich und die anderen höchstens 1 ‰ daneben (mit `sobel.mpy` und mit Viper).
 - **`sobel_bauen.sh`:** baut `sobel.mpy` aus dem Quelltext des anderen Teams, für die Kamera (`armv7emsp`) und für die PC-Tests (`x64`). Der Quelltext und `build_sobel/` kommen nicht ins Repo.
 
 Werkzeuge für die Tests (einmal, unter Linux oder WSL):
@@ -29,9 +31,10 @@ make -C micropython/mpy-cross
 make -C micropython/ports/unix FROZEN_MANIFEST= MICROPY_PY_FFI=0 MICROPY_PY_BTREE=0 MICROPY_PY_SSL=0 MICROPY_SSL_AXTLS=0 MICROPY_SSL_MBEDTLS=0
 sudo apt install qemu-system-arm gcc-arm-none-eabi
 make -C micropython/ports/qemu BOARD=MPS2_AN500 FROZEN_MANIFEST= MICROPY_HEAP_SIZE=1048576
+make -C micropython/ports/qemu BOARD=MPS2_AN500 BUILD=build-MPS2_AN500_f32 MICROPY_FLOAT_IMPL=float MICROPY_HEAP_SIZE=2097152 FROZEN_MANIFEST=
 pip install pyserial
 ```
-(Der größere Speicher für den nachgebildeten Cortex-M7 ist nötig, weil ein Bild 76.800 Byte groß ist.)
+(Der größere Speicher für den nachgebildeten Cortex-M7 ist nötig, weil ein Bild 76.800 Byte groß ist. Achtung: Das Board `MPS2_AN500` rechnet von sich aus mit 64-Bit-Kommazahlen; wie die Kamera mit 32 Bit nur mit `MICROPY_FLOAT_IMPL=float`, also die zweite Zeile für `test_micropython.py`. Für `test_kantenbild.py` ist das egal, dort gibt es nur ganze Zahlen.)
 
 ## Geplant
 

@@ -1,0 +1,206 @@
+"""Kamera-Programm 3.0 ohne Hardware: ein Bild auswerten, mit dem K64 reden, ins Bild malen.
+
+main.py (auf der Kamera) holt Bilder und Zeichen von der UART und ruft diese Klasse auf. Die PC-Tests (und spaeter die
+Simulation) benutzen dieselbe Klasse, so wie car_app.c beim K64.
+
+    app = KameraApp()
+    app.zeile_vom_k64(zeile)            # jede Zeile vom K64 ($S, $Q)
+    e, senden = app.bild(buf, dt_ms)    # jedes Bild: Ergebnis (bogen.Ergebnis) und Zeilen an den K64 ($L, $P)
+    app.zeichnen(img)                   # nur mit IDE
+
+Werte fuer den K64 ($P): aus dem Profil in einstellungen.py. Geschickt wird, sobald der K64 einen $S mit dem Feld
+"werte" schickt (Firmware ab 3.0), noch einmal nach einem Neustart des K64 (werte faellt auf 0), nie waehrend der
+Fahrt. Antwortet der K64 mit "nicht im Stand", schickt die Kamera den Wert spaeter noch einmal.
+"""
+import bogen
+import boden
+import einstellungen as E
+import protokoll as P
+import spur
+
+REIHENFOLGE = ("KP", "KD", "GL", "GAS", "GASK", "KRV", "WN", "WM", "WF", "P1", "P2", "MESS")
+P_JE_BILD = 2         # so viele $P-Zeilen hoechstens pro Bild (UART nicht verstopfen)
+P_NOCHMAL_MS = 1000   # keine Antwort: so lange warten, dann noch einmal schicken
+W, H = 320, 240
+
+
+class KameraApp:
+    def __init__(self, profil=None):
+        self.profil = profil or E.PROFIL
+        self.werte = dict(E.PROFILE[self.profil])
+        self.spur = spur.Spur()
+        self.uhr = 0.0            # ms seit dem Start (Summe der dt)
+        self.seq = 0
+        self.k64 = None           # letzter $S als dict (protokoll.lies_S)
+        self.k64_zeile = ""
+        self.k64_uhr = -1e9
+        self.k64_neu = False      # K64 versteht Version 2 (Kruemmung in $L, $P)
+        self.k64_werte_max = 0
+        self.antwort = {}         # name -> (wert, status) aus $Q
+        self.offen = []           # Namen, die noch geschickt werden muessen
+        self.gesendet = {}        # name -> uhr beim Schicken
+        self.meldungen = []       # Texte fuers Terminal (z. B. abgelehnte Werte), main.py holt sie ab
+        self.e = None
+        self.letzte = ""          # letzte $L-Zeile
+        self.qualitaet = 0
+        self.zaehler = {}         # Grund -> Anzahl (seit dem letzten Abholen)
+        self.n_bilder = 0
+
+    # ------------------------------------------------------------------ K64
+    def _alle_schicken(self):
+        self.offen = [n for n in REIHENFOLGE if n in self.werte]
+        self.antwort = {}
+        self.gesendet = {}
+
+    def zeile_vom_k64(self, zeile):
+        """Eine Textzeile vom K64 verarbeiten ($S oder $Q, alles andere wird ignoriert)."""
+        if zeile.startswith("$S"):
+            d = P.lies_S(zeile)
+            if d is None:
+                return
+            self.k64, self.k64_zeile, self.k64_uhr = d, zeile.strip(), self.uhr
+            if d["werte"] is None:
+                self.k64_neu = False          # alte Firmware: ohne $P und ohne Kruemmung
+                return
+            if not self.k64_neu:
+                self.k64_neu = True
+                self._alle_schicken()
+                self.meldungen.append("K64 meldet sich (Firmware ab 3.0): schicke Profil '%s'" % self.profil)
+            elif d["werte"] == 0 and self.k64_werte_max > 0:
+                self._alle_schicken()
+                self.k64_werte_max = 0
+                self.meldungen.append("K64 neu gestartet: schicke Profil '%s' noch einmal" % self.profil)
+            if d["werte"] > self.k64_werte_max:
+                self.k64_werte_max = d["werte"]
+        elif zeile.startswith("$Q"):
+            q = P.lies_Q(zeile)
+            if q is None:
+                return
+            name, wert, status = q
+            self.antwort[name] = (wert, status)
+            self.gesendet.pop(name, None)
+            if status == 2 and name not in self.offen:
+                self.offen.append(name)       # nach der Fahrt noch einmal
+            elif status in (1, 3):
+                self.meldungen.append("K64 lehnt %s = %s ab: %s (gilt: %d)" % (
+                    name, self.werte.get(name), P.Q_STATUS.get(status, "?"), wert))
+
+    def k64_frisch(self):
+        return self.k64 is not None and self.uhr - self.k64_uhr <= E.STATUS_ALT_MS
+
+    def _p_zeilen(self):
+        """$P-Zeilen fuer dieses Bild."""
+        if not self.k64_neu or not self.k64_frisch() or self.k64["zustand"] in (2, 3):
+            return []
+        for name, t in list(self.gesendet.items()):       # verlorene Antworten: noch einmal
+            if self.uhr - t > P_NOCHMAL_MS and name not in self.offen:
+                self.offen.append(name)
+        out = []
+        while self.offen and len(out) < P_JE_BILD:
+            name = self.offen.pop(0)
+            out.append(P.nachricht_P(name, self.werte[name]))
+            self.gesendet[name] = self.uhr
+        return out
+
+    def werte_text(self):
+        """Kurz fuer Statuszeile und Terminal: Stand der Werte im K64."""
+        if self.k64 is None:
+            return "kein K64"
+        if not self.k64_neu:
+            return "K64 alt (ohne Werte)"
+        n_ok = sum(1 for n in self.werte if self.antwort.get(n, (0, -1))[1] == 0)
+        schlecht = [n for n in self.werte if self.antwort.get(n, (0, -1))[1] in (1, 3)]
+        if schlecht:
+            return "Werte %d/%d, abgelehnt: %s" % (n_ok, len(self.werte), " ".join(schlecht))
+        return "Werte %d/%d" % (n_ok, len(self.werte))
+
+    # ------------------------------------------------------------------ Bild
+    def bild(self, buf, dt_ms):
+        """Ein Graubild (320 x 240, bytes) auswerten. -> (bogen.Ergebnis, Zeilen an den K64)."""
+        self.uhr += dt_ms
+        servo = esc = 0
+        if self.k64_frisch():
+            servo, esc = self.k64["servo_us"], self.k64["esc_us"]
+        e = self.spur.bild(buf, dt_ms, servo, esc)
+        self.e = e
+        L, R = self.spur.links, self.spur.rechts
+        beide = sum(1 for i in range(len(L)) if L[i] >= 0 and R[i] >= 0)
+        self.qualitaet = beide * 100 // max(1, len(L))
+        flags = (P.GUELTIG if e.gueltig else 0) | (P.KREUZUNG if e.knicke else 0)
+        kr = int(round(e.kruemmung * 1000.0)) if e.gueltig else 0
+        self.letzte = P.nachricht_L(self.seq, flags, e.werte[0], e.werte[1], e.werte[2], self.qualitaet,
+                                    kr if self.k64_neu else None)
+        self.seq = (self.seq + 1) & 255
+        self.n_bilder += 1
+        g = "ok" if e.gueltig and not e.gedaechtnis else ("Gedaechtnis" if e.gueltig else
+                                                           bogen.GRUENDE.get(e.grund, "?"))
+        self.zaehler[g] = self.zaehler.get(g, 0) + 1
+        return e, [self.letzte] + self._p_zeilen()
+
+    def zaehler_abholen(self):
+        """Wie oft seit dem letzten Abholen ok / Gedaechtnis / welcher Grund. Setzt zurueck."""
+        z = self.zaehler
+        self.zaehler = {}
+        return z
+
+    def statuszeile(self):
+        """Eine kurze Zeile fuer die IDE: Ergebnis, K64, Werte."""
+        e = self.e
+        if e is None:
+            t = "-"
+        elif e.gueltig:
+            t = ("Ged. %d mm" % int(e.weg_ohne_mm)) if e.gedaechtnis else ("ok %d Pkt" % sum(1 for b in e.benutzt if b))
+            t += ", R " + bogen.radius_text(e.kruemmung)
+        else:
+            t = "UNGUELTIG: " + bogen.GRUENDE.get(e.grund, "?")
+        k = "K64 -"
+        if self.k64 is not None:
+            k = "%s %s" % (P.MODI.get(self.k64["modus"], "?"), P.ZUSTAENDE.get(self.k64["zustand"], "?"))
+        return "%s | %s | %s" % (t, k, self.werte_text())
+
+    # ------------------------------------------------------------------ Zeichnen (nur mit IDE)
+    def zeichnen(self, img):
+        """Kanten, Mittelpunkte, Weg der Spurmitte und Zielpunkte ins Kamerabild malen (Firmware 5: Tupel)."""
+        e, s = self.e, self.spur
+        if e is None:
+            return
+        for i, v in enumerate(s.zeilen):              # Kanten: weisse Kreuze auf den schwarzen Linien
+            for u in (s.links[i], s.rechts[i]):
+                if u >= 0:
+                    img.draw_cross((u, v), color=255, size=2)
+        for m in e.mitten[::2]:                       # Mittelpunkte (jeder zweite): schwarze Kreise
+            q = boden.bild(m[0], m[1])
+            if q is not None and 0 <= q[0] < W and 0 <= q[1] < H:
+                img.draw_circle((int(q[0]), int(q[1]), 2), color=0)
+        pts = []                                      # Weg der Spurmitte: schwarze Linie (Gedaechtnis: grau)
+        if e.gueltig and not e.gedaechtnis and e.bogen is not None:
+            d = 100.0
+            while d <= 1500.0:
+                p = bogen.weg_punkt(e.bogen, e.naehe, e.reichweite, d)
+                if p is not None:
+                    pts.append(p)
+                d += 100.0
+        elif e.gedaechtnis and s.pfad:
+            pts = s.pfad[::2]
+        farbe = 128 if e.gedaechtnis else 0
+        alt = None
+        for p in pts:
+            q = boden.bild(p[0], p[1])
+            if q is None or not (-50 < q[0] < W + 50 and 0 <= q[1] < H):
+                alt = None
+                continue
+            if alt is not None:
+                img.draw_line((int(alt[0]), int(alt[1]), int(q[0]), int(q[1])), color=farbe, thickness=2)
+            alt = q
+        if e.gueltig:                                 # Zielpunkte: grosse schwarze Kreuze
+            for p in e.ziele:
+                if p is not None:
+                    q = boden.bild(p[0], p[1])
+                    if q is not None and 0 <= q[0] < W and 0 <= q[1] < H:
+                        img.draw_cross((int(q[0]), int(q[1])), color=0, size=6, thickness=2)
+        for (_seite, x, y) in e.knicke:               # Knick (Ecke der Kreuzung): Kreis
+            q = boden.bild(x, y)
+            if q is not None and 0 <= q[0] < W and 0 <= q[1] < H:
+                img.draw_circle((int(q[0]), int(q[1]), 6), color=255, thickness=2)
+        img.draw_rectangle((0, 0, W, 11), color=0, fill=True)
+        img.draw_string((2, 1), self.statuszeile()[:52], color=255)

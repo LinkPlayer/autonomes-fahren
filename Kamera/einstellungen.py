@@ -1,8 +1,49 @@
-"""Einstellwerte des Kamera-Programms 3.0 an einer Stelle.
+"""Einstellwerte des Kamera-Programms 3.0 an einer Stelle (auch die Werte, die die Kamera dem K64 schickt).
 
-Noch im Aufbau (19.12.2026): bisher nur, was das Kantenbild und das Messskript brauchen. Spaeter kommen hier dazu:
-Suchzeilen, Bogen, Not-Halt, Aufnahme und die Werte fuer den K64 (Doku/Notizen.md, 19.12.).
+Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Darunter die Auswertung.
 """
+
+# --- Werte fuer den K64 (Profil) --------------------------------------------------------------------------------------
+# Die Kamera schickt die Werte des gewaehlten Profils an den K64 ($P, Kamera/Schnittstelle_Kamera_K64.md), sobald er
+# sich meldet. Er uebernimmt sie nur im Stand und nur innerhalb seiner Grenzen (car_config.h); Gas-Maximum,
+# Servo-Grenzen und Not-Stopp kann die Kamera nicht aendern. Der Name des Profils steht in jeder Aufnahme.
+#   KP    Kp x 100                    KD    Kd in ms                  GL    Lenk-Glaettung in ms (0 = aus)
+#   GAS   Gas auf der Geraden, us ueber 1000 (Motor aus)              GASK  Gas in der engsten Kurve
+#   KRV   Kruemmung (1/km = 1000 / Radius in m), ab der GASK gilt (dazwischen linear)
+#   WN, WM, WF   Gewichte nah / mitte / fern x 100
+#   P1, P2  was Poti 1 / 2 mit DIP4 an verstellt: 0 nichts, 1 KP, 2 KD, 3 GL, 4 GAS, 5 GASK (Mitte = Wert hier)
+#   MESS  Dauer der MESSFAHRT in ms (DIP2 + DIP3)
+PROFIL = "wie_1_0"
+PROFILE = {
+    # wie zuletzt mit 1.0 gefahren (08.-18.12.): Kp 1,3 (am ruhigsten), Gas 1070 us, kein Kurventempo
+    "wie_1_0": {"KP": 130, "KD": 80, "GL": 0, "GAS": 70, "GASK": 70, "KRV": 2000,
+                "WN": 50, "WM": 35, "WF": 15, "P1": 1, "P2": 2, "MESS": 3000},
+    # etwas schneller auf Geraden, in engen Kurven (Radius 0,5 m und enger) wieder 1070 us; Poti 1 = Gas
+    "schneller": {"KP": 130, "KD": 80, "GL": 0, "GAS": 90, "GASK": 70, "KRV": 2000,
+                  "WN": 50, "WM": 35, "WF": 15, "P1": 4, "P2": 1, "MESS": 3000},
+}
+
+# --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
+BAUD = 115200
+BILD_DREHEN = False   # True, wenn die Kamera auf dem Kopf montiert ist (dreht um 180 Grad)
+ZEICHNEN = True       # mit IDE: Kanten, Mittelpunkte, Weg und Zielpunkte ins Bild malen (kostet nur mit USB Zeit)
+ZEIT_AUSGEBEN = 50    # alle so viele Bilder: Rechenzeit im Terminal (0 = nie)
+STATUS_ALT_MS = 500   # aelterer $S-Status: Gas und Lenkung unbekannt (fuer die Bewegung im Gedaechtnis)
+
+# --- Aufnahme auf die SD-Karte (wie 1.0, Format nxp-fahrt/1) ---------------------------------------------------------
+# 0 = aus, 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer, 3 = solange die Kamera die Spur sieht,
+# 4 = nur waehrend der Fahrt: FAHREN oder MESSFAHRT ab dem Countdown bis 2 s nach dem Halt.
+# Nur mit frisch formatierter oder neuer Karte: eine langsame Karte haelt die Kamera auf (03.12.).
+AUFNAHME = 0
+AUFNAHME_JEDES = 2            # jedes n-te Bild speichern
+AUFNAHME_ORDNER_BILDER = 250  # so viele Bilder (JPG) je Unterordner (t000, t001 ...)
+AUFNAHME_QUALITAET = 90       # JPG-Qualitaet
+AUFNAHME_MIT_IDE = False      # mit USB/IDE nicht aufnehmen: dann haengt die Karte auch am PC
+AUFNAHME_MAX_MB = 3000
+AUFNAHME_NACHLAUF_MS = 2000
+AUFNAHME_START_MS = 2000
+AUFNAHME_STAU_MS = 120        # Speichern dauert laenger: Aufnahme aus (der K64 haelt nach 150 ms ohne Nachricht an)
+AUFNAHME_LOG = True           # kamera_log.txt auf der Karte
 
 # --- Viper (Maschinencode) -----------------------------------------------------------------------------------------
 # Haengt eine Viper-Schleife auf der Kamera, kann die IDE sie nicht anhalten. Dann hier abschalten.
