@@ -7,8 +7,8 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 ## Ablauf pro Bild (Dylans Weg)
 
 1. **Bild** in Graustufen, 320 × 240.
-2. **Kantenbild** mit Sobel, nur in einem Band von ca. 15–17 Zeilen. Dafür nehmen wir das Modul `sobel.mpy` des anderen Teams. Fehlt es, rechnet unser eigener Nachbau (Bit für Bit gleich, nur langsamer).
-3. **Kanten suchen** (ca. 30):
+2. **Kantenbild** mit Sobel, nur in einem Band von ca. 15–17 Zeilen. Ob das Modul `sobel.mpy` eines anderen Teams oder unser eigener Nachbau rechnet (Bit für Bit dasselbe), entscheidet ein Vergleich auf der Kamera. Außerdem vergleichen wir Sobel mit unserer bisherigen Kantensuche (Helligkeitssprünge entlang einer Linie wie in 1.0 und 2.0), siehe `Doku/Notizen.md`.
+3. **Kanten suchen** (Zahl einstellbar, Start ca. 30; mehr, wenn der Prüfstand zeigt, dass es hilft und die Bildrate reicht):
    - mit Gedächtnis: nur in Fenstern um die gemerkten Randlinien;
    - ohne Gedächtnis (Start, Spur verloren): von der Mitte nach außen; die Seite zur Spur muss heller sein.
 4. **Auf den Boden umrechnen:** jede Kante in mm vor dem Auto (Tabelle aus [`../PC/Kalibrierung/`](../PC/Kalibrierung/)).
@@ -31,6 +31,7 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 - Ein scharfer Knick in einer Randlinie heißt: Die Linie endet (Kreuzung oder Seitenarm). Laut Regelwerk gibt es Kreuzungen mit 45° und 90°. Kanten hinter dem Knick zählen nicht.
 - Der Bogen geht nur bis zum Knick. Danach geht es gerade weiter, in Richtung der Tangente am Knick. Das gilt auch, wenn das Auto **aus einer Kurve in die Kreuzung** fährt (z. B. in der Acht). Das ist unser wichtigster Testfall.
 - Gegenprobe: Die Ecken auf der anderen Seite der Kreuzung liegen auf dieser Geraden, ungefähr eine Spurbreite weiter.
+- Auf der offiziellen Strecke kommt man oft direkt aus einer engen Schleife (Innenradius ca. 20 cm) in die Kreuzung. Die Innenlinie der Schleife endet dann in einer Spitze an der Kreuzung (der „Tropfen“ in den Bildern).
 - Die Striche der Start-/Ziellinie liegen quer in der Spurmitte. Sie dürfen nicht als Randlinie zählen (zu breit, Mittelpunkt weit neben den anderen, mit Gedächtnis außerhalb der Fenster).
 - Später vielleicht ein Kreuzungs-Bit an den K64 (Protokoll nur zusammen mit `Schnittstelle_Kamera_K64.md` ändern).
 
@@ -46,7 +47,7 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 |---|---|---|
 | `main.py` | Kamera starten, Schleife, UART (`$L` senden, `$S` lesen, neu: K64-Werte mit `$P` schicken und prüfen), LEDs, Aufnahme | `main_v2.py` aus dem Entwurf 2.1 |
 | `einstellungen.py` | alle Einstellwerte der Kamera an einer Stelle, dazu die Werte für den K64 (Kp, Kd, Glättung, Gas, was die Potis verstellen; siehe `Doku/Notizen.md`, 19.12.) | neu |
-| `kantenbild.py` | Sobel-Band (`sobel.mpy` oder Nachbau) | `kantenbild.py` aus dem Entwurf 2.1 |
+| `kantenbild.py` | Kantenbild im Band: Sobel (`sobel.mpy` oder Nachbau), für den Vergleich umschaltbar auf die bisherige Kantensuche | `kantenbild.py` aus dem Entwurf 2.1 |
 | `kanten.py` | Kanten suchen mit und ohne Gedächtnis, Linien verfolgen, Knicke finden | `kantensuche.py` aus dem Entwurf 2.1, teils neu |
 | `boden.py`, `geometrie_tabelle.py` | Bildpunkt → Boden in mm | aus 2.0; die Tabelle wird aus `PC/Kalibrierung/kamera_auto.json` erzeugt |
 | `bogen.py` | Mittelpunkte, Bogen, Gedächtnis mit Bewegung, Prüfungen, Zielpunkte | neu (Skizze vom 18.12.) |
@@ -58,7 +59,7 @@ Nicht ins Repo: `sobel.mpy` und der Quelltext des anderen Teams (stehen in `.git
 ## Regeln für den Code
 
 - Es muss in MicroPython laufen: keine PC-Bibliotheken wie numpy. ulab ist erlaubt (steckt in der Kamera-Firmware).
-- Rechenzeit zählt: Auf der Kamera ist MicroPython ca. 10- bis 20-mal langsamer als am PC.
+- Rechenzeit zählt: Auf der Kamera ist MicroPython ca. 10- bis 20-mal langsamer als am PC. Ziel: mindestens 30 Bilder pro Sekunde (1.0 schaffte mit Aufnahme 39–45).
 - Viper (Maschinencode) läuft am PC mit 64 Bit, auf der Kamera mit 32 Bit: feste Zahlen unter 2^30, Produkte unter 2^31. Neue Viper-Teile erst mit Startmeldung und Schalter zum Abschalten auf die Kamera, denn eine hängende Viper-Schleife kann die IDE nicht anhalten.
 - Zeichenbefehle der Firmware 5: Positionen immer als Tupel, z. B. `draw_line((x0, y0, x1, y1))`.
 - Steckt eine SD-Karte, startet die Kamera die Dateien **von der Karte**. Beim Testen aus der IDE also Karte raus oder dort auch die neuen Dateien.

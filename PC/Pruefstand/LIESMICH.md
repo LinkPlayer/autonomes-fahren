@@ -13,7 +13,7 @@ Rechnet das Kamera-Programm 3.0 am PC nach, mit demselben Code wie auf der Kamer
   Dazu der Vergleich mit gespeicherten Ergebnissen alter Versionen (1.0, `v2.0.0-alpha.12`).
 - **Tests der Teile:** Mittelpunkte, Bogen, Zielpunkte, Gedächtnis mit Bewegung, Knicke; Kantenbild Bit für Bit wie `sobel.mpy`.
 - **`test_micropython.py`:** Läuft das Programm unter echtem MicroPython (am PC gebaut, 32-Bit-Kommazahlen wie die Kamera, mit und ohne ulab)? Die Viper-Teile werden zusätzlich mit `mpy-cross -march=armv7emsp` für den Prozessor der Kamera übersetzt; Fehler, die nur bei 32 Bit auftreten, fallen so am PC auf.
-- **Testfälle Kreuzung**, vor allem **aus der Kurve in die Kreuzung** (Acht, z. B. `auto_003`), und die Mattenstrecke mit den Inseln (`auto_1812_…`).
+- **Testfälle Kreuzung**, vor allem **aus der Kurve in die Kreuzung** (Acht, z. B. `auto_003`), und die engen Schleifen der offiziellen Strecke (`auto_012`, `auto_1812_…`).
 
 ## Grundlage
 
