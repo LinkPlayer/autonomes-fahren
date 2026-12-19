@@ -193,8 +193,8 @@ const char *logic_mode_name(CarMode m)
         return "SERVO-KAL";
     case MODE_LENKTEST:
         return "LENKTEST";
-    case MODE_MOTORTEST:
-        return "MOTORTEST";
+    case MODE_MESSFAHRT:
+        return "MESSFAHRT";
     default:
         return "?";
     }
@@ -235,6 +235,8 @@ const char *logic_stop_name(StopReason s)
         return "Betriebsart gewechselt";
     case STOP_FINISH:
         return "Ziel";
+    case STOP_MESS_ENDE:
+        return "Messfahrt zu Ende";
     default:
         return "?";
     }
@@ -303,7 +305,7 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
         set_run(L, out, RUN_READY, STOP_NONE, now);
     }
 
-    uses_motor = (L->mode == MODE_FAHREN || L->mode == MODE_MOTORTEST);
+    uses_motor = (L->mode == MODE_FAHREN || L->mode == MODE_MESSFAHRT);
     needs_cam = (L->mode == MODE_FAHREN);
 
     /* --- Lenkung je nach Betriebsart --------------------------------------- */
@@ -347,7 +349,10 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
             servo = (idx == 0u) ? SERVO_LEFT_US : (idx == 2u) ? SERVO_RIGHT_US : SERVO_CENTER_US;
         }
         break;
-    case MODE_MOTORTEST:
+    case MODE_MESSFAHRT:
+        /* fester Lenkwert von Poti 2, auch im Stand: so sieht man vor dem Start, wie es lenkt */
+        servo = logic_steer_to_us(in->mess_lenkung);
+        break;
     default:
         servo = SERVO_CENTER_US;
         break;
@@ -398,6 +403,12 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
                 why = STOP_LINE_LOST;
             }
 
+            if (why == STOP_NONE && L->mode == MODE_MESSFAHRT && L->run == RUN_DRIVING && in->mess_ms > 0u &&
+                (uint32_t)(now - L->t_state) >= in->mess_ms)
+            {
+                why = STOP_MESS_ENDE;
+            }
+
             if (why != STOP_NONE)
             {
                 set_run(L, out, RUN_READY, why, now);
@@ -412,7 +423,7 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
     /* --- Gas mit Rampe (nur hochwaerts begrenzt, runter sofort) ----------- */
     if (L->run == RUN_DRIVING)
     {
-        float target = logic_pot_deadzone(in->pot1);
+        float target = in->gas_direkt ? clampf(in->gas_thr, 0.0f, 1.0f) : logic_pot_deadzone(in->pot1);
         if (target > L->thr)
         {
             L->thr += ESC_RAMP_PER_S * dt;

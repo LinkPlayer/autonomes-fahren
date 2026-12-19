@@ -4,7 +4,7 @@
  * Wer ruft das auf?
  *   - car_main.c auf dem K64: liest DIP/Taster/Potis/UART, ruft car_app_* auf,
  *     schreibt servo_us/esc_us/LEDs auf die Hardware.
- *   - die Simulation (Simulation/k64lib): genau derselbe Code, nur mit simulierten
+ *   - die Simulation (PC/Simulation/k64lib): genau derselbe Code, nur mit simulierten
  *     Eingaengen. Was in der Simulation passiert, passiert so auch auf dem Auto.
  *
  * Ablauf:
@@ -24,14 +24,42 @@
 /* Log-Ausgabe: auf dem K64 ueber RTT, in der Simulation ins Log-Fenster */
 typedef void (*CarLogFn)(void *ctx, uint32_t now_ms, const char *text);
 
-#define CAR_APP_STATUS_MAX 80
+#define CAR_APP_STATUS_MAX 240   /* $S-Zeile und Antworten $Q */
+#define CAR_APP_ANTWORT_MAX 160  /* $Q-Zeilen, die noch an die Kamera muessen */
+
+/* Einstellwerte (seit 3.0): aus car_config.h, von der Kamera mit $P aenderbar.
+   Namen, Einheiten und Grenzen: Kamera/Schnittstelle_Kamera_K64.md und car_app.c */
+typedef enum
+{
+    PAR_KP = 0, /* Kp x 100 */
+    PAR_KD,     /* Kd in ms */
+    PAR_GL,     /* Lenk-Glaettung in ms */
+    PAR_GAS,    /* Gas auf der Geraden, us ueber ESC_NEUTRAL_US */
+    PAR_GASK,   /* Gas in der engsten Kurve, us ueber ESC_NEUTRAL_US */
+    PAR_KRV,    /* Kruemmung (1/km), ab der GASK gilt */
+    PAR_WN,     /* Gewichte nah / mitte / fern x 100 */
+    PAR_WM,
+    PAR_WF,
+    PAR_P1,     /* was Poti 1 / Poti 2 verstellt (mit DIP4 an) */
+    PAR_P2,
+    PAR_MESS,   /* Dauer der MESSFAHRT in ms */
+    PAR_ANZAHL
+} ParNr;
+
+/* Belegung der Potis (P1, P2) */
+#define POTI_NICHTS 0
+#define POTI_KP     1
+#define POTI_KD     2
+#define POTI_GL     3
+#define POTI_GAS    4
+#define POTI_GASK   5
 
 typedef struct
 {
     uint16_t servo_us;  /* -> FTM2 Kanal 0 (J7) */
     uint16_t esc_us;    /* -> FTM2 Kanal 1 (J8) */
     uint8_t leds;       /* Bit 0 = LED1 ... Bit 3 = LED4 */
-    char status[CAR_APP_STATUS_MAX]; /* $S-Zeile an die Kamera, nur wenn status_len > 0 */
+    char status[CAR_APP_STATUS_MAX]; /* Zeilen an die Kamera ($S, $Q), nur wenn status_len > 0 */
     int status_len;
 } CarAppOut;
 
@@ -57,7 +85,7 @@ typedef struct
     float kp_poti;            /* zuletzt mit Poti 2 (DIP4 aus) eingestellter Kp */
     float kd_poti;            /* zuletzt mit Poti 2 (DIP4 an) eingestellter Kd */
     float glaett_s;           /* Lenk-Glaettung (s von gerade bis voll), 0 = aus */
-    bool poti_lenkung;        /* Poti 1 = Kp, Poti 2 = Kd, Gas fest (POTI_LENKUNG; Simulation: aus) */
+    bool poti_lenkung;        /* Potis nach P1/P2, Gas aus den Werten (POTI_LENKUNG; Simulation: aus) */
     Button sw1, sw2;
     /* Logik und Ausgaenge */
     Logic logic;
@@ -75,6 +103,14 @@ typedef struct
     /* Log */
     CarLogFn log_fn;
     void *log_ctx;
+    /* Einstellwerte (seit 3.0) */
+    int32_t par[PAR_ANZAHL];
+    uint32_t par_von_kamera;  /* Bit je Wert: von der Kamera uebernommen */
+    char antwort[CAR_APP_ANTWORT_MAX]; /* $Q-Zeilen, die noch an die Kamera muessen */
+    int antwort_len;
+    uint32_t antwort_verloren;
+    int16_t kr;               /* Kruemmung voraus aus der letzten gueltigen $L-Zeile (1/km) */
+    float gas_us;             /* Gas-Ziel in FAHREN (us ueber NEUTRAL, nach Kurventempo) */
     /* NUR fuer Simulation/Tests: Kp/Kd fest vorgeben (Wert < 0 = aus, Normalfall) */
     float kp_override;
     float kd_override;
@@ -85,6 +121,12 @@ void car_app_init(CarApp *a, uint32_t now_ms, CarLogFn log_fn, void *log_ctx);
 void car_app_rx_char(CarApp *a, char c, uint32_t now_ms);
 void car_app_tick(CarApp *a, uint32_t now_ms, const CarInputs *io, CarAppOut *out);
 void car_app_log(CarApp *a, uint32_t now_ms, const char *text);
+
+/* Einstellwerte: Name ("KP" ...), Grenzen, setzen wie bei $P (Rueckgabe: Status wie in $Q) */
+const char *car_app_par_name(int nr);
+void car_app_par_grenzen(int nr, int32_t *lo, int32_t *hi);
+int car_app_par_setzen(CarApp *a, const char *name, int32_t wert, uint32_t now_ms);
+int car_app_par_anzahl_kamera(const CarApp *a);
 
 /* dieselben Grenzen wie car_pwm.c (zweite Sicherung dort bleibt) */
 uint16_t car_app_clamp_servo(uint16_t us);

@@ -91,21 +91,24 @@
    LENK_GLAETT_MAX_S) */
 #define CTRL_POT2_DIP4          1
 
-/* Beide Potis fuer die Lenkung (08.12., Wunsch Dylan), solange das Auto mit fester Geschwindigkeit
-   faehrt. Gilt in FAHREN und LENKTEST:
-     1 = Poti 1 verstellt Kp: Mitte = CTRL_KP, Linksanschlag 0.5 x, Rechtsanschlag 2 x
-           (mit CTRL_KP 2.0: links 1.0, Mitte 2.0, rechts 4.0; am 08.12. am besten ca. 1.3, Fahrt 6),
-         Poti 2 verstellt Kd: Linksanschlag 0 (kein D-Anteil), Mitte = CTRL_KD, Rechtsanschlag 2 x,
-         Geschwindigkeit fest = FAHR_GAS_FEST_US (im MOTORTEST bleibt Poti 1 das Gas),
-         DIP4 an = Lenk-Glaettung LENK_GLAETT_DIP4_S an, DIP4 aus = LENK_GLAETT_S (normal 0 = aus).
-         CTRL_TUNE_WITH_POT2 und CTRL_POT2_DIP4 gelten dann nicht.
-     0 = wie vorher: Poti 1 = Geschwindigkeit, Poti 2 = Kp bzw. mit DIP4 an Kd (siehe oben).
-   Die Simulation stellt das immer auf 0 (dort ist Poti 1 das Gas der Gas-Stufen). */
+/* Potis und DIP4 seit 3.0 (19.12., Dylan): Was Poti 1 und Poti 2 in FAHREN und LENKTEST verstellen,
+   steht in den Kamera-Werten (P1, P2, siehe unten) bzw. in POTI1_STANDARD / POTI2_STANDARD.
+   DIP4 an = Potis verstellen, DIP4 aus = Potis ohne Wirkung (es gelten genau die Werte).
+   Mitte = Wert (aus der Kamera bzw. hier), Kp und Gas: Linksanschlag 0.5 x, Rechtsanschlag 2 x;
+   Kd und Glaettung: Linksanschlag 0, Rechtsanschlag 2 x.
+     1 = so (3.0)
+     0 = alte Belegung fuer die Simulation: Poti 1 = Geschwindigkeit, Poti 2 = Kp bzw. mit DIP4 an Kd
+         (CTRL_TUNE_WITH_POT2, CTRL_POT2_DIP4). Die Simulation stellt das immer auf 0 (dort ist Poti 1
+         das Gas der Gas-Stufen). */
 #define POTI_LENKUNG            1
-/* Feste Geschwindigkeit bei POTI_LENKUNG 1: Abstand zu ESC_NEUTRAL_US in us, groesser als
+/* Geschwindigkeit in FAHREN ohne Kamera-Werte (GAS): Abstand zu ESC_NEUTRAL_US in us, groesser als
    ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US. 70 = 1070 us, so schnell fuhr das Auto am 08.12.
-   bei allen Fahrten (Poti 1 knapp ueber dem Anfahrpunkt). */
+   bei allen Fahrten (Poti 1 knapp ueber dem Anfahrpunkt), ca. 0,15-0,2 m/s (Aufnahmen, 19.12.). */
 #define FAHR_GAS_FEST_US       70
+/* Kurventempo ohne Kamera-Werte (GASK, KRV): Gas in der engsten Kurve und die Kruemmung (1/km), ab der
+   es gilt. Gleich FAHR_GAS_FEST_US = kein Kurventempo. */
+#define FAHR_GAS_KURVE_US      70
+#define FAHR_KRV_PRO_KM      2000
 
 /* Lenk-Glaettung (Idee Dylan 04.12.): Der Servo bekommt den neuen Lenkwert nicht sofort, sondern
    naehert sich ihm "Stueckchen fuer Stueckchen". Jeder Schritt (alle 10 ms) ist begrenzt.
@@ -118,10 +121,38 @@
      0.26 s und mehr -> kommt in Kurven nicht mehr rum (mehrfach raus)
    Zum Ausprobieren z. B. 0.12f. Mit CTRL_POT2_DIP4 = 2 und DIP4 an gilt Poti 2 statt dieses Werts. */
 #define LENK_GLAETT_S           0.0f
-/* CTRL_POT2_DIP4 = 2: Poti 2 Linksanschlag = aus, Mitte = 0.125 s, Rechtsanschlag = 0.25 s */
+/* Groesste Lenk-Glaettung (auch Grenze fuer den Kamera-Wert GL).
+   CTRL_POT2_DIP4 = 2: Poti 2 Linksanschlag = aus, Mitte = 0.125 s, Rechtsanschlag = 0.25 s */
 #define LENK_GLAETT_MAX_S       0.25f
-/* POTI_LENKUNG 1: Lenk-Glaettung mit DIP4 an (08.12., zum Vergleichen auf der Strecke: DIP4 an/aus) */
-#define LENK_GLAETT_DIP4_S      0.12f
+
+/* ================================================================== */
+/* Einstellwerte von der Kamera ($P, seit 3.0)                         */
+/* ================================================================== */
+/* Die Kamera 3.0 schickt Kp, Kd, Glaettung, Gas, Kurventempo, Gewichte, Poti-Belegung und die
+   Dauer der Messfahrt (Kamera/einstellungen.py, Kamera/Schnittstelle_Kamera_K64.md). Der K64
+   uebernimmt einen Wert nur im Stand (Startphase oder BEREIT) und nur innerhalb dieser Grenzen.
+   Gas-Maximum (ESC_FWD_MAX_US), Servo-Grenzen und Not-Stopp-Zeiten kann die Kamera NICHT aendern.
+   Ohne Kamera-Werte gelten die Werte aus dieser Datei. */
+#define PAR_KP_X100_MAX      1000  /* Kp hoechstens 10 */
+#define PAR_KD_MS_MAX         500  /* Kd hoechstens 0,5 s */
+#define PAR_KRV_MIN           100  /* Kruemmung 1/km fuer GASK: 100 = Radius 10 m ... */
+#define PAR_KRV_MAX          5000  /* ... 5000 = Radius 0,2 m */
+#define PAR_MESS_MS_MIN       500
+#define PAR_MESS_MS_MAX     10000
+/* Potis in FAHREN und LENKTEST mit DIP4 an, ohne Kamera-Werte (P1, P2):
+   0 nichts, 1 Kp, 2 Kd, 3 Lenk-Glaettung, 4 Gas, 5 Gas in Kurven */
+#define POTI1_STANDARD          1
+#define POTI2_STANDARD          2
+
+/* ================================================================== */
+/* MESSFAHRT (DIP2 + DIP3 an, bis 18.12. MOTORTEST)                    */
+/* ================================================================== */
+/* Poti 1 = Gas (wie frueher im MOTORTEST), Poti 2 = Lenkung (Mitte gerade, Linksanschlag voll links,
+   Rechtsanschlag voll rechts). Start mit SW1 (Countdown), dann faehrt das Auto so lange und das Gas
+   geht weg (Stoppgrund "Messfahrt zu Ende"). Fuer Tempo je Gaswert und Kurvenradius je Lenkwert.
+   Kamera-Wert MESS aendert die Dauer (PAR_MESS_MS_MIN..PAR_MESS_MS_MAX). Nur mit genug Platz! */
+#define MESSFAHRT_MS         3000
+#define MESS_LENK_TOTZONE    0.04f /* Poti 2 so nah an der Mitte = genau gerade */
 
 /* ================================================================== */
 /* Start-/Ziellinie (Kamera setzt Flag "Ziel", Bit 2)                  */

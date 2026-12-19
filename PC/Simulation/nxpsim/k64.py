@@ -21,10 +21,10 @@ if K64LIB not in sys.path:
     sys.path.insert(0, K64LIB)
 import build_k64lib as _bau  # noqa: E402
 
-MODI = {0: "FAHREN", 1: "SERVO-KAL", 2: "LENKTEST", 3: "MOTORTEST", 255: "?"}
+MODI = {0: "FAHREN", 1: "SERVO-KAL", 2: "LENKTEST", 3: "MESSFAHRT", 255: "?"}
 ZUSTAENDE = {0: "STARTPHASE", 1: "BEREIT", 2: "COUNTDOWN", 3: "FAEHRT"}
 STOPGRUENDE = {0: "-", 1: "Taster", 2: "DIP1 aus", 3: "Kamera-Timeout", 4: "keine Linie",
-               5: "Betriebsart gewechselt", 6: "Ziel"}
+               5: "Betriebsart gewechselt", 6: "Ziel", 7: "Messfahrt zu Ende"}
 
 
 class _SimIn(ctypes.Structure):

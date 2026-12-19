@@ -9,6 +9,20 @@
 #include "car_config.h"
 #include "car_fmt.h"
 
+/* --- Pruefung der Einstellwerte beim Uebersetzen ------------------------- */
+#if (FAHR_GAS_KURVE_US < ESC_FWD_START_US) || (FAHR_GAS_KURVE_US > ESC_FWD_MAX_US)
+#error "FAHR_GAS_KURVE_US muss zwischen ESC_FWD_START_US und ESC_FWD_MAX_US liegen"
+#endif
+#if (FAHR_KRV_PRO_KM < PAR_KRV_MIN) || (FAHR_KRV_PRO_KM > PAR_KRV_MAX)
+#error "FAHR_KRV_PRO_KM muss zwischen PAR_KRV_MIN und PAR_KRV_MAX liegen"
+#endif
+#if (MESSFAHRT_MS < PAR_MESS_MS_MIN) || (MESSFAHRT_MS > PAR_MESS_MS_MAX)
+#error "MESSFAHRT_MS muss zwischen PAR_MESS_MS_MIN und PAR_MESS_MS_MAX liegen"
+#endif
+#if (POTI1_STANDARD < 0) || (POTI1_STANDARD > 5) || (POTI2_STANDARD < 0) || (POTI2_STANDARD > 5)
+#error "POTI1_STANDARD und POTI2_STANDARD: 0..5"
+#endif
+
 /* ---------------------------------------------------------------------- */
 uint16_t car_app_clamp_servo(uint16_t us)
 {
@@ -56,6 +70,226 @@ static void log_event(CarApp *a, uint32_t now, const char *s1, const char *s2)
 }
 
 /* ---------------------------------------------------------------------- */
+/* Einstellwerte (seit 3.0)                                                 */
+static const char *const PAR_NAMEN[PAR_ANZAHL] = {"KP", "KD", "GL", "GAS", "GASK", "KRV",
+                                                  "WN", "WM", "WF", "P1", "P2", "MESS"};
+
+const char *car_app_par_name(int nr)
+{
+    return (nr >= 0 && nr < PAR_ANZAHL) ? PAR_NAMEN[nr] : "?";
+}
+
+void car_app_par_grenzen(int nr, int32_t *lo, int32_t *hi)
+{
+    switch (nr)
+    {
+    case PAR_KP:
+        *lo = 0;
+        *hi = PAR_KP_X100_MAX;
+        break;
+    case PAR_KD:
+        *lo = 0;
+        *hi = PAR_KD_MS_MAX;
+        break;
+    case PAR_GL:
+        *lo = 0;
+        *hi = (int32_t)(LENK_GLAETT_MAX_S * 1000.0f + 0.5f);
+        break;
+    case PAR_GAS:
+        *lo = ESC_FWD_START_US + 1;
+        *hi = ESC_FWD_MAX_US;
+        break;
+    case PAR_GASK:
+        *lo = ESC_FWD_START_US;
+        *hi = ESC_FWD_MAX_US;
+        break;
+    case PAR_KRV:
+        *lo = PAR_KRV_MIN;
+        *hi = PAR_KRV_MAX;
+        break;
+    case PAR_WN:
+    case PAR_WM:
+    case PAR_WF:
+        *lo = 0;
+        *hi = 100;
+        break;
+    case PAR_P1:
+    case PAR_P2:
+        *lo = POTI_NICHTS;
+        *hi = POTI_GASK;
+        break;
+    case PAR_MESS:
+        *lo = PAR_MESS_MS_MIN;
+        *hi = PAR_MESS_MS_MAX;
+        break;
+    default:
+        *lo = 0;
+        *hi = -1;
+        break;
+    }
+}
+
+static void par_standard(CarApp *a)
+{
+    a->par[PAR_KP] = (int32_t)(CTRL_KP * 100.0f + 0.5f);
+    a->par[PAR_KD] = (int32_t)(CTRL_KD * 1000.0f + 0.5f);
+    a->par[PAR_GL] = (int32_t)(LENK_GLAETT_S * 1000.0f + 0.5f);
+    a->par[PAR_GAS] = FAHR_GAS_FEST_US;
+    a->par[PAR_GASK] = FAHR_GAS_KURVE_US;
+    a->par[PAR_KRV] = FAHR_KRV_PRO_KM;
+    a->par[PAR_WN] = (int32_t)(CTRL_W_NEAR * 100.0f + 0.5f);
+    a->par[PAR_WM] = (int32_t)(CTRL_W_MID * 100.0f + 0.5f);
+    a->par[PAR_WF] = (int32_t)(CTRL_W_FAR * 100.0f + 0.5f);
+    a->par[PAR_P1] = POTI1_STANDARD;
+    a->par[PAR_P2] = POTI2_STANDARD;
+    a->par[PAR_MESS] = MESSFAHRT_MS;
+}
+
+int car_app_par_anzahl_kamera(const CarApp *a)
+{
+    int n = 0, i;
+    for (i = 0; i < PAR_ANZAHL; i++)
+    {
+        n += (a->par_von_kamera >> i) & 1u;
+    }
+    return n;
+}
+
+static bool gleicher_name(const char *x, const char *y)
+{
+    while (*x && *x == *y)
+    {
+        x++;
+        y++;
+    }
+    return *x == *y;
+}
+
+static void antwort_merken(CarApp *a, const char *name, int32_t wert, int status)
+{
+    char buf[40];
+    int n = camproto_format_antwort(buf, (int)sizeof(buf), name, wert, (uint8_t)status);
+    int i;
+    if (a->antwort_len + n > CAR_APP_ANTWORT_MAX)
+    {
+        a->antwort_verloren++;
+        return;
+    }
+    for (i = 0; i < n; i++)
+    {
+        a->antwort[a->antwort_len++] = buf[i];
+    }
+}
+
+int car_app_par_setzen(CarApp *a, const char *name, int32_t wert, uint32_t now_ms)
+{
+    int nr, status;
+    int32_t lo, hi;
+    char buf[120];
+    StrBuf b;
+    for (nr = 0; nr < PAR_ANZAHL; nr++)
+    {
+        if (gleicher_name(name, PAR_NAMEN[nr]))
+        {
+            break;
+        }
+    }
+    sb_init(&b, buf, sizeof(buf));
+    sb_str(&b, "Kamera-Wert ");
+    sb_str(&b, name);
+    sb_str(&b, " = ");
+    sb_int(&b, wert);
+    if (nr >= PAR_ANZAHL)
+    {
+        sb_str(&b, ": unbekannt");
+        car_app_log(a, now_ms, buf);
+        antwort_merken(a, name, 0, CAMPROTO_Q_NAME);
+        return CAMPROTO_Q_NAME;
+    }
+    car_app_par_grenzen(nr, &lo, &hi);
+    if (wert < lo || wert > hi)
+    {
+        status = CAMPROTO_Q_GRENZE;
+        sb_str(&b, ": abgelehnt, erlaubt ");
+        sb_int(&b, lo);
+        sb_str(&b, "..");
+        sb_int(&b, hi);
+        car_app_log(a, now_ms, buf);
+    }
+    else if (a->logic.run == RUN_COUNTDOWN || a->logic.run == RUN_DRIVING)
+    {
+        status = CAMPROTO_Q_FAEHRT;
+        sb_str(&b, ": nicht uebernommen, das Auto faehrt");
+        car_app_log(a, now_ms, buf);
+    }
+    else
+    {
+        status = CAMPROTO_Q_OK;
+        if (!((a->par_von_kamera >> nr) & 1u) || a->par[nr] != wert)
+        {
+            sb_str(&b, " (vorher ");
+            sb_int(&b, a->par[nr]);
+            sb_str(&b, ((a->par_von_kamera >> nr) & 1u) ? ")" : " aus car_config.h)");
+            car_app_log(a, now_ms, buf);
+        }
+        a->par[nr] = wert;
+        a->par_von_kamera |= 1u << nr;
+    }
+    antwort_merken(a, name, a->par[nr], status);
+    return status;
+}
+
+/* Fehler aus nah/mitte/fern mit den Gewichten. Ohne Kamera-Gewichte genau wie bisher
+   (logic_cam_error mit den Gewichten aus car_config.h). */
+static float cam_fehler(const CarApp *a, const CamMsg *m)
+{
+    const uint32_t w_bits = (1u << PAR_WN) | (1u << PAR_WM) | (1u << PAR_WF);
+    int32_t s = a->par[PAR_WN] + a->par[PAR_WM] + a->par[PAR_WF];
+    float e;
+    if ((a->par_von_kamera & w_bits) == 0u || s <= 0)
+    {
+        return logic_cam_error(m);
+    }
+    e = ((float)a->par[PAR_WN] * (float)m->off[0] + (float)a->par[PAR_WM] * (float)m->off[1] +
+         (float)a->par[PAR_WF] * (float)m->off[2]) / (float)s;
+    e *= CTRL_ERR_SCALE;
+    if (e > 2.0f)
+    {
+        e = 2.0f;
+    }
+    if (e < -2.0f)
+    {
+        e = -2.0f;
+    }
+    return e;
+}
+
+/* Poti-Stellung auf einen Wert anwenden (P1/P2, nur mit DIP4 an) */
+static void poti_anwenden(int32_t was, float pot, float *kp, float *kd, float *gl, float *gas, float *gask)
+{
+    switch (was)
+    {
+    case POTI_KP:
+        *kp *= logic_tune_factor(pot);
+        break;
+    case POTI_KD:
+        *kd *= logic_kd_factor(pot);
+        break;
+    case POTI_GL:
+        *gl *= logic_kd_factor(pot);
+        break;
+    case POTI_GAS:
+        *gas *= logic_tune_factor(pot);
+        break;
+    case POTI_GASK:
+        *gask *= logic_tune_factor(pot);
+        break;
+    default:
+        break;
+    }
+}
+
+/* ---------------------------------------------------------------------- */
 void car_app_init(CarApp *a, uint32_t now_ms, CarLogFn log_fn, void *log_ctx)
 {
     /* alles auf 0 (ohne memset, damit kein libc noetig ist) */
@@ -85,12 +319,19 @@ void car_app_init(CarApp *a, uint32_t now_ms, CarLogFn log_fn, void *log_ctx)
     a->kp_override = -1.0f;
     a->kd_override = -1.0f;
     a->glaett_override = -1.0f;
+    par_standard(a);
+    a->gas_us = (float)FAHR_GAS_FEST_US;
 }
 
 /* ---------------------------------------------------------------------- */
 /* Neue Nachricht von der Kamera: Regler rechnen                            */
 static void on_cam_msg(CarApp *a, const CamMsg *m, uint32_t now)
 {
+    if (m->type == 'P')
+    {
+        (void)car_app_par_setzen(a, m->name, m->wert, now);
+        return;
+    }
     if (a->cam_seen && (uint8_t)(a->cam_msg.seq + 1u) != m->seq)
     {
         a->cam_seq_gaps++;
@@ -140,8 +381,9 @@ static void on_cam_msg(CarApp *a, const CamMsg *m, uint32_t now)
                 dt = (float)gap * 0.001f;
             }
         }
-        a->err = logic_cam_error(m);
+        a->err = cam_fehler(a, m);
         a->steer = pd_update(&a->pd, a->err, dt);
+        a->kr = m->has_kr ? m->kr : 0;
         a->cam_valid_ms = now;
         a->have_valid = true;
     }
@@ -202,6 +444,13 @@ static void log_status(CarApp *a, uint32_t now, uint16_t servo_us, uint16_t esc_
     sb_str(&b, " Glaett=");
     sb_float(&b, a->glaett_s, 2);
     sb_char(&b, 's');
+    if (a->mode == MODE_FAHREN)
+    {
+        sb_str(&b, " Gas=");
+        sb_int(&b, (int32_t)(a->gas_us + 0.5f));
+        sb_str(&b, " kr=");
+        sb_int(&b, a->kr);
+    }
     sb_str(&b, " | Ub=");
     sb_float(&b, a->io.vbat, 1);
     sb_char(&b, 'V');
@@ -224,42 +473,76 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
     button_update(&a->sw2, io->sw2, now);
     a->mode = logic_mode_from_dip(io->dip[1], io->dip[2]);
 
-    /* Reglerparameter (Potis im Modus FAHREN und LENKTEST) */
-    a->kp = CTRL_KP;
-    a->kd = CTRL_KD;
-    a->glaett_s = LENK_GLAETT_S;
-    if (a->poti_lenkung && (a->mode == MODE_FAHREN || a->mode == MODE_LENKTEST))
+    /* Reglerparameter und Gas */
+    if (a->poti_lenkung)
     {
-        /* 08.12.: Poti 1 = Kp, Poti 2 = Kd, Geschwindigkeit fest (siehe POTI_LENKUNG) */
-        a->kp_poti = CTRL_KP * logic_tune_factor(io->pot1);
-        a->kd_poti = CTRL_KD * logic_kd_factor(io->pot2);
-        a->kp = a->kp_poti;
-        a->kd = a->kd_poti;
-        a->glaett_s = io->dip[3] ? LENK_GLAETT_DIP4_S : LENK_GLAETT_S;
+        /* 3.0: Werte aus car_config.h oder von der Kamera ($P); mit DIP4 an verstellen die Potis
+           den Wert, der unter P1 bzw. P2 steht (Mitte = Wert). */
+        float kp = (float)a->par[PAR_KP] / 100.0f;
+        float kd = (float)a->par[PAR_KD] / 1000.0f;
+        float gl = (float)a->par[PAR_GL] / 1000.0f;
+        float gas = (float)a->par[PAR_GAS];
+        float gask = (float)a->par[PAR_GASK];
+        float k, anteil;
+        if (io->dip[3] && (a->mode == MODE_FAHREN || a->mode == MODE_LENKTEST))
+        {
+            poti_anwenden(a->par[PAR_P1], io->pot1, &kp, &kd, &gl, &gas, &gask);
+            poti_anwenden(a->par[PAR_P2], io->pot2, &kp, &kd, &gl, &gas, &gask);
+        }
+        if (gl > LENK_GLAETT_MAX_S)
+        {
+            gl = LENK_GLAETT_MAX_S;
+        }
+        if (gas > (float)ESC_FWD_MAX_US)
+        {
+            gas = (float)ESC_FWD_MAX_US;
+        }
+        if (gask > gas)
+        {
+            gask = gas;
+        }
+        /* Kurventempo: weniger Gas, je staerker die Kamera die Spur voraus gekruemmt sieht */
+        k = (float)(a->kr < 0 ? -a->kr : a->kr);
+        anteil = k / (float)a->par[PAR_KRV];
+        if (anteil > 1.0f)
+        {
+            anteil = 1.0f;
+        }
+        a->gas_us = gas - (gas - gask) * anteil;
+        a->kp = kp;
+        a->kd = kd;
+        a->glaett_s = gl;
     }
+    else
+    {
+        /* alte Belegung (Simulation): Poti 1 = Gas, Poti 2 = Kp bzw. mit DIP4 an Kd */
+        a->kp = CTRL_KP;
+        a->kd = CTRL_KD;
+        a->glaett_s = LENK_GLAETT_S;
 #if CTRL_TUNE_WITH_POT2
-    else if (a->mode == MODE_FAHREN || a->mode == MODE_LENKTEST)
-    {
-        f = logic_tune_factor(io->pot2);
-        if (io->dip[3])
+        if (a->mode == MODE_FAHREN || a->mode == MODE_LENKTEST)
         {
-            /* DIP4 an: Kp bleibt wie zuletzt mit DIP4 aus eingestellt */
+            f = logic_tune_factor(io->pot2);
+            if (io->dip[3])
+            {
+                /* DIP4 an: Kp bleibt wie zuletzt mit DIP4 aus eingestellt */
 #if CTRL_POT2_DIP4 == 2
-            a->glaett_s = logic_glaett_from_pot(io->pot2);
+                a->glaett_s = logic_glaett_from_pot(io->pot2);
 #else
-            a->kd_poti = CTRL_KD * f;
+                a->kd_poti = CTRL_KD * f;
 #endif
+            }
+            else
+            {
+                a->kp_poti = CTRL_KP * f;
+            }
+            a->kp = a->kp_poti;
+            a->kd = a->kd_poti;
         }
-        else
-        {
-            a->kp_poti = CTRL_KP * f;
-        }
-        a->kp = a->kp_poti;
-        a->kd = a->kd_poti;
+#else
+        (void)f;
+#endif
     }
-#else
-    (void)f;
-#endif
     if (a->kp_override >= 0.0f)
     {
         a->kp = a->kp_override;
@@ -284,9 +567,22 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
     in.sw1_repeat = a->sw1.repeat;
     in.sw2_pressed = a->sw2.pressed;
     in.sw2_repeat = a->sw2.repeat;
-    /* Gas: bei POTI_LENKUNG in FAHREN fest (Poti 1 verstellt dann Kp), sonst Poti 1 */
-    in.pot1 = (a->poti_lenkung && a->mode == MODE_FAHREN) ? logic_gas_fest_pot() : io->pot1;
+    /* Gas: 3.0 in FAHREN aus den Werten (mit Kurventempo), sonst Poti 1 (MESSFAHRT, Simulation) */
+    in.pot1 = io->pot1;
     in.pot2 = io->pot2;
+    in.gas_direkt = a->poti_lenkung && a->mode == MODE_FAHREN;
+    in.gas_thr = (a->gas_us - (float)ESC_FWD_START_US) / (float)(ESC_FWD_MAX_US - ESC_FWD_START_US);
+    if (!(in.gas_thr > 0.0f))
+    {
+        in.gas_thr = 0.0f;
+    }
+    /* MESSFAHRT: Poti 2 = Lenkung (Mitte gerade), feste Dauer */
+    in.mess_lenkung = (io->pot2 - 0.5f) * 2.0f;
+    if (in.mess_lenkung < MESS_LENK_TOTZONE && in.mess_lenkung > -MESS_LENK_TOTZONE)
+    {
+        in.mess_lenkung = 0.0f;
+    }
+    in.mess_ms = (uint32_t)a->par[PAR_MESS];
     in.cam_fresh = a->cam_seen && (uint32_t)(now - a->cam_last_ms) <= CAM_TIMEOUT_MS;
     in.line_ok = a->have_valid && (uint32_t)(now - a->cam_valid_ms) <= CAM_LINE_LOST_MS;
     in.steer_cmd = a->steer;
@@ -319,6 +615,20 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
         else if (a->logic.run == RUN_COUNTDOWN)
         {
             car_app_log(a, now, "Start gedrueckt -> Countdown");
+        }
+        else if (a->logic.run == RUN_DRIVING && a->mode == MODE_MESSFAHRT)
+        {
+            char buf[100];
+            StrBuf b;
+            sb_init(&b, buf, sizeof(buf));
+            sb_str(&b, "MESSFAHRT: Servo ");
+            sb_int(&b, a->out.servo_us);
+            sb_str(&b, " us, Poti 1 = ");
+            sb_float(&b, io->pot1, 2);
+            sb_str(&b, ", ");
+            sb_int(&b, a->par[PAR_MESS]);
+            sb_str(&b, " ms");
+            car_app_log(a, now, buf);
         }
         else if (a->logic.run == RUN_DRIVING)
         {
@@ -364,7 +674,18 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
             out->status, CAR_APP_STATUS_MAX, a->status_seq++, (uint8_t)a->mode,
             (uint8_t)a->logic.run, (uint8_t)a->logic.stop, (int16_t)steer_pm, servo_us, esc_us,
             (uint16_t)(io->vbat * 100.0f), (uint16_t)(a->kp * 100.0f + 0.5f),
-            (uint16_t)(a->kd * 1000.0f + 0.5f), (uint16_t)(a->glaett_s * 1000.0f + 0.5f));
+            (uint16_t)(a->kd * 1000.0f + 0.5f), (uint16_t)(a->glaett_s * 1000.0f + 0.5f),
+            (uint16_t)car_app_par_anzahl_kamera(a));
+    }
+    /* Antworten auf $P an die Kamera (hinter der $S-Zeile) */
+    if (a->antwort_len > 0 && out->status_len + a->antwort_len <= CAR_APP_STATUS_MAX)
+    {
+        int i;
+        for (i = 0; i < a->antwort_len; i++)
+        {
+            out->status[out->status_len++] = a->antwort[i];
+        }
+        a->antwort_len = 0;
     }
     /* Statuszeile ins Log */
     if ((uint32_t)(now - a->t_log) >= LOG_PERIOD_MS)

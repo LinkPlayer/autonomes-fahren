@@ -6,7 +6,7 @@
  * Aufgaben der Kamera: Bild auswerten, Versatz der Streckenmitte schicken.
  *
  * Diese Datei ist nur noch der "Kleber" zur Hardware. Die ganze Logik steckt in
- * Car/car_app.c - genau dieser Code laeuft auch in der Simulation (Simulation/).
+ * Car/car_app.c - genau dieser Code laeuft auch in der Simulation (PC/Simulation/).
  *
  * Bedienung (DIP-Schalter, Taster, LEDs): siehe Car/car_logic.h und ANLEITUNG_K64.md
  * Live-Log: SEGGER "J-Link RTT Viewer" (Teil des J-Link Software Pack).
@@ -24,7 +24,7 @@
 #include "Car/car_fmt.h"
 #include "RTT/SEGGER_RTT.h"
 
-#define FW_VERSION "v0.2 (2026-11-30)"
+#define FW_VERSION "3.0 (2026-12-19)"
 
 /* Alles, was man im Debugger beobachten moechte, liegt in g_car
    (MCUXpresso: Expressions-Ansicht -> g_car eintragen, Programm pausieren),
@@ -123,7 +123,7 @@ int main(void)
     {
         rtt_log(0, car_millis(), "ACHTUNG: letzter Neustart kam vom Watchdog (Hauptschleife hing)!");
     }
-    rtt_log(0, car_millis(), "DIP1 = Motor frei | DIP2/3 = Betriebsart | SW1 = Start/Stopp, SW2 = Stopp");
+    rtt_log(0, car_millis(), "DIP1 = Motor frei | DIP2/3 = Betriebsart | DIP4 = Potis an | SW1 = Start/Stopp, SW2 = Stopp");
 
 #if CAR_USE_WATCHDOG
     car_wdog_init(WATCHDOG_TIMEOUT_MS);
