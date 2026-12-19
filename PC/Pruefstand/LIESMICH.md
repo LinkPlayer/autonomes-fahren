@@ -4,6 +4,15 @@ Rechnet das Kamera-Programm 3.0 am PC nach, mit demselben Code wie auf der Kamer
 
 ## Da (19.12.2026)
 
+- **`pruefe.py`:** rechnet das ganze Kamera-Programm (`Kamera/spur.py`) nach.
+  1. Alle Aufnahmen im Ordner `Fahrten` neben dem Repo (oder `--fahrten ORDNER`, oder nur einzelne Namen). Je Aufnahme: ungültige Bilder mit Grund, Anteil aus dem Gedächtnis, Not-Halte, längste Lücke, Sprünge von `mitte` über 300 / 600 ‰, Rechenzeit am PC. Daneben dieselben Zahlen der Version, die damals gefahren ist (aus `bilder.csv`).
+  2. Mit `--sim` (oder `--nur-sim`): Fahrten in der Simulation über die Acht und die Beispielstrecke, bei denen die Wahrheit bekannt ist. Gemessen wird, wie weit die drei Zielpunkte neben der echten Spurmitte liegen (Median / 90 % / größter Wert in mm).
+
+  Vorher/nachher: vor einer Änderung `--json vorher.json`, danach `--vergleich vorher.json`. Dauert für alle Aufnahmen mit Simulation ca. 1 Minute.
+  ```
+  python PC/Pruefstand/pruefe.py --sim --json vorher.json
+  python PC/Pruefstand/pruefe.py --sim --vergleich vorher.json
+  ```
 - **`test_kantenbild.py`:** Rechnet `Kamera/kantenbild.py` auf allen Wegen Bit für Bit wie Sobel? Geprüft wird
   1. in normalem Python (Wege `python` und `numpy`) gegen eine ganz einfache Rechnung mit den 3×3-Kernen, auf künstlichen und echten Bildern;
   2. unter MicroPython am PC (`--micropython`, auch mehrmals): Viper, Python und `sobel.mpy` (`--sobel-x64`);
@@ -26,13 +35,6 @@ pip install pyserial
 
 ## Geplant
 
-- **`pruefe.py`:** alle Aufnahmen und ein paar Simulationsfahrten durchrechnen. Ergebnis je Aufnahme:
-  - ungültige Bilder, jeweils mit Grund
-  - längste Lücke ohne gültiges Bild
-  - Sprünge von nah / mitte / fern und Lenkrucke
-  - Rechenzeit
-
-  Dazu der Vergleich mit gespeicherten Ergebnissen alter Versionen (1.0, `v2.0.0-alpha.12`).
 - **Tests der Teile:** Mittelpunkte, Bogen, Zielpunkte, Gedächtnis mit Bewegung, Knicke.
 - **`test_micropython.py`:** Läuft das Programm unter echtem MicroPython (am PC gebaut, 32-Bit-Kommazahlen wie die Kamera, mit und ohne ulab)? Die Viper-Teile werden zusätzlich mit `mpy-cross -march=armv7emsp` für den Prozessor der Kamera übersetzt; Fehler, die nur bei 32 Bit auftreten, fallen so am PC auf.
 - **Testfälle Kreuzung**, vor allem **aus der Kurve in die Kreuzung** (Acht, z. B. `auto_003`), und die engen Schleifen der offiziellen Strecke (`auto_012`, `auto_1812_…`).
