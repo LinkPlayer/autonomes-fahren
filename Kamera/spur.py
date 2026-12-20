@@ -51,7 +51,7 @@ class Spur:
         self.kanten = kanten.Kanten()
         kantenbild.waehlen()
         import viper
-        viper.meldung("Kreisbogen mit ulab" if bogen.ulab_an() else "Kreisbogen in Python (ohne ulab)")
+        viper.meldung(bogen.ulab_probe())   # prueft ulab einmal gegen Python, sonst Python
         # Abstaende der gemerkten Punkte: SCHRITT_MM, 2 * SCHRITT_MM, ... bis VORHERSAGE_MM
         self.abstaende = [SCHRITT_MM * k for k in range(1, int(E.VORHERSAGE_MM / SCHRITT_MM) + 1)]
         # Halbe Fensterbreite (Pixel) je Suchzeile und Spalte, einmal beim Start: FENSTER_MM geteilt durch mm je Pixel

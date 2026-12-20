@@ -166,6 +166,35 @@ def bogen_fit(M, runden=4):
     zum Bogen, Punkte weiter als AUSREISSER_MM fliegen raus. Mit ulab (Kamera) dieselbe Rechnung mit Feldern."""
     if ulab_an() and runden >= 2:
         return _bogen_fit_ulab(M, runden)
+    return _bogen_fit_python(M, runden)
+
+
+def ulab_probe():
+    """Beim Start: rechnet ulab den Kreisbogen wie Python (Bogen mit Ausreisser)? Sonst ulab aus.
+    -> Text fuer die Startmeldung."""
+    global _np
+    if _np is None:
+        return "Kreisbogen in Python (ohne ulab)"
+    if not getattr(E, "ULAB", True):
+        return "Kreisbogen in Python (ULAB = False)"
+    M = [(600.0 - 600.0 * math.cos(i * 0.08), 600.0 * math.sin(i * 0.08) + 200.0) for i in range(20)]
+    M[7] = (M[7][0] + 120.0, M[7][1])                         # ein Ausreisser
+    try:
+        z1, b1, r1 = _bogen_fit_ulab(M, 4)
+        z2, b2, r2 = _bogen_fit_python(M, 4)
+        gleich = (z1 is not None and z2 is not None and b1 == b2 and abs(r1 - r2) < 0.5 and
+                  all(abs(a - b) <= 1e-3 * (1.0 + abs(b)) for a, b in zip(z1, z2)))
+    except Exception as e:
+        _np = None
+        return "Kreisbogen: ulab geht nicht (%r) -> Python" % (e,)
+    if not gleich:
+        _np = None
+        return "Kreisbogen: ulab rechnet anders -> Python"
+    return "Kreisbogen mit ulab"
+
+
+def _bogen_fit_python(M, runden):
+    """bogen_fit in normalem Python (am PC immer, auf der Kamera ohne ulab)."""
     n = len(M)
     xs = [p[0] / 1000.0 for p in M]
     ys = [p[1] / 1000.0 for p in M]
