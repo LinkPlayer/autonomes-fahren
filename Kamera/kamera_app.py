@@ -126,7 +126,7 @@ class KameraApp:
         L, R = self.spur.links, self.spur.rechts
         beide = sum(1 for i in range(len(L)) if L[i] >= 0 and R[i] >= 0)
         self.qualitaet = beide * 100 // max(1, len(L))
-        flags = (P.GUELTIG if e.gueltig else 0) | (P.KREUZUNG if e.knicke else 0)
+        flags = (P.GUELTIG if e.gueltig else 0) | (P.KREUZUNG if (e.kreuz_gerade or e.knicke) else 0)
         kr = int(round(e.kruemmung * 1000.0)) if e.gueltig else 0
         self.letzte = P.nachricht_L(self.seq, flags, e.werte[0], e.werte[1], e.werte[2], self.qualitaet,
                                     kr if self.k64_neu else None)
@@ -151,6 +151,8 @@ class KameraApp:
         elif e.gueltig:
             t = ("Ged. %d mm" % int(e.weg_ohne_mm)) if e.gedaechtnis else ("ok %d Pkt" % sum(1 for b in e.benutzt if b))
             t += ", R " + bogen.radius_text(e.kruemmung)
+            if e.kreuz_gerade:
+                t += ", Kreuz"
         else:
             t = "UNGUELTIG: " + bogen.GRUENDE.get(e.grund, "?")
         k = "K64 -"
@@ -203,5 +205,9 @@ class KameraApp:
             q = boden.bild(x, y)
             if q is not None and 0 <= q[0] < W and 0 <= q[1] < H:
                 img.draw_circle((int(q[0]), int(q[1]), 6), color=255, thickness=2)
+        for (x, y) in e.kreuz_punkte:                 # Kreuzung: letzte Kante vor und erste hinter der Luecke, Quadrat
+            q = boden.bild(x, y)
+            if q is not None and 0 <= q[0] < W and 0 <= q[1] < H:
+                img.draw_rectangle((int(q[0]) - 5, int(q[1]) - 5, 11, 11), color=255, thickness=2)
         img.draw_rectangle((0, 0, W, 11), color=0, fill=True)
         img.draw_string((2, 1), self.statuszeile()[:52], color=255)

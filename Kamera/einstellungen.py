@@ -82,6 +82,21 @@ WEITER_TOLERANZ_MM = 40.0     # ... hoechstens so weit (quer, mm) neben der Gera
 WEITER_TOLERANZ_JE_M = 60.0   # (20.12.: 30 und 60 gleich gut, 100 nimmt zu viel Falsches mit)
 LUECKE_ZEILEN = 6     # Randlinie mit Luecke von so vielen Suchzeilen (mitten in der Kreuzung): kurzes nahes Stueck
                       # davor zaehlt nur, wenn es auf der Geraden des fernen liegt (WEITER_TOLERANZ_MM), 0 = aus
+# Kreuzung an der Luecke erkennen (Dylan 20.12.): beide Randlinien haben eine Luecke (mindestens LUECKE_ZEILEN
+# Suchzeilen) wie eine Kreuzung, links und rechts im gleichen Abstand. Dann geht jede Randlinie als Gerade durch die
+# Kanten kurz vor und kurz hinter der Luecke. Mitten in der Kreuzung (nah keine Kante) zaehlt hinten nur das
+# gerade Stueck. Gemessen 20.12. (Lenktests): Luecke an der Kreuzung in 95-100 % der Bilder, im Median 59-60 cm lang.
+KREUZUNG_LUECKE = True        # False: wie 3.0.0-alpha.3 (nur Knick)
+KREUZUNG_MIN_MM = 400.0       # Luecke einer Randlinie (Kante davor bis Kante dahinter) mindestens ...
+KREUZUNG_MAX_MM = 900.0       # ... hoechstens so lang (Kreuzung 55 cm)
+KREUZUNG_VERSATZ_MM = 150.0   # Luecke beginnt links und rechts hoechstens so weit auseinander
+KREUZUNG_VOR_MM = 200.0       # Gerade durch die Kanten so weit vor der Luecke ...
+KREUZUNG_NACH_MM = 250.0      # ... und so weit dahinter (danach kommt oft gleich die naechste Kurve; 350 kippte die Gerade)
+KREUZUNG_TOL_MM = 25.0        # Kanten weiter neben der Geraden zaehlen nicht (Ecke, Raender der Querspur, Kurve)
+KREUZUNG_GERADE_MM = 450.0    # beginnt die Luecke naeher (oder Auto mitten drin): Weg als Gerade statt Kreisbogen
+KREUZUNG_ZUG = 1000.0         # ... so stark zieht der Bogen dann zur Geraden (gross = Gerade)
+KREUZUNG_HALTEN_MS = 1000.0   # so lange nach dem letzten Bild mit Luecke gilt die Kreuzung noch (mitten drin) ...
+NAH_FEHLT_MM = 400.0          # ... und eine Randlinie, deren erste Kante weiter weg ist, gilt als "mitten in der Kreuzung"
 GERADE_ZUG = 0.0      # Zug zur Geraden, wenn die Mittelpunkte nur kurz reichen, 0 = aus. 20.12.: 0,05 macht in den
 GERADE_ZUG_SPANNE_M = 0.4   # Aufnahmen weniger Spruenge, biegt aber enge Kurven der Simulation gerade (voll bei 0 m Spanne)
 ZIEL_MM = (260.0, 390.0, 600.0)   # Zielpunkte nah / mitte / fern: Abstand von der Hinterachse

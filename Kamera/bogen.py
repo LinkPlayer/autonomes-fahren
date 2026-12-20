@@ -59,6 +59,10 @@ class Ergebnis:
         self.naehe = 0.0         # ab diesem Abstand (mm) ist der Bogen gesehen, davor geht es gerade weiter
         self.reichweite = 0.0    # bis zu diesem Abstand (mm) ist der Bogen gesehen, dahinter geht es gerade weiter
         self.knicke = []         # (seite, x, y): Knick einer Randlinie (Kreuzung)
+        self.kreuzung = False    # in diesem Bild: beide Randlinien haben eine Luecke wie eine Kreuzung
+        self.kreuz_gerade = False  # mindestens eine Randlinie geht als Gerade durch die Kreuzung
+        self.kreuz_punkte = []   # (x, y): letzte Kante vor und erste hinter der Luecke (zum Zeichnen)
+        self.nah_frei = False    # beide Randlinien beginnen nah und haben keine grosse Luecke (Kreuzung vorbei)
         self.gedaechtnis = False # Werte kommen aus dem Gedaechtnis (in diesem Bild nichts Passendes gesehen)
         self.weg_ohne_mm = 0.0   # so weit seit dem letzten gesehenen Bogen
 
@@ -66,8 +70,9 @@ class Ergebnis:
         if self.gueltig:
             t = "Gedaechtnis %.0f mm" % self.weg_ohne_mm if self.gedaechtnis else \
                 "ok, %d Mittelpunkte" % sum(1 for b in self.benutzt if b)
-            return "%s, R %s, Ziele %s%s" % (t, radius_text(self.kruemmung), self.werte,
-                                              ", Knick" if self.knicke else "")
+            return "%s, R %s, Ziele %s%s%s" % (t, radius_text(self.kruemmung), self.werte,
+                                                ", Knick" if self.knicke else "",
+                                                ", Kreuzung" if self.kreuz_gerade else "")
         return "ungueltig: " + GRUENDE.get(self.grund, "?")
 
 
@@ -215,6 +220,93 @@ def nah_an_fern(K):
     K[:j] = [p for p in K[:j] if abs(p[0] - a - b * (p[1] - y0)) * f <= E.WEITER_TOLERANZ_MM]
 
 
+def luecke(P):
+    """Erste grosse Luecke der Rohkanten einer Randlinie: mindestens LUECKE_ZEILEN Suchzeilen ohne Kante, davor und
+    dahinter Kanten. -> Index der ersten Kante dahinter oder -1."""
+    for j in range(1, len(P)):
+        if P[j][2] - P[j - 1][2] >= E.LUECKE_ZEILEN:
+            return j
+    return -1
+
+
+def gerade_fit(Q, y0, start=None):
+    """Gerade x = a + b*(y - y0) durch die Punkte Q, erste Runde nur durch die Punkte mit start[i] (ohne start: alle).
+    Danach zaehlen alle Punkte hoechstens KREUZUNG_TOL_MM neben der Geraden, neu rechnen (bis 3 Runden, ein Punkt darf
+    auch wieder dazukommen). -> (a, b, f, nutz) oder None. Abstand quer zur Geraden: |x - a - b*(y - y0)| * f."""
+    nutz = start if start is not None else [True] * len(Q)
+    a = b = 0.0
+    f = 1.0
+    for _ in range(3):
+        s0 = sy = sx = syy = sxy = 0.0
+        for j, p in enumerate(Q):
+            if nutz[j]:
+                dy = p[1] - y0
+                s0 += 1.0
+                sy += dy
+                sx += p[0]
+                syy += dy * dy
+                sxy += dy * p[0]
+        det = s0 * syy - sy * sy
+        if det <= 1e-6:
+            return None
+        b = (s0 * sxy - sy * sx) / det
+        a = (sx - b * sy) / s0
+        f = 1.0 / math.sqrt(1.0 + b * b)
+        neu = []
+        for p in Q:
+            neu.append(abs(p[0] - a - b * (p[1] - y0)) * f <= E.KREUZUNG_TOL_MM)
+        if neu == nutz:
+            break
+        nutz = neu
+    return a, b, f, nutz
+
+
+def kreuzung_gerade(P, j):
+    """Randlinie an der Kreuzung (Luecke vor P[j], Idee Dylan 20.12.): Gerade durch die Kanten kurz davor
+    (KREUZUNG_VOR_MM) und kurz dahinter (KREUZUNG_NACH_MM). Die Richtung kommt zuerst aus den Kanten dahinter (Rand
+    der Spur hinter der Kreuzung), denn davor sieht die Kamera mitten in der Kreuzung oft nur die Raender der Querspur.
+    Kanten daneben (Ecke, Querspur) und die Kurve weiter hinter der Kreuzung zaehlen nicht.
+    -> (Kanten auf der Geraden, wie viele davon vor der Luecke) oder None (dahinter weniger als 3 auf der Geraden)."""
+    y_vor, y_nach = P[j - 1][1], P[j][1]
+    Q = [p for p in P[:j] if p[1] >= y_vor - E.KREUZUNG_VOR_MM]
+    nv = len(Q)
+    for p in P[j:]:
+        if p[1] > y_nach + E.KREUZUNG_NACH_MM:
+            break
+        Q.append(p)
+    if len(Q) - nv < 3:
+        return None
+    g = gerade_fit(Q, y_nach, [False] * nv + [True] * (len(Q) - nv))
+    if g is None:
+        return None
+    nutz = g[3]
+    if sum(1 for i in range(nv, len(Q)) if nutz[i]) < 3:
+        return None
+    return [Q[i] for i in range(len(Q)) if nutz[i]], sum(1 for i in range(nv) if nutz[i])
+
+
+def kreuzung_innen(K, P):
+    """Mitten in der Kreuzung (Kreuzung gilt noch, nah keine Kante): Gerade durch die ersten Kanten bis
+    KREUZUNG_NACH_MM hinter der ersten. Die Kurve dahinter zaehlt noch nicht, sonst biegt sie den Weg vorne.
+    -> True, wenn mindestens 3 Kanten auf der Geraden liegen."""
+    y1 = P[0][1]
+    Q = []
+    for p in P:
+        if p[1] > y1 + E.KREUZUNG_NACH_MM:
+            break
+        Q.append(p)
+    if len(Q) < 3:
+        return False
+    g = gerade_fit(Q, y1)
+    if g is None:
+        return False
+    nutz = g[3]
+    if sum(1 for u in nutz if u) < 3:
+        return False
+    K[:] = [Q[i] for i in range(len(Q)) if nutz[i]]
+    return True
+
+
 def mittelpunkte(K, seite):
     """Kette einer Randlinie -> Mittelpunkte. seite -1 = linke Randlinie (Mitte liegt rechts davon), +1 = rechte."""
     n = len(K)
@@ -248,12 +340,12 @@ def _loesen3(S, b):
     return (z1, z2, z3)
 
 
-def bogen_fit(M, runden=4):
+def bogen_fit(M, runden=4, gerade=False):
     """Kreisbogen durch Mittelpunkte M (mm). -> ((A, C, D) in Metern, benutzt[], Restabstand mm) oder (None, ...).
 
     Runde 1: kleinste Quadrate, nahe Punkte zaehlen mehr (NAH_GEWICHT_M). Danach: gewichtet nach dem echten Abstand
     zum Bogen, Punkte weiter als AUSREISSER_MM fliegen raus. Mit ulab (Kamera) dieselbe Rechnung mit Feldern."""
-    zug = gerade_zug(M)
+    zug = E.KREUZUNG_ZUG if gerade else gerade_zug(M)
     if ulab_an() and runden >= 2:
         return _bogen_fit_ulab(M, runden, zug)
     return _bogen_fit_python(M, runden, zug)
@@ -519,14 +611,50 @@ def zielpunkt(z, L_mm):
     return ((k - C * y) * 1000.0, y * 1000.0)
 
 
-def auswerten(tab, links_spalten, rechts_spalten):
-    """Kanten (Spalten je Suchzeile) -> Ergebnis."""
+def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False):
+    """Kanten (Spalten je Suchzeile) -> Ergebnis. kreuzung: vor kurzem eine Kreuzung gesehen (Spur, KREUZUNG_HALTEN_MS)."""
     e = Ergebnis()
     P_links = bodenpunkte(tab, links_spalten)
     P_rechts = bodenpunkte(tab, rechts_spalten)
     e.links = kette(P_links)
     e.rechts = kette(P_rechts)
-    for seite, K, P in ((-1, e.links, P_links), (1, e.rechts, P_rechts)):
+    jl = jr = -1
+    beide = False
+    if E.KREUZUNG_LUECKE:
+        jl, jr = luecke(P_links), luecke(P_rechts)
+        e.nah_frei = (jl < 0 and jr < 0 and len(P_links) > 0 and len(P_rechts) > 0 and
+                      P_links[0][1] < E.NAH_FEHLT_MM and P_rechts[0][1] < E.NAH_FEHLT_MM)
+        if jl > 0 and not E.KREUZUNG_MIN_MM <= P_links[jl][1] - P_links[jl - 1][1] <= E.KREUZUNG_MAX_MM:
+            jl = -1                      # Luecke passt nicht zu einer Kreuzung
+        if jr > 0 and not E.KREUZUNG_MIN_MM <= P_rechts[jr][1] - P_rechts[jr - 1][1] <= E.KREUZUNG_MAX_MM:
+            jr = -1
+        beide = (jl > 0 and jr > 0 and
+                 abs(P_links[jl - 1][1] - P_rechts[jr - 1][1]) <= E.KREUZUNG_VERSATZ_MM)
+    gl = gr = None
+    if (beide or kreuzung) and (jl > 0 or jr > 0):
+        gl = kreuzung_gerade(P_links, jl) if jl > 0 else None
+        gr = kreuzung_gerade(P_rechts, jr) if jr > 0 else None
+        # neu gesehen nur, wenn auf einer Seite auch das Stueck vor der Luecke auf der Geraden liegt (sonst z. B. Rand
+        # der Spur vorne und Insel dahinter, Aufnahme 18.12.)
+        if beide and ((gl is not None and gl[1] >= 2) or (gr is not None and gr[1] >= 2)):
+            e.kreuzung = True
+            kreuzung = True
+    gerade = False                       # Weg als Gerade: Kreuzung nah (KREUZUNG_GERADE_MM) oder Auto mitten drin
+    for seite, K, P, j, g in ((-1, e.links, P_links, jl, gl), (1, e.rechts, P_rechts, jr, gr)):
+        if kreuzung:                     # Kreuzung: die Spur geht gerade durch (Gerade vor und hinter der Luecke)
+            if g is not None:
+                y_vor = P[j - 1][1]
+                K[:] = [p for p in K if p[1] < y_vor - E.KREUZUNG_VOR_MM] + g[0]
+                e.kreuz_gerade = True
+                e.kreuz_punkte.append((P[j - 1][0], y_vor))
+                e.kreuz_punkte.append((P[j][0], P[j][1]))
+                if y_vor < E.KREUZUNG_GERADE_MM:
+                    gerade = True
+                continue
+            if P and P[0][1] > E.NAH_FEHLT_MM and kreuzung_innen(K, P):
+                e.kreuz_gerade = True
+                gerade = True
+                continue
         k = knick(K)
         if k >= 0:
             e.knicke.append((seite, K[k][0], K[k][1]))
@@ -542,7 +670,7 @@ def auswerten(tab, links_spalten, rechts_spalten):
     if len(e.mitten) < E.MIN_PUNKTE:
         e.grund = 1
         return e
-    z, e.benutzt, e.rest_mm = bogen_fit(e.mitten)
+    z, e.benutzt, e.rest_mm = bogen_fit(e.mitten, gerade=gerade)
     if z is None:
         e.grund = 2
         return e

@@ -73,6 +73,7 @@ class Spur:
         self.servo_verlauf = []   # (uhr, servo_us) der letzten SERVO_VERZUG_MS
         self.vorher_l = self.vorher_r = None
         self.art = "start"        # wie in diesem Bild gesucht wurde: "start" oder "fenster"
+        self.kreuzung_bis = -1.0  # bis zu dieser Uhrzeit (ms) gilt die zuletzt gesehene Kreuzung
 
     # ------------------------------------------------------------------ Bewegung
     def bewegen(self, ds, kappa):
@@ -238,6 +239,7 @@ class Spur:
         z[0] += _diff(t2, t1)
         e = None
         self.vorher_l = self.vorher_r = None
+        kreuz = self.uhr <= self.kreuzung_bis    # Kreuzung vor kurzem gesehen: mitten drin weiter gerade
         if self.pfad is not None:
             vl, vr, hl, hr = self.vorhersage()
             self.vorher_l, self.vorher_r = vl, vr
@@ -245,11 +247,11 @@ class Spur:
             z[2] += _diff(t3, t2)
             t2 = t3
             self.links, self.rechts = self.kanten.fenster(self.karte, buf, self.zeilen, vl, vr, hl, hr)
-            e = bogen.auswerten(self.tab, self.links, self.rechts)
+            e = bogen.auswerten(self.tab, self.links, self.rechts, kreuz)
             self.art = "fenster"
         if e is None or not e.gueltig:
             l, r = self.kanten.start(self.karte, buf, self.zeilen)
-            e2 = bogen.auswerten(self.tab, l, r)
+            e2 = bogen.auswerten(self.tab, l, r, kreuz)
             if e is None or e2.gueltig:
                 e = e2
                 self.links, self.rechts = l, r
@@ -257,6 +259,10 @@ class Spur:
         t3 = _us()
         z[1] += _diff(t3, t2)
         z[2] += _diff(t1, t0)
+        if e.kreuzung:                    # Kreuzung gesehen: gilt noch KREUZUNG_HALTEN_MS ...
+            self.kreuzung_bis = self.uhr + E.KREUZUNG_HALTEN_MS
+        elif e.nah_frei:                  # ... oder bis vorne wieder beide Raender ohne Luecke zu sehen sind
+            self.kreuzung_bis = -1.0
         if e.gueltig:
             self.merken(e)
             self.weg_ohne = 0.0
