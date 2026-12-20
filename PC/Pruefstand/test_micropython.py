@@ -4,12 +4,15 @@ Gerechnet wird mit Kamera/kamera_app.py (dasselbe wie in main.py), Bild fuer Bil
 Simulation (Fahrt ueber die Acht auf eine Kreuzung zu) und wahlweise echten Aufnahmen. Verglichen werden die $L-Zeilen
 (nah, mitte, fern, Kruemmung, gueltig) mit normalem Python am PC:
   1. MicroPython am PC (--micropython, auch mehrmals): 64-Bit-Kommazahlen, muss genau gleich sein.
-  2. Nachgebildeter Cortex-M7 (--qemu): MicroPython 1.28 wie auf der Kamera, ARM, 32-Bit-Kommazahlen, Viper als
-     ARM-Maschinencode. Kleine Unterschiede durch die 32-Bit-Kommazahlen sind erlaubt (--toleranz, Promille).
-  3. mpy-cross -march=armv7emsp (--mpy-cross): alle Viper-Teile lassen sich fuer den Prozessor der Kamera uebersetzen.
+  2. MicroPython am PC mit 32-Bit-Kommazahlen und ulab wie auf der Kamera (--micropython-32, auch mehrmals): Der
+     Kreisbogen rechnet dann mit ulab. Kleine Unterschiede durch die 32-Bit-Kommazahlen sind erlaubt (--toleranz).
+  3. Nachgebildeter Cortex-M7 (--qemu): MicroPython 1.28 wie auf der Kamera, ARM, 32-Bit-Kommazahlen, Viper als
+     ARM-Maschinencode, ohne ulab. Kleine Unterschiede durch die 32-Bit-Kommazahlen sind erlaubt (--toleranz, Promille).
+  4. mpy-cross -march=armv7emsp (--mpy-cross): alle Viper-Teile lassen sich fuer den Prozessor der Kamera uebersetzen.
 
 Werkzeuge bauen: PC/Pruefstand/LIESMICH.md. Beispiel:
     python PC/Pruefstand/test_micropython.py --micropython ~/mp/ports/unix/build-standard/micropython \\
+        --micropython-32 ~/mp/ports/unix/build-ulab/micropython-ulab \\
         --qemu ~/mp/ports/qemu/build-MPS2_AN500/firmware.elf --mpy-dir ~/mp --mpy-cross ~/mp/mpy-cross/build/mpy-cross \\
         [--sobel-x64 build_sobel/x64/sobel.mpy] [--sobel-arm build_sobel/arm/sobel.mpy] [--aufnahmen ..\\Fahrten]
 """
@@ -40,6 +43,8 @@ import kamera_app, protokoll as P, kantenbild
 app = kamera_app.KameraApp()
 app.zeile_vom_k64(P._zeile("S,1,0,1,0,0,1355,1063,730,130,80,0,0"))
 print("WEG", kantenbild.ART[0])
+import bogen
+print("BOGEN", "ulab" if bogen.ulab_an() else "python")
 """
 BILD = """
 e, z = app.bild(buf, 21)
@@ -96,6 +101,8 @@ def lies_ergebnis(text):
         t = z.split(None, 3)
         if t[:1] == ["WEG"]:
             weg = t[1]
+        elif t[:1] == ["BOGEN"]:
+            print("  Kreisbogen: %s" % t[1])
         elif t[:1] == ["ERG"] and len(t) == 4:
             erg.append((t[1] == "True", int(t[2]), t[3]))
     return weg, erg
@@ -144,8 +151,8 @@ def ziel_unix(micropython, bilder, sobel_x64):
             bilder) + "".join("    " + z + "\n" for z in BILD.strip().splitlines())
         with open(os.path.join(tmp, "ziel.py"), "w") as f:
             f.write(skript)
-        r = subprocess.run([micropython, "ziel.py"], capture_output=True, text=True, cwd=tmp, timeout=600,
-                           env=dict(os.environ, MICROPYPATH=tmp))
+        r = subprocess.run([micropython, "-X", "heapsize=8M", "ziel.py"], capture_output=True, text=True, cwd=tmp,
+                           timeout=600, env=dict(os.environ, MICROPYPATH=tmp))
         if r.returncode != 0:
             print(r.stdout[-2000:], r.stderr[-2000:])
         return r.stdout + r.stderr
@@ -231,6 +238,8 @@ def mpy_cross_pruefen(mpy_cross, fehler):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--micropython", action="append", default=[], help="MicroPython am PC (auch mehrmals)")
+    ap.add_argument("--micropython-32", action="append", default=[],
+                    help="MicroPython am PC mit 32-Bit-Kommazahlen (mit ulab wie die Kamera), auch mehrmals")
     ap.add_argument("--sobel-x64", help="sobel.mpy fuer MicroPython am PC (sonst rechnet Viper)")
     ap.add_argument("--qemu", help="firmware.elf von MicroPython ports/qemu, BOARD=MPS2_AN500")
     ap.add_argument("--mpy-dir", help="MicroPython-Quelltext (fuer tools/pyboard.py)")
@@ -251,6 +260,11 @@ def main():
         weg, ist = lies_ergebnis(text)
         print("  Kantenbild-Weg: %s" % weg)
         vergleichen("MicroPython " + os.path.basename(os.path.dirname(mp)), soll, ist, 0, fehler)
+    for mp in a.micropython_32:
+        text = ziel_unix(mp, bilder, a.sobel_x64)
+        weg, ist = lies_ergebnis(text)
+        print("  Kantenbild-Weg: %s" % weg)
+        vergleichen("MicroPython 32 Bit " + os.path.basename(mp), soll, ist, a.toleranz, fehler)
     if a.qemu:
         text = ziel_qemu(a.qemu, a.mpy_dir, bilder, a.sobel_arm)
         weg, ist = lies_ergebnis(text)

@@ -50,6 +50,7 @@ AUFNAHME_LOG = True           # kamera_log.txt auf der Karte
 VIPER = True          # False: alles in Python (gleiches Ergebnis, viel langsamer)
 VIPER_AUS = ()        # einzelne Viper-Funktionen abschalten, z. B. ("sobel",)
 MELDEN = True         # beim Start ins Terminal schreiben, welcher Weg gewaehlt wurde
+ULAB = True           # Kreisbogen mit ulab rechnen (auf der Kamera dabei, viel weniger Speicher), False: in Python
 
 # --- Kantenbild (Sobel) --------------------------------------------------------------------------------------------
 # Kante, wenn |gx| + |gy| >= SOBEL_SCHWELLE (0 ... 2040). Ein Helligkeitssprung von d Graustufen quer zur Zeile gibt

@@ -24,7 +24,7 @@ Protokoll: Kamera/Schnittstelle_Kamera_K64.md (Version 2).
 """
 import time
 
-VERSION = "3.0.0-alpha.1"
+VERSION = "3.0.0-alpha.2"
 FEHLER = None
 try:
     import einstellungen as E
@@ -122,7 +122,7 @@ def _leer_loeschen(ordner):
 
 class Aufnahme:
     SPALTEN = ("idx,t_ms,bild_nr,gueltig,flags,nah,mitte,fern,qualitaet,dauer_ms,schreib_ms,nachricht,k64_status,"
-               "grund,kr,ged,suche,text\n")
+               "grund,kr,ged,suche,text,us_kantenbild,us_suche_bogen,us_gedaechtnis\n")
 
     def __init__(self, meta):
         import os
@@ -157,7 +157,7 @@ class Aufnahme:
         self.summe_ms = 0
         self.n_log = 0
 
-    def bild(self, img, jetzt, bild_nr, app, e, dauer_ms):
+    def bild(self, img, jetzt, bild_nr, app, e, dauer_ms, stufen=(0, 0, 0)):
         t_a = time.ticks_ms()
         if self.t0 is None:
             self.t0 = jetzt
@@ -169,11 +169,11 @@ class Aufnahme:
         img.save(teil + "/b%05d.jpg" % self.n, quality=_e("AUFNAHME_QUALITAET", 90))
         z = app.letzte.strip()
         flags = int(z.split(",")[2]) if z.startswith("$L") else 0
-        self.f_csv.write('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,"%s","%s",%d,%d,%d,%s,"%s"\n' % (
+        self.f_csv.write('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,"%s","%s",%d,%d,%d,%s,"%s",%d,%d,%d\n' % (
             self.n, time.ticks_diff(jetzt, self.t0), bild_nr, 1 if e.gueltig else 0, flags,
             e.werte[0], e.werte[1], e.werte[2], app.qualitaet, dauer_ms, self.schreib_ms, z, app.k64_zeile,
             e.grund, int(e.kruemmung * 1000.0) if e.gueltig else 0, 1 if e.gedaechtnis else 0, app.spur.art,
-            e.text().replace('"', "'")))
+            e.text().replace('"', "'"), stufen[0], stufen[1], stufen[2]))
         self.n += 1
         self.mb += 0.025
         if time.ticks_diff(jetzt, self.t_sichern) >= 2000:
@@ -358,6 +358,7 @@ def run():
     t_aufn_log = t_start
     bilder_log = 0
     zeit_n, zeit_us, zeichnen_us = 0, 0, 0
+    stufen_us = [0, 0, 0]       # Kantenbild, Suche+Bogen, Gedaechtnis (spur.STUFEN)
     zeit_jedes = _e("ZEIT_AUSGEBEN", 50)
 
     while True:
@@ -385,14 +386,19 @@ def run():
 
         t_us = time.ticks_us()
         e = None
+        stufen = (0, 0, 0)
         if app is not None:
             try:
                 e, senden = app.bild(buf, dt)
+                stufen = app.spur.zeiten          # Zeit je Stufe in diesem Bild (us), dann neu zaehlen
+                app.spur.zeiten = [0, 0, 0]
             except Exception as ex:
                 app = None
                 zeichnen = False
                 melden("3.0 nach einem Fehler abgeschaltet: die Kamera meldet ungueltig, das Auto haelt an", ex)
         dauer_us = time.ticks_diff(time.ticks_us(), t_us)
+        for k in range(3):
+            stufen_us[k] += stufen[k]
         if app is None:
             senden = [nachricht_ungueltig(seq)]
             seq = (seq + 1) & 255
@@ -434,7 +440,7 @@ def run():
                     sd_log("Aufnahme laeuft (ab Bild %d)" % aufn.n)
                 if aufn_aktiv and bild_nr % _e("AUFNAHME_JEDES", 2) == 0:
                     t_s = time.ticks_ms()
-                    aufn.bild(img, jetzt, bild_nr, app, e, dauer_us // 1000)
+                    aufn.bild(img, jetzt, bild_nr, app, e, dauer_us // 1000, stufen)
                     d = time.ticks_diff(time.ticks_ms(), t_s)
                     aufn.summe_ms += d
                     aufn.n_log += 1
@@ -488,9 +494,12 @@ def run():
         zeit_us += dauer_us
         zeit_n += 1
         if zeit_jedes and zeit_n >= zeit_jedes:
-            print("Rechenzeit pro Bild %.1f ms (Zeichnen %.1f ms)" % (zeit_us / 1000.0 / zeit_n,
-                                                                      zeichnen_us / 1000.0 / zeit_n))
+            m = 1000.0 * zeit_n
+            print("Rechenzeit pro Bild %.1f ms: Kantenbild %.1f, Suche+Bogen %.1f, Gedaechtnis %.1f, Rest %.1f "
+                  "(Zeichnen %.1f ms)" % (zeit_us / m, stufen_us[0] / m, stufen_us[1] / m, stufen_us[2] / m,
+                                          (zeit_us - sum(stufen_us)) / m, zeichnen_us / m))
             zeit_n, zeit_us, zeichnen_us = 0, 0, 0
+            stufen_us = [0, 0, 0]
         if time.ticks_diff(jetzt, t_info) >= 1000:
             fps = bilder * 1000 / time.ticks_diff(jetzt, t_info)
             t_info = jetzt

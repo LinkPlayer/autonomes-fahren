@@ -94,10 +94,11 @@ class Zeilen:
         self.y = []
         self.von = []        # erste und letzte Spalte mit Boden
         self.bis = []
+        leer = array("f", [KEIN] * W)
+        alle = [leer[:] for _ in range(2 * len(self.zeilen))]   # erst alle Felder am Stueck holen (Kopie)
         for i, v in enumerate(self.zeilen):
             self.index[v] = i
-            xs = array("f", [KEIN] * W)
-            ys = array("f", [KEIN] * W)
+            xs, ys = alle[2 * i], alle[2 * i + 1]
             von, bis = W, -1
             for u in range(W):
                 p = boden(u, v)
@@ -121,6 +122,8 @@ class Zeilen:
             j = self.bis[i] - 1
         f = u - j
         xs, ys = self.x[i], self.y[i]
+        if f == 0:                       # ganze Spalte (so liefert die Kantensuche): genau der Tabellenwert
+            return (xs[j], ys[j])
         return (xs[j] + (xs[j + 1] - xs[j]) * f, ys[j] + (ys[j + 1] - ys[j]) * f)
 
     def spalte(self, i, x):

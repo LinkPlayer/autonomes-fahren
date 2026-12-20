@@ -12,6 +12,7 @@ Bilder: aus der Simulation gerendert (Fahrt ueber die Acht, Kamera wie am Auto) 
 
     python PC/Pruefstand/test_main.py
     python PC/Pruefstand/test_main.py --fahrt ..\\Fahrten\\auto_1812_004 --profil schneller --sekunden 20
+    python PC/Pruefstand/test_main.py --aufnahme     ohne IDE, Aufnahme auf eine Ersatz-SD-Karte, bilder.csv pruefen
 """
 import argparse
 import math
@@ -77,8 +78,9 @@ class ErsatzBild:
         if not isinstance(text, str):
             Fehler.liste.append("draw_string: Text ist kein str")
 
-    def save(self, *a, **k):
-        pass
+    def save(self, pfad, **k):
+        with open(pfad, "wb") as f:      # nur damit die Datei da ist (Aufnahme-Test)
+            f.write(b"jpg")
 
 
 class Welt:
@@ -220,6 +222,8 @@ def main():
     ap.add_argument("--fahrt", help="Aufnahme statt gerenderter Bilder")
     ap.add_argument("--profil", default="schneller", help="Profil aus einstellungen.py (Standard: schneller)")
     ap.add_argument("--sekunden", type=float, default=12.0)
+    ap.add_argument("--aufnahme", action="store_true",
+                    help="ohne IDE laufen lassen und auf eine Ersatz-SD-Karte aufnehmen (bilder.csv pruefen)")
     a = ap.parse_args()
 
     from nxpsim.k64 import K64, Bedienung
@@ -236,6 +240,15 @@ def main():
     uhr = module_einsetzen(welt)
     import main as kamera_main
     kamera_main.time = uhr
+    ausgabe = []                         # was main.py ins Terminal schreibt
+    kamera_main.print = lambda *t, **k: (ausgabe.append(" ".join(str(x) for x in t)), print(*t, **k))
+    sd = None
+    if a.aufnahme:
+        import tempfile
+        sd = tempfile.mkdtemp(prefix="sd_")
+        sys.modules["omv"].debug_mode = lambda: False     # ohne IDE: Aufnahme an
+        kamera_main.SD = sd
+        kamera_main.AUFNAHME = 2
     t0 = _zeit.perf_counter()
     try:
         kamera_main.run()
@@ -270,7 +283,25 @@ def main():
             pruefe(esc[0] < 1000 + werte["GAS"], "Kurventempo: in Kurven weniger Gas")
     stopp = [v for v in welt.verlauf if v[0] > verstummen and v[1] != 3]
     pruefe(len(stopp) > 0 and stopp[0][0] - verstummen <= 200, "Not-Stopp, nachdem die Kamera verstummt ist")
-    pruefe(ErsatzBild.zeichnungen > 0, "fuer die IDE gezeichnet")
+    zeit = [z for z in ausgabe if z.startswith("Rechenzeit pro Bild")]
+    pruefe(zeit and all("Kantenbild" in z and "Gedaechtnis" in z and "Rest" in z for z in zeit),
+           "Rechenzeit mit Stufen im Terminal (%d Zeilen)" % len(zeit))
+    if zeit:
+        print("       " + zeit[-1])
+    if a.aufnahme:
+        import csv
+        import glob
+        dateien = glob.glob(os.path.join(sd, "fahrten", "auto_*", "bilder.csv"))
+        pruefe(len(dateien) == 1, "Aufnahme angelegt (bilder.csv)")
+        if dateien:
+            with open(dateien[0], encoding="utf-8") as f:
+                zeilen = list(csv.DictReader(f))
+            pruefe(len(zeilen) > 10, "%d Bilder in bilder.csv" % len(zeilen))
+            spalten = ("us_kantenbild", "us_suche_bogen", "us_gedaechtnis")
+            pruefe(all(all(z.get(s, "").isdigit() for s in spalten) for z in zeilen) and
+                   all(None not in z for z in zeilen), "Zeit je Stufe in jeder Zeile, Spalten passen")
+    else:
+        pruefe(ErsatzBild.zeichnungen > 0, "fuer die IDE gezeichnet")
     for f in Fehler.liste[:5]:
         pruefe(False, f)
     print("\nLetzte Zeilen im Log des K64:")

@@ -174,9 +174,10 @@ class KameraApp:
                 img.draw_circle((int(q[0]), int(q[1]), 2), color=0)
         pts = []                                      # Weg der Spurmitte: schwarze Linie (Gedaechtnis: grau)
         if e.gueltig and not e.gedaechtnis and e.bogen is not None:
+            weg = bogen.Weg(e.bogen, e.naehe, e.reichweite)
             d = 100.0
             while d <= 1500.0:
-                p = bogen.weg_punkt(e.bogen, e.naehe, e.reichweite, d)
+                p = weg.punkt(d)
                 if p is not None:
                     pts.append(p)
                 d += 100.0

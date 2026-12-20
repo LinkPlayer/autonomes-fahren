@@ -2,13 +2,13 @@
 
 Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 19.12.2026 abends:** Das Programm ist am PC fertig und geprüft (Prüfstand mit allen Aufnahmen, Simulation mit Wahrheit, Test mit der echten K64-Logik), aber **noch nie auf der Kamera gelaufen**. Erster Test: siehe „So kommt es auf die Kamera“ unten. Braucht die K64-Firmware 3.0 (Protokoll Version 2); mit der alten Firmware sendet die Kamera das alte Format und keine Werte.
+**Stand 20.12.2026:** Läuft auf der Kamera mit der K64-Firmware 3.0 (Protokoll Version 2; mit der alten Firmware sendet die Kamera das alte Format und keine Werte). Erster Lenktest am 20.12.: Kurven gut, beim Einfahren in die Kreuzung springen die Zielpunkte noch (wird behoben, bis dahin mit FAHREN nicht über die Kreuzung). `3.0.0-alpha.2` rechnet deutlich schneller (Kreisbogen mit ulab); auf der Kamera noch zu messen.
 
 ## So kommt es auf die Kamera
 
 1. Alle `.py`-Dateien aus `Kamera/` (ohne `werkzeuge/`) und `sobel.mpy` (nicht im Repo) in denselben Ordner auf die Kamera kopieren. Steckt eine SD-Karte, auf die Karte.
 2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`).
-3. Erst ohne Auto in der OpenMV IDE starten: Im Terminal stehen Version, Profil, der Weg fürs Kantenbild (`sobel.mpy` oder `viper`), jede Sekunde Bilder/s, wie viele Bilder ok waren und die Gründe der anderen, alle 50 Bilder die Rechenzeit. Im Bild: weiße Kreuze auf den Kanten, schwarze Kreise = Mittelpunkte, schwarze Linie = Weg der Spurmitte (grau = Gedächtnis), große Kreuze = Zielpunkte, weißer Kreis = Ecke einer Kreuzung, oben eine Statuszeile.
+3. Erst ohne Auto in der OpenMV IDE starten: Im Terminal stehen Version, Profil, der Weg fürs Kantenbild (`sobel.mpy` oder `viper`) und für den Kreisbogen (ulab oder Python), jede Sekunde Bilder/s, wie viele Bilder ok waren und die Gründe der anderen, alle 50 Bilder die Rechenzeit, aufgeteilt in Kantenbild, Suche+Bogen, Gedächtnis und Rest (Zeichnen extra). Holt die IDE das Bild ab, rechnet die Kamera langsamer; für die echte Zeit in der IDE oben rechts „Disable“ anhaken oder mit Aufnahme ohne USB fahren (`bilder.csv`: Spalten `dauer_ms` und `us_kantenbild`, `us_suche_bogen`, `us_gedaechtnis`). Im Bild: weiße Kreuze auf den Kanten, schwarze Kreise = Mittelpunkte, schwarze Linie = Weg der Spurmitte (grau = Gedächtnis), große Kreuze = Zielpunkte, weißer Kreis = Ecke einer Kreuzung, oben eine Statuszeile.
 4. Dann mit dem K64 (Firmware 3.0) in LENKTEST schieben: Die Statuszeile zeigt `LENKTEST bereit | Werte 12/12`, sobald der K64 die Werte übernommen hat. Im RTT-Log des K64 steht jeder Wert (`Kamera-Wert KP = 130 …`).
 5. Läuft das, als `main.py` auf der Karte lassen; die Kamera startet dann ohne PC.
 
@@ -71,7 +71,7 @@ Nicht ins Repo: `sobel.mpy` und der Quelltext des anderen Teams (stehen in `.git
 ## Regeln für den Code
 
 - Es muss in MicroPython laufen: keine PC-Bibliotheken wie numpy. ulab ist erlaubt (steckt in der Kamera-Firmware).
-- Rechenzeit zählt: Auf der Kamera ist MicroPython ca. 10- bis 20-mal langsamer als am PC. Ziel: mindestens 30 Bilder pro Sekunde (1.0 schaffte mit Aufnahme 39–45).
+- Rechenzeit zählt: Auf der Kamera ist MicroPython ca. 10- bis 20-mal langsamer als am PC, bei Rechnungen mit vielen Kommazahlen eher 30- bis 40-mal (jede neue Kommazahl braucht Speicher). Ziel: mindestens 30 Bilder pro Sekunde (1.0 schaffte mit Aufnahme 39–45). Messen am PC: Zeit und Speicher pro Bild unter MicroPython (`PC/Pruefstand/LIESMICH.md`).
 - Viper (Maschinencode) läuft am PC mit 64 Bit, auf der Kamera mit 32 Bit: feste Zahlen unter 2^30, Produkte unter 2^31. Neue Viper-Teile erst mit Startmeldung und Schalter zum Abschalten auf die Kamera, denn eine hängende Viper-Schleife kann die IDE nicht anhalten.
 - Zeichenbefehle der Firmware 5: Positionen immer als Tupel, z. B. `draw_line((x0, y0, x1, y1))`.
 - Steckt eine SD-Karte, startet die Kamera die Dateien **von der Karte**. Beim Testen aus der IDE also Karte raus oder dort auch die neuen Dateien.
