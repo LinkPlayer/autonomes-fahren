@@ -6,12 +6,16 @@
  * DIP-Schalter (SW3):
  *   DIP1      Motor freigeben (AUS = Motor bekommt nie Gas)
  *   DIP2+3    Betriebsart:
- *               DIP2 aus, DIP3 aus  FAHREN     Kamera lenkt, Start mit SW1, Gas mit Poti 1
+ *               DIP2 aus, DIP3 aus  FAHREN     Kamera lenkt, Start mit SW1, Gas aus den Werten
+ *                                              (Kamera oder car_config.h), weniger in Kurven
  *               DIP2 an,  DIP3 aus  SERVO-KAL  Servo mit SW1/SW2 in 10-us-Schritten verstellen
  *                                              (DIP4 an: Schwenk-Test links/mitte/rechts)
  *               DIP2 aus, DIP3 an   LENKTEST   Kamera lenkt, Motor immer aus (Auto schieben)
- *               DIP2 an,  DIP3 an   MOTORTEST  Lenkung gerade, Start mit SW1, Gas mit Poti 1
- *   DIP4      FAHREN: Poti 2 verstellt Kd statt Kp.  SERVO-KAL: Schwenk-Test.
+ *               DIP2 an,  DIP3 an   MESSFAHRT  Poti 1 = Gas, Poti 2 = Lenkung, Start mit SW1,
+ *                                              faehrt MESSFAHRT_MS lang, dann Gas weg (bis 18.12.
+ *                                              MOTORTEST: Lenkung gerade, ohne Zeitgrenze)
+ *   DIP4      FAHREN und LENKTEST: Potis an (verstellen die Werte P1/P2, car_app.c).
+ *             SERVO-KAL: Schwenk-Test.
  *
  * Taster: SW1 = Start (und Stopp), SW2 = Stopp.
  */
@@ -27,7 +31,7 @@ typedef enum
     MODE_FAHREN = 0,
     MODE_SERVO_KAL = 1,
     MODE_LENKTEST = 2,
-    MODE_MOTORTEST = 3,
+    MODE_MESSFAHRT = 3,
     MODE_NONE = 255
 } CarMode;
 
@@ -47,7 +51,8 @@ typedef enum
     STOP_CAM_TIMEOUT = 3, /* keine Nachrichten von der Kamera */
     STOP_LINE_LOST = 4,   /* Kamera sieht keine Linie */
     STOP_MODE_CHANGE = 5, /* Betriebsart gewechselt */
-    STOP_FINISH = 6       /* Ziel erkannt (spaeter) */
+    STOP_FINISH = 6,      /* Ziel erkannt (spaeter) */
+    STOP_MESS_ENDE = 7    /* MESSFAHRT: Zeit um */
 } StopReason;
 
 /* entprellter Taster */
@@ -75,6 +80,10 @@ typedef struct
     bool line_ok;      /* gueltige Linie innerhalb CAM_LINE_LOST_MS */
     float steer_cmd;   /* Ausgang des Lenkreglers -1..1 */
     float glaett_s;    /* Lenk-Glaettung: Zeit von gerade bis voll eingeschlagen, 0 = aus */
+    bool gas_direkt;   /* true: Gas = gas_thr (0..1), sonst aus pot1 (mit Totzone) */
+    float gas_thr;
+    float mess_lenkung; /* MESSFAHRT: Lenkung -1..1 (+ = rechts) */
+    uint32_t mess_ms;   /* MESSFAHRT: so lange fahren, 0 = ohne Grenze */
 } LogicIn;
 
 typedef struct

@@ -35,7 +35,7 @@ Was im Ordner `K64` liegt:
    - Längere Pulse = Gas, **nur vorwärts**. Kein Rückwärts, keine Bremse: Bei einem Stopp rollt das Auto aus.
    - Sieht er beim Einschalten mehr als „Gas 0“, **piept er immer weiter** (rhythmisch, ca. 2× pro Sekunde) und bleibt aus. So war es am 03.12. mit der alten Firmware (1500 µs).
 
-   Die Firmware sendet nach dem Einschalten 3 s lang nur 1000 µs, mehr nur im MOTORTEST und beim Fahren. **Gefahr:** Ist der Regler scharf und startet dann ein Programm, das 1500 µs sendet (alte Firmware, fremdes Testprogramm), läuft der Motor mit halbem Gas los. **Deshalb beim Flashen den Fahrtregler-Stecker von J8 abziehen.**
+   Die Firmware sendet nach dem Einschalten 3 s lang nur 1000 µs, mehr nur in der MESSFAHRT (bis 18.12. MOTORTEST) und beim Fahren. **Gefahr:** Ist der Regler scharf und startet dann ein Programm, das 1500 µs sendet (alte Firmware, fremdes Testprogramm), läuft der Motor mit halbem Gas los. **Deshalb beim Flashen den Fahrtregler-Stecker von J8 abziehen.**
    Den Gasweg des Reglers **nicht neu einlernen**: Dafür müsste er beim Einschalten Vollgas sehen. Er läuft auch so (Teamtest `Antrieb.c`: scharf mit 1000 µs, dreht ab ca. +60–70 µs). Hat der Regler ein dünnes Zusatzkabel (Umkehrkabel), das nirgends einstecken.
 4. **Erste Motortests nur mit Rädern in der Luft** (Auto aufbocken).
 5. **DIP1 ist der Motorschalter.** Solange DIP1 aus ist, gibt die Firmware nie Gas.
@@ -140,7 +140,7 @@ Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht m
 
 Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
 
-## 8. Fahrtregler einrichten – Betriebsart MOTORTEST (DIP2 an, DIP3 an). Räder in der Luft!
+## 8. Fahrtregler einrichten – Betriebsart MESSFAHRT (DIP2 an, DIP3 an, bis 18.12. MOTORTEST). Räder in der Luft!
 
 Der Regler ist ein Flugregler: 1000 µs = aus, mehr = vorwärts (Abschnitt 1, Punkt 3).
 
@@ -154,6 +154,7 @@ Der Regler ist ein Flugregler: 1000 µs = aus, mehr = vorwärts (Abschnitt 1, Pu
    - Dreht das Rad **rückwärts**: Akku ab, dann zwei der drei Motorkabel tauschen. `ESC_FWD_SIGN` bleibt `+1` (kürzere Pulse sind beim Flugregler nur „aus“).
    - `ESC_FWD_MAX_US` (anfangs 150) begrenzt die Höchstgeschwindigkeit. Erst erhöhen, wenn alles sicher läuft.
 5. **Stopp:** SW1 oder SW2 drücken, oder DIP1 aus. Der Motor geht sofort aus, das Auto rollt aus (keine Bremse).
+6. **Seit 3.0 (19.12.):** Die MESSFAHRT hört nach `MESSFAHRT_MS` (3 s, Kamera-Wert `MESS` bis 10 s) von selbst auf, Stoppgrund „Messfahrt zu Ende“. Zum Weitermachen wieder SW1. Poti 2 lenkt (Mitte = gerade, Linksanschlag = voll links, Rechtsanschlag = voll rechts), auch schon im Stand. Auf dem Boden misst man damit Tempo je Gaswert und Kurvenradius je Lenkwert (Kamera mit `AUFNAHME = 4` nimmt mit auf). Nur mit genug Platz!
 
 Hat euer bisheriges Testprogramm schon funktionierende Werte, übernehmt die.
 
@@ -205,23 +206,21 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 
 ## 10. Erste Fahrt („eine 0“)
 
-1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). Firmware ab 08.12. (`POTI_LENKUNG 1`): **Poti 1 = Kp, etwa bei 15 %** (Kp ≈ 1,3), **Poti 2 = Kd in die Mitte**, DIP4 aus. Ältere Firmware: Poti 1 ganz zurück (Gas), Poti 2 in die Mitte. Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.; vorher lenkten sie schon im Stand und zappelten beim Hochheben).
+1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Firmware 3.0:** Kp, Kd, Glättung, Gas, Kurventempo, Gewichte und die Poti-Belegung kommen aus dem Profil der Kamera (`Kamera/einstellungen.py`, `PROFIL`). Die Kamera schickt sie, sobald der K64 sich meldet; der K64 übernimmt sie nur im Stand und nur innerhalb seiner Grenzen (`car_config.h`) und schreibt jeden Wert ins Log (`Kamera-Wert KP = 130 …`). Ohne Kamera-Werte gilt `car_config.h`. **DIP4 aus** = genau diese Werte, Potis ohne Wirkung. **DIP4 an** = Poti 1 und 2 verstellen, was im Profil unter `P1`/`P2` steht (Standard: Poti 1 = Kp, Poti 2 = Kd), Mitte = Wert aus dem Profil. Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.).
 2. **LED2** muss dauerhaft leuchten (Linie erkannt).
 3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
-4. Firmware ab 08.12.: Das Auto fährt nach dem Countdown von selbst mit festem Tempo los (`FAHR_GAS_FEST_US` = 70 → `ESC 1070`, so fuhr es am 08.12.). Läuft der Motor auf dem Boden nicht an: SW2, in `car_config.h` `FAHR_GAS_FEST_US` um 5 erhöhen, neu flashen. Ältere Firmware: Poti 1 zügig auf ca. 0,15 drehen (`ESC` ca. 1073), dann langsam weiter, bis das Auto langsam fährt. Auf dem Boden braucht der Motor mehr Gas als in der Luft. Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz). Dann SW2, Poti zurück, neu starten.
+4. Das Auto fährt nach dem Countdown von selbst mit dem Gas aus dem Profil los (`GAS` = 70 → `ESC 1070`, so fuhr es am 08.–18.12., ca. 0,15–0,2 m/s). **Kurventempo (3.0):** Die Kamera schickt die Krümmung voraus mit; in Kurven nimmt der K64 weniger Gas, bis `GASK` bei der Krümmung `KRV` (dazwischen gleichmäßig). Danach steigt es wieder langsam (`ESC_RAMP_PER_S`). Läuft der Motor auf dem Boden nicht an: SW2, im Profil `GAS` um 5 erhöhen, Kamera neu starten (sie schickt die Werte im Stand). Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz).
 5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
-6. **Einstellen (Firmware ab 08.12., `POTI_LENKUNG 1`):**
-   - **Poti 1 = Kp:** Linksanschlag 1,0 · Mitte 2,0 (`CTRL_KP`) · Rechtsanschlag 4,0. Am 08.12. war ca. 1,3 am ruhigsten (Poti 1 knapp über dem Linksanschlag, Fahrt 6). Mit 1,0 und mit 1,9 zuckte es mehr.
-   - **Poti 2 = Kd:** Linksanschlag 0 (kein D-Anteil) · Mitte 0,08 (`CTRL_KD`) · Rechtsanschlag 0,16.
-   - **DIP4 an = Lenk-Glättung an** (0,12 s von gerade bis voll, `LENK_GLAETT_DIP4_S`), DIP4 aus = aus. Zum Vergleichen einfach zwischen zwei Fahrten umlegen. Voller Einschlag bleibt möglich, er ist nur nach 0,12 s da statt sofort (der Servo selbst braucht ca. 0,1 s).
-   - Die eingestellten Werte stehen im Log (`Kp=… Kd=… Glaett=…`) und in jeder Aufnahme der Kamera: In `bilder.csv` endet die `$S`-Zeile mit Kp × 100, Kd in ms und Glättung in ms (z. B. `…,130,80,0*4E`).
-   - Alte Belegung (Poti 1 = Gas, Poti 2 = Kp, mit DIP4 an Kd): `POTI_LENKUNG 0`. Dann gilt: Nach dem Umlegen von DIP4 gilt sofort die Poti-2-Stellung für den anderen Wert.
-   - Pendelt das Auto: Kp (Poti 1) etwas zurück, oder Kd (Poti 2) etwas auf. Kd nicht zu hoch: Der D-Anteil reagiert auf jeden Sprung der Kamera-Werte und macht die Lenkung dann ruckig (Simulation 04.12.: Kd 0,32 mit Flackern 2× so ruckig wie Kd 0,08). Zuckt es ohne zu pendeln: Kd (Poti 2) etwas zurück.
+6. **Einstellen (3.0):**
+   - **DIP4 an**, Standard-Belegung: **Poti 1 = Kp** (Linksanschlag 0,5 × · Mitte 1 × = Wert aus dem Profil · Rechtsanschlag 2 ×), **Poti 2 = Kd** (Linksanschlag 0 · Mitte 1 × · Rechtsanschlag 2 ×). Im Profil lässt sich das umstellen (`P1`, `P2`: 1 Kp, 2 Kd, 3 Glättung, 4 Gas, 5 Gas in Kurven, 0 nichts); Gas und Glättung verstellen die Potis genauso.
+   - Die gerade geltenden Werte stehen im Log (`Kp=… Kd=… Glaett=… Gas=… kr=…`) und in jeder Aufnahme der Kamera: In `bilder.csv` endet die `$S`-Zeile mit Kp × 100, Kd in ms, Glättung in ms und der Zahl der Kamera-Werte (z. B. `…,130,80,0,12*4E`).
+   - **Gute Werte ins Profil übernehmen** (`Kamera/einstellungen.py`), nicht mehr in `car_config.h`. Dann muss der K64 nicht neu geflasht werden. Mehrere Profile nebeneinander sind möglich, oben steht, welches gilt.
+   - Pendelt das Auto: Kp etwas zurück, oder Kd etwas auf. Kd nicht zu hoch: Der D-Anteil reagiert auf jeden Sprung der Kamera-Werte und macht die Lenkung dann ruckig (Simulation 04.12.: Kd 0,32 mit Flackern 2× so ruckig wie Kd 0,08). Zuckt es ohne zu pendeln: Kd etwas zurück. Am 08.12. war Kp ≈ 1,3 am ruhigsten.
    - Pendelt es erst bei mehr Tempo: Das ist normal, weil das Auto während der Verzögerung von Kamera und Servo weiter fährt. Kp etwas zurück.
-   - **Lenkung ruckig:** zuerst die neue `main.py` (08.12., Sprünge der Kamerawerte behoben), dann DIP4 an (Glättung). Die Glättung (seit 04.12. abends): Der Servo nähert sich dem neuen Wert Stück für Stück, jeder Schritt ist begrenzt. Der Wert ist die Zeit von gerade bis voll eingeschlagen: `LENK_GLAETT_DIP4_S` (mit DIP4 an) bzw. `LENK_GLAETT_S` (immer), 0 = aus. Ab ca. 0,2 kommt das Auto bei mehr Tempo nicht mehr sicher um die Kurve, ab 0,26 gar nicht. Sehr langsames Gleiten wie im Testprogramm `Antrieb.c` (ca. 5 s) geht gar nicht.
+   - **Lenkung ruckig:** Glättung `GL` im Profil (Zeit von gerade bis voll eingeschlagen in ms, 0 = aus; 120 war am 04.12. gut). Ab ca. 200 kommt das Auto bei mehr Tempo nicht mehr sicher um die Kurve, ab 260 gar nicht.
    - Schneidet es Kurven nicht und trägt nach außen: Kp erhöhen.
-   - Schneidet es enge Kurven innen (Räder über der inneren Linie): mehr Gewicht auf „nah“ (`CTRL_W_NEAR/MID/FAR` in `car_config.h`, Summe 1). Seit 04.12. 0,5 / 0,35 / 0,15 statt 0,2 / 0,5 / 0,3.
-   - Die angezeigten Kp/Kd-Werte aus dem Log am Ende in `car_config.h` übernehmen.
+   - Schneidet es enge Kurven innen (Räder über der inneren Linie): mehr Gewicht auf „nah“ (`WN`/`WM`/`WF` im Profil, Standard 50 / 35 / 15).
+   - Alte Belegung (Poti 1 = Gas, Poti 2 = Kp, mit DIP4 an Kd): `POTI_LENKUNG 0` in `car_config.h`, nur noch für die Simulation.
 
 Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurvenradius 0,5–0,8 m bleibt das Auto bei 1–2 m/s mit den Startwerten innerhalb von ±6 cm.
 
@@ -231,14 +230,14 @@ Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurve
 |---|---|---|
 | 1 | Motor gesperrt | Motor freigegeben |
 | 2+3 | siehe Betriebsarten | |
-| 4 | FAHREN: Glättung aus (alte Belegung: Poti 2 = Kp) · SERVO-KAL: Taster | FAHREN: Glättung 0,12 s an (alte Belegung: Poti 2 = Kd) · SERVO-KAL: Schwenk-Test |
+| 4 | FAHREN, LENKTEST: Potis ohne Wirkung · SERVO-KAL: Taster | FAHREN, LENKTEST: Potis an (was `P1`/`P2` im Profil sagen, Standard Poti 1 = Kp, Poti 2 = Kd) · SERVO-KAL: Schwenk-Test |
 
 | DIP2 | DIP3 | Betriebsart | Kurz |
 |---|---|---|---|
-| aus | aus | **FAHREN** | Kamera lenkt, SW1 = Start, Poti 1 = Kp, Poti 2 = Kd, Tempo fest (ab 08.12.; alte Belegung: Poti 1 = Gas) |
+| aus | aus | **FAHREN** | Kamera lenkt, SW1 = Start, Werte aus dem Profil der Kamera (sonst `car_config.h`), weniger Gas in Kurven |
 | an | aus | **SERVO-KAL** | SW1/SW2 = Servo ±10 µs |
 | aus | an | **LENKTEST** | Kamera lenkt, Motor immer aus |
-| an | an | **MOTORTEST** | geradeaus, SW1 = Start, Poti 1 = Gas |
+| an | an | **MESSFAHRT** | Poti 1 = Gas, Poti 2 = Lenkung, SW1 = Start, fährt 3 s (`MESS`), dann aus (bis 18.12. MOTORTEST: geradeaus, ohne Zeitgrenze) |
 
 | LED | an | blinkt | aus |
 |---|---|---|---|

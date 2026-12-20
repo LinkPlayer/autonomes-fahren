@@ -38,6 +38,12 @@ static int make_L(char *dst, int seq, int flags, int a, int b, int c, int q)
     return snprintf(dst, 100, "$%s*%02X\n", body, camproto_checksum(body, n));
 }
 
+/* beliebige Zeile ohne '$' mit Pruefsumme und Zeilenende versehen */
+static int make_line(char *dst, const char *body)
+{
+    return snprintf(dst, 100, "$%s*%02X\n", body, camproto_checksum(body, (int)strlen(body)));
+}
+
 static int feed_str(CamParser *p, const char *s, CamMsg *m)
 {
     int got = 0;
@@ -122,7 +128,8 @@ static void test_proto(void)
     /* Formatfehler */
     camproto_init(&p);
     {
-        const char *bad[] = {"L,1,1,2,3,4", "L,1,1,2,3,4,5,6", "L,1,1,2,,4,5", "L,1,1,2,3,4,101",
+        const char *bad[] = {"L,1,1,2,3,4", "L,1,1,2,3,4,5,6,7", "L,1,1,2,3,4,5,5001", "L,1,1,2,3,4,5,-5001",
+                             "L,1,1,2,,4,5", "L,1,1,2,3,4,101",
                              "L,256,1,2,3,4,5", "L,1,1,2001,3,4,5", "L,1,1,-2001,3,4,5",
                              "L,1,1,2,3,4,5x", "L1,1,2,3,4,5", "L,1,1,2,3,4,-5",
                              "L,1,1,1234567,3,4,5", "L,-,1,2,3,4,5", ""};
@@ -178,15 +185,57 @@ static void test_proto(void)
         CHECK(m.seq == 2 && m.off[2] == -30);
     }
 
-    /* Statuszeile: Format und Pruefsumme */
-    n = camproto_format_status(st, sizeof st, 7, 0, 3, 0, -150, 1455, 1560, 1184, 130, 80, 120);
+    /* 3.0: siebtes Feld Kruemmung (1/km); ohne das Feld: 0 */
+    camproto_init(&p);
+    make_line(line, "L,3,1,10,20,30,40,2222");
+    CHECK(feed_str(&p, line, &m) == 1);
+    CHECK(m.type == 'L' && m.has_kr == 1 && m.kr == 2222 && m.off[2] == 30 && m.quality == 40);
+    make_line(line, "L,4,1,10,20,30,40,-5000");
+    CHECK(feed_str(&p, line, &m) == 1);
+    CHECK(m.has_kr == 1 && m.kr == -5000);
+    make_line(line, "L,5,1,10,20,30,40");
+    CHECK(feed_str(&p, line, &m) == 1);
+    CHECK(m.has_kr == 0 && m.kr == 0);
+
+    /* 3.0: Einstellwert $P */
+    camproto_init(&p);
+    make_line(line, "P,KP,130");
+    CHECK(feed_str(&p, line, &m) == 1);
+    CHECK(m.type == 'P' && strcmp(m.name, "KP") == 0 && m.wert == 130);
+    make_line(line, "P,MESS,3000");
+    CHECK(feed_str(&p, line, &m) == 1 && strcmp(m.name, "MESS") == 0 && m.wert == 3000);
+    make_line(line, "P,P1,-4");
+    CHECK(feed_str(&p, line, &m) == 1 && strcmp(m.name, "P1") == 0 && m.wert == -4);
+    {
+        const char *bad[] = {"P,kp,1", "P,,1", "P,KP", "P,KP,", "P,ZULANGE,1", "P,1A,5", "P,KP,1,2", "P,K-P,1",
+                             "P,KP,x"};
+        int i;
+        camproto_init(&p);
+        for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++)
+        {
+            make_line(line, bad[i]);
+            CHECK(feed_str(&p, line, &m) == 0);
+        }
+        CHECK(p.n_bad_fmt == (uint32_t)(sizeof bad / sizeof bad[0]));
+    }
+
+    /* Statuszeile: Format und Pruefsumme (seit 3.0 mit Zahl der Kamera-Werte am Ende) */
+    n = camproto_format_status(st, sizeof st, 7, 0, 3, 0, -150, 1455, 1560, 1184, 130, 80, 120, 12);
     CHECK(n == (int)strlen(st));
-    CHECK(strncmp(st, "$S,7,0,3,0,-150,1455,1560,1184,130,80,120*", 42) == 0);
+    CHECK(strncmp(st, "$S,7,0,3,0,-150,1455,1560,1184,130,80,120,12*", 45) == 0);
     {
         unsigned cs = 0;
-        sscanf(st + 42, "%2X", &cs);
-        CHECK(cs == camproto_checksum(st + 1, 40));
+        sscanf(st + 45, "%2X", &cs);
+        CHECK(cs == camproto_checksum(st + 1, 43));
         CHECK(st[n - 1] == '\n');
+    }
+    /* Antwort auf $P */
+    n = camproto_format_antwort(st, sizeof st, "GAS", 90, CAMPROTO_Q_GRENZE);
+    CHECK(n == (int)strlen(st) && strncmp(st, "$Q,GAS,90,1*", 12) == 0 && st[n - 1] == '\n');
+    {
+        unsigned cs = 0;
+        sscanf(st + 12, "%2X", &cs);
+        CHECK(cs == camproto_checksum(st + 1, 10));
     }
 }
 
@@ -233,7 +282,11 @@ static void test_pd(void)
 /* ---- Abbildungen ------------------------------------------------------- */
 static void test_maps(void)
 {
-    CamMsg m = {'L', 0, 1, {0, 0, 0}, 100};
+    CamMsg m;
+    memset(&m, 0, sizeof m);
+    m.type = 'L';
+    m.flags = 1;
+    m.quality = 100;
     CHECK(logic_steer_to_us(0.0f) == SERVO_CENTER_US);
     CHECK(logic_steer_to_us(1.0f) == SERVO_RIGHT_US);
     CHECK(logic_steer_to_us(-1.0f) == SERVO_LEFT_US);
@@ -267,7 +320,9 @@ static void test_maps(void)
     CHECK(logic_mode_from_dip(false, false) == MODE_FAHREN);
     CHECK(logic_mode_from_dip(true, false) == MODE_SERVO_KAL);
     CHECK(logic_mode_from_dip(false, true) == MODE_LENKTEST);
-    CHECK(logic_mode_from_dip(true, true) == MODE_MOTORTEST);
+    CHECK(logic_mode_from_dip(true, true) == MODE_MESSFAHRT);
+    CHECK(strcmp(logic_mode_name(MODE_MESSFAHRT), "MESSFAHRT") == 0);
+    CHECK(strcmp(logic_stop_name(STOP_MESS_ENDE), "Messfahrt zu Ende") == 0);
 }
 
 /* ---- Taster ------------------------------------------------------------ */
@@ -488,8 +543,8 @@ static void test_logic(void)
     CHECK(s.out.servo_us == SERVO_RIGHT_US);
     s.in.dip4 = false;
 
-    /* MOTORTEST: braucht keine Kamera */
-    s.in.mode = MODE_MOTORTEST;
+    /* MESSFAHRT (frueher MOTORTEST): braucht keine Kamera; ohne Zeitgrenze und Lenkwert wie MOTORTEST */
+    s.in.mode = MODE_MESSFAHRT;
     s.in.cam_fresh = false;
     s.in.line_ok = false;
     s.in.pot1 = 0.5f;
@@ -502,6 +557,37 @@ static void test_logic(void)
     s.in.motor_enable = false;
     sim_run(&s, 1);
     CHECK(s.L.run == RUN_READY && s.out.esc_us == ESC_NEUTRAL_US);
+    /* MESSFAHRT mit Lenkwert und Zeitgrenze: lenkt schon im Stand, faehrt genau mess_ms lang */
+    s.in.motor_enable = true;
+    s.in.mess_lenkung = -1.0f;
+    s.in.mess_ms = 800;
+    sim_run(&s, 1);
+    CHECK(s.out.servo_us == SERVO_LEFT_US);
+    s.in.sw1_pressed = true;
+    sim_run(&s, START_DELAY_MS / 10 + 1);
+    CHECK(s.L.run == RUN_DRIVING && s.out.esc_us != ESC_NEUTRAL_US);
+    sim_run(&s, 78);
+    CHECK(s.L.run == RUN_DRIVING);
+    sim_run(&s, 3);
+    CHECK(s.L.run == RUN_READY && s.L.stop == STOP_MESS_ENDE && s.out.esc_us == ESC_NEUTRAL_US);
+    CHECK(s.out.servo_us == SERVO_LEFT_US);
+    s.in.mess_lenkung = 0.0f;
+    s.in.mess_ms = 0;
+    /* Gas direkt vorgegeben (3.0, FAHREN): gas_thr statt Poti 1 */
+    s.in.mode = MODE_FAHREN;
+    s.in.cam_fresh = true;
+    s.in.line_ok = true;
+    s.in.gas_direkt = true;
+    s.in.gas_thr = 1.0f;
+    s.in.pot1 = 0.0f;
+    sim_run(&s, 1);
+    s.in.sw1_pressed = true;
+    sim_run(&s, START_DELAY_MS / 10 + 200);
+    CHECK(s.L.run == RUN_DRIVING && s.out.esc_us == logic_thr_to_us(1.0f));
+    s.in.gas_thr = 0.25f;               /* runter sofort */
+    sim_run(&s, 1);
+    CHECK(s.out.esc_us == logic_thr_to_us(0.25f));
+    s.in.gas_direkt = false;
 }
 
 
@@ -795,7 +881,7 @@ static void test_app_poti2(void)
 #endif
 }
 
-/* POTI_LENKUNG (08.12.): Poti 1 = Kp, Poti 2 = Kd, Gas in FAHREN fest */
+/* Potis seit 3.0: DIP4 an = Potis verstellen P1/P2 (ohne Kamera: Kp und Kd), DIP4 aus = ohne Wirkung */
 static void send_n(CarApp *a, uint32_t *t, CarInputs *io, CarAppOut *out, int *seq, uint32_t bis)
 {
     for (; *t <= bis; *t += 10)
@@ -822,32 +908,29 @@ static void test_app_poti_lenkung(void)
 
     memset(&io, 0, sizeof io);
     io.vbat = 7.3f;
-    io.pot1 = 0.5f;
-    io.pot2 = 0.5f;
-    car_app_init(&a, 0, test_log_fn, NULL);
-    a.poti_lenkung = true;
-    io.dip[2] = true;                            /* LENKTEST */
-    tick_n(&a, &t, &io, &out, 5);
-    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f && fabsf(a.kd - CTRL_KD) < 1e-6f);
     io.pot1 = 1.0f;
     io.pot2 = 0.0f;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = true;
+    io.dip[2] = true;                            /* LENKTEST, DIP4 aus: Potis ohne Wirkung */
+    tick_n(&a, &t, &io, &out, 5);
+    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f && fabsf(a.kd - CTRL_KD) < 1e-6f && a.glaett_s == LENK_GLAETT_S);
+    io.dip[3] = true;                            /* DIP4 an: Poti 1 = Kp, Poti 2 = Kd */
     tick_n(&a, &t, &io, &out, 5);
     CHECK(fabsf(a.kp - 2.0f * CTRL_KP) < 1e-4f && a.kd == 0.0f);
-    CHECK(a.glaett_s == LENK_GLAETT_S);
     io.pot1 = 0.0f;
     io.pot2 = 1.0f;
-    io.dip[3] = true;                            /* DIP4: nur die Lenk-Glaettung an */
     tick_n(&a, &t, &io, &out, 5);
     CHECK(fabsf(a.kp - 0.5f * CTRL_KP) < 1e-4f && fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
-    CHECK(a.pd.kp == a.kp && a.pd.kd == a.kd);
-    CHECK(a.glaett_s == LENK_GLAETT_DIP4_S);
+    CHECK(a.pd.kp == a.kp && a.pd.kd == a.kd && a.glaett_s == LENK_GLAETT_S);
     io.dip[3] = false;
     tick_n(&a, &t, &io, &out, 5);
-    CHECK(a.glaett_s == LENK_GLAETT_S && fabsf(a.kd - 2.0f * CTRL_KD) < 1e-6f);
+    CHECK(fabsf(a.kp - CTRL_KP) < 1e-4f && fabsf(a.kd - CTRL_KD) < 1e-6f);
 
-    /* FAHREN: Geschwindigkeit fest, egal wo Poti 1 steht */
+    /* FAHREN: Gas aus den Werten (FAHR_GAS_FEST_US), egal wo Poti 1 steht */
     io.dip[2] = false;
     io.dip[0] = true;
+    io.dip[3] = true;
     io.pot1 = 0.9f;
     io.pot2 = 0.5f;
     send_n(&a, &t, &io, &out, &seq, t + 3500);
@@ -862,7 +945,7 @@ static void test_app_poti_lenkung(void)
     io.pot1 = 0.0f;                               /* Linksanschlag: Gas bleibt trotzdem */
     send_n(&a, &t, &io, &out, &seq, t + 200);
     CHECK(a.logic.run == RUN_DRIVING && out.esc_us == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
-    /* Status an die Kamera enthaelt Kp und Kd */
+    /* Status an die Kamera enthaelt Kp, Kd, Glaettung und die Zahl der Kamera-Werte (hier 0) */
     {
         int i, ok = 0;
         for (i = 0; i < 20 && !ok; i++)
@@ -871,14 +954,251 @@ static void test_app_poti_lenkung(void)
             car_app_tick(&a, t, &io, &out);
             if (out.status_len > 0)
             {
-                char erwartet[32];
-                int n = snprintf(erwartet, sizeof erwartet, ",%d,%d,%d*", (int)(a.kp * 100.0f + 0.5f),
+                char erwartet[40];
+                int n = snprintf(erwartet, sizeof erwartet, ",%d,%d,%d,0*", (int)(a.kp * 100.0f + 0.5f),
                                  (int)(a.kd * 1000.0f + 0.5f), (int)(a.glaett_s * 1000.0f + 0.5f));
                 ok = (n > 0 && strstr(out.status, erwartet) != NULL);
             }
         }
         CHECK(ok);
     }
+}
+
+/* ---- 3.0: Einstellwerte von der Kamera ($P / $Q) ----------------------- */
+static void app_zeile(CarApp *a, uint32_t now, const char *body)
+{
+    char line[100];
+    int i, n = make_line(line, body);
+    for (i = 0; i < n; i++)
+    {
+        car_app_rx_char(a, line[i], now);
+    }
+}
+
+/* naechste Ausgabe mit einer $Q-Zeile suchen und den Text dahinter zurueckgeben */
+static const char *naechste_antwort(CarApp *a, uint32_t *t, CarInputs *io, CarAppOut *out)
+{
+    int i;
+    for (i = 0; i < 3; i++)
+    {
+        *t += 10;
+        car_app_tick(a, *t, io, out);
+        if (out->status_len > 0)
+        {
+            out->status[out->status_len < CAR_APP_STATUS_MAX ? out->status_len : CAR_APP_STATUS_MAX - 1] = 0;
+            if (strstr(out->status, "$Q,") != NULL)
+            {
+                return strstr(out->status, "$Q,");
+            }
+        }
+    }
+    return "";
+}
+
+static void test_kamera_werte(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t = 0;
+    int32_t lo, hi;
+    int seq = 0;
+    const char *q;
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 7.3f;
+    io.pot1 = 0.5f;
+    io.pot2 = 0.5f;
+    g_log_n = 0;
+    g_log[0] = 0;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = true;
+    CHECK(a.par[PAR_KP] == (int32_t)(CTRL_KP * 100.0f + 0.5f) && a.par[PAR_GAS] == FAHR_GAS_FEST_US);
+    CHECK(a.par[PAR_MESS] == MESSFAHRT_MS && a.par[PAR_P1] == POTI1_STANDARD);
+    CHECK(strcmp(car_app_par_name(PAR_GASK), "GASK") == 0);
+    car_app_par_grenzen(PAR_GAS, &lo, &hi);
+    CHECK(lo == ESC_FWD_START_US + 1 && hi == ESC_FWD_MAX_US);
+
+    /* im Stand (Startphase): uebernommen, Antwort $Q mit Status 0 */
+    app_zeile(&a, t, "P,KP,150");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,KP,150,0*", 12) == 0);
+    CHECK(a.par[PAR_KP] == 150 && fabsf(a.kp - 1.5f) < 1e-5f);
+    CHECK(car_app_par_anzahl_kamera(&a) == 1);
+    CHECK(strstr(g_log, "Kamera-Wert KP = 150 (vorher 200 aus car_config.h)") != NULL);
+    /* ausserhalb der Grenzen: bleibt, Status 1 */
+    app_zeile(&a, t, "P,GAS,400");
+    q = naechste_antwort(&a, &t, &io, &out);
+    {
+        char erwartet[24];
+        snprintf(erwartet, sizeof erwartet, "$Q,GAS,%d,1*", FAHR_GAS_FEST_US);
+        CHECK(strncmp(q, erwartet, strlen(erwartet)) == 0);
+    }
+    CHECK(a.par[PAR_GAS] == FAHR_GAS_FEST_US);
+    /* unbekannter Name: Status 3 */
+    app_zeile(&a, t, "P,XYZ,1");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,XYZ,0,3*", 11) == 0);
+    /* mehrere auf einmal: alle Antworten kommen */
+    app_zeile(&a, t, "P,KD,40");
+    app_zeile(&a, t, "P,GL,100");
+    app_zeile(&a, t, "P,WN,100");
+    app_zeile(&a, t, "P,WM,0");
+    app_zeile(&a, t, "P,WF,0");
+    t += 10;
+    car_app_tick(&a, t, &io, &out);
+    out.status[out.status_len] = 0;
+    CHECK(strstr(out.status, "$Q,KD,40,0*") && strstr(out.status, "$Q,GL,100,0*") &&
+          strstr(out.status, "$Q,WN,100,0*") && strstr(out.status, "$Q,WF,0,0*"));
+    CHECK(fabsf(a.kd - 0.04f) < 1e-6f && fabsf(a.glaett_s - 0.1f) < 1e-6f);
+    CHECK(car_app_par_anzahl_kamera(&a) == 6);
+    /* Gewichte von der Kamera: nur noch "nah" zaehlt */
+    io.dip[2] = true;                    /* LENKTEST */
+    {
+        char body[60];
+        snprintf(body, sizeof body, "L,%d,1,600,0,0,90", seq++);
+        app_zeile(&a, t, body);
+        CHECK(fabsf(a.err - 0.6f) < 1e-5f);
+    }
+    io.dip[2] = false;
+    /* $S meldet die Zahl der Kamera-Werte */
+    {
+        int i, ok = 0;
+        for (i = 0; i < 20 && !ok; i++)
+        {
+            t += 10;
+            car_app_tick(&a, t, &io, &out);
+            if (out.status_len > 0 && strncmp(out.status, "$S,", 3) == 0)
+            {
+                out.status[out.status_len] = 0;
+                ok = strstr(out.status, ",6*") != NULL;
+            }
+        }
+        CHECK(ok);
+    }
+    /* waehrend der Fahrt nicht: Status 2, Wert bleibt */
+    io.dip[0] = true;
+    send_n(&a, &t, &io, &out, &seq, t + 3500);
+    io.sw1 = true;
+    send_n(&a, &t, &io, &out, &seq, t + 50);
+    io.sw1 = false;
+    send_n(&a, &t, &io, &out, &seq, t + 1500);
+    CHECK(a.logic.run == RUN_DRIVING);
+    app_zeile(&a, t, "P,KP,300");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,KP,150,2*", 12) == 0);
+    CHECK(a.par[PAR_KP] == 150);
+    CHECK(strstr(g_log, "nicht uebernommen, das Auto faehrt") != NULL);
+}
+
+/* ---- 3.0: Kurventempo ------------------------------------------------ */
+static void test_kurventempo(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t = 0, ende;
+    int seq = 0;
+    char body[60];
+    int kr = 0;
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 7.3f;
+    io.pot1 = 0.5f;
+    io.pot2 = 0.5f;
+    io.dip[0] = true;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = true;
+    app_zeile(&a, t, "P,GAS,100");
+    app_zeile(&a, t, "P,GASK,70");
+    app_zeile(&a, t, "P,KRV,2000");
+    /* fahren mit Kruemmung im 7. Feld */
+    for (ende = t + 3500; t <= ende; t += 10)
+    {
+        if (t % 30 == 0)
+        {
+            snprintf(body, sizeof body, "L,%d,1,0,0,0,90,%d", (seq++) & 255, kr);
+            app_zeile(&a, t, body);
+        }
+        car_app_tick(&a, t, &io, &out);
+    }
+    io.sw1 = true;
+    tick_n(&a, &t, &io, &out, 5);
+    io.sw1 = false;
+#define FAHRE_BIS(ms)                                                                  \
+    for (ende = t + (ms); t <= ende; t += 10)                                          \
+    {                                                                                  \
+        if (t % 30 == 0)                                                               \
+        {                                                                              \
+            snprintf(body, sizeof body, "L,%d,1,0,0,0,90,%d", (seq++) & 255, kr);      \
+            app_zeile(&a, t, body);                                                    \
+        }                                                                              \
+        car_app_tick(&a, t, &io, &out);                                                \
+    }
+    FAHRE_BIS(3000);
+    CHECK(a.logic.run == RUN_DRIVING && out.esc_us == ESC_NEUTRAL_US + 100);
+    kr = -1000;                         /* halbe Kurve (links): Gas 85, sofort */
+    FAHRE_BIS(60);
+    CHECK(fabsf(a.gas_us - 85.0f) < 0.01f && out.esc_us == ESC_NEUTRAL_US + 85);
+    kr = 4000;                          /* enger als KRV: GASK */
+    FAHRE_BIS(60);
+    CHECK(out.esc_us == ESC_NEUTRAL_US + 70);
+    kr = 0;                             /* wieder gerade: Gas steigt mit der Rampe */
+    FAHRE_BIS(60);
+    CHECK(out.esc_us > ESC_NEUTRAL_US + 70 && out.esc_us < ESC_NEUTRAL_US + 100);
+    FAHRE_BIS(2000);
+    CHECK(out.esc_us == ESC_NEUTRAL_US + 100);
+    /* Kamera ohne 7. Feld (1.0): Kruemmung 0 */
+    snprintf(body, sizeof body, "L,%d,1,0,0,0,90", (seq++) & 255);
+    app_zeile(&a, t, body);
+    CHECK(a.kr == 0);
+    /* Poti verstellt GAS (P1 = 4) mit DIP4 an: Linksanschlag halb */
+    app_zeile(&a, t, "P,P1,4");         /* faehrt: nicht uebernommen */
+    CHECK(a.par[PAR_P1] == POTI1_STANDARD);
+#undef FAHRE_BIS
+}
+
+/* ---- 3.0: MESSFAHRT ueber car_app ---------------------------------------- */
+static void test_messfahrt(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t = 0;
+    int i;
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 7.3f;
+    io.pot1 = 0.5f;
+    io.pot2 = 1.0f;                     /* Rechtsanschlag: voll rechts */
+    io.dip[0] = true;
+    io.dip[1] = true;
+    io.dip[2] = true;                   /* DIP2 + DIP3: MESSFAHRT */
+    g_log_n = 0;
+    g_log[0] = 0;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = true;
+    app_zeile(&a, t, "P,MESS,1000");
+    tick_n(&a, &t, &io, &out, 350);
+    CHECK(a.mode == MODE_MESSFAHRT && a.par[PAR_MESS] == 1000);
+    CHECK(out.servo_us == SERVO_RIGHT_US);
+    io.pot2 = 0.51f;                    /* nahe der Mitte: genau gerade */
+    tick_n(&a, &t, &io, &out, 1);
+    CHECK(out.servo_us == SERVO_CENTER_US);
+    io.pot2 = 0.0f;
+    io.sw1 = true;
+    tick_n(&a, &t, &io, &out, 5);
+    io.sw1 = false;
+    tick_n(&a, &t, &io, &out, START_DELAY_MS / 10 + 2);
+    CHECK(a.logic.run == RUN_DRIVING && out.servo_us == SERVO_LEFT_US && out.esc_us != ESC_NEUTRAL_US);
+    CHECK(strstr(g_log, "MESSFAHRT: Servo") != NULL);
+    for (i = 0; i < 100 && a.logic.run == RUN_DRIVING; i++)
+    {
+        tick_n(&a, &t, &io, &out, 1);
+    }
+    CHECK(i >= 95 && i <= 100);         /* ca. 1000 ms */
+    CHECK(a.logic.stop == STOP_MESS_ENDE && out.esc_us == ESC_NEUTRAL_US);
+    CHECK(strstr(g_log, "STOPP: Messfahrt zu Ende") != NULL);
 }
 
 int main(void)
@@ -894,6 +1214,9 @@ int main(void)
     test_glaett();
     test_app_poti2();
     test_app_poti_lenkung();
+    test_kamera_werte();
+    test_kurventempo();
+    test_messfahrt();
     printf("%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

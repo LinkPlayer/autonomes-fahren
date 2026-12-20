@@ -298,6 +298,17 @@ static int take(char *src, int *n, char *buf, int cap)
     return k;
 }
 
+/* Poti-Belegung: 1 = wie auf dem Auto seit 3.0 (Werte von der Kamera, Potis nach P1/P2 mit DIP4, Gas aus den
+   Werten mit Kurventempo), 0 = alte Belegung der Simulation (Poti 1 = Gas, Poti 2 = Kp), so startet jede Instanz */
+SIM_API void sim_set_poti_lenkung(int h, int an)
+{
+    SimInst *s = get(h);
+    if (s)
+    {
+        s->app.poti_lenkung = an != 0;
+    }
+}
+
 /* Lenk-Glaettung fest vorgeben (s von gerade bis voll, Wert < 0 = wieder Firmware-Verhalten) */
 SIM_API void sim_set_glaett(int h, float s_voll)
 {

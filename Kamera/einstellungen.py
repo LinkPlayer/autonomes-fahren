@@ -1,0 +1,95 @@
+"""Einstellwerte des Kamera-Programms 3.0 an einer Stelle (auch die Werte, die die Kamera dem K64 schickt).
+
+Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Darunter die Auswertung.
+"""
+
+# --- Werte fuer den K64 (Profil) --------------------------------------------------------------------------------------
+# Die Kamera schickt die Werte des gewaehlten Profils an den K64 ($P, Kamera/Schnittstelle_Kamera_K64.md), sobald er
+# sich meldet. Er uebernimmt sie nur im Stand und nur innerhalb seiner Grenzen (car_config.h); Gas-Maximum,
+# Servo-Grenzen und Not-Stopp kann die Kamera nicht aendern. Der Name des Profils steht in jeder Aufnahme.
+#   KP    Kp x 100                    KD    Kd in ms                  GL    Lenk-Glaettung in ms (0 = aus)
+#   GAS   Gas auf der Geraden, us ueber 1000 (Motor aus)              GASK  Gas in der engsten Kurve
+#   KRV   Kruemmung (1/km = 1000 / Radius in m), ab der GASK gilt (dazwischen linear)
+#   WN, WM, WF   Gewichte nah / mitte / fern x 100
+#   P1, P2  was Poti 1 / 2 mit DIP4 an verstellt: 0 nichts, 1 KP, 2 KD, 3 GL, 4 GAS, 5 GASK (Mitte = Wert hier)
+#   MESS  Dauer der MESSFAHRT in ms (DIP2 + DIP3)
+PROFIL = "wie_1_0"
+PROFILE = {
+    # wie zuletzt mit 1.0 gefahren (08.-18.12.): Kp 1,3 (am ruhigsten), Gas 1070 us, kein Kurventempo
+    "wie_1_0": {"KP": 130, "KD": 80, "GL": 0, "GAS": 70, "GASK": 70, "KRV": 2000,
+                "WN": 50, "WM": 35, "WF": 15, "P1": 1, "P2": 2, "MESS": 3000},
+    # etwas schneller auf Geraden, in engen Kurven (Radius 0,5 m und enger) wieder 1070 us; Poti 1 = Gas
+    "schneller": {"KP": 130, "KD": 80, "GL": 0, "GAS": 90, "GASK": 70, "KRV": 2000,
+                  "WN": 50, "WM": 35, "WF": 15, "P1": 4, "P2": 1, "MESS": 3000},
+}
+
+# --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
+BAUD = 115200
+BILD_DREHEN = False   # True, wenn die Kamera auf dem Kopf montiert ist (dreht um 180 Grad)
+ZEICHNEN = True       # mit IDE: Kanten, Mittelpunkte, Weg und Zielpunkte ins Bild malen (kostet nur mit USB Zeit)
+ZEIT_AUSGEBEN = 50    # alle so viele Bilder: Rechenzeit im Terminal (0 = nie)
+STATUS_ALT_MS = 500   # aelterer $S-Status: Gas und Lenkung unbekannt (fuer die Bewegung im Gedaechtnis)
+
+# --- Aufnahme auf die SD-Karte (wie 1.0, Format nxp-fahrt/1) ---------------------------------------------------------
+# 0 = aus, 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer, 3 = solange die Kamera die Spur sieht,
+# 4 = nur waehrend der Fahrt: FAHREN oder MESSFAHRT ab dem Countdown bis 2 s nach dem Halt.
+# Nur mit frisch formatierter oder neuer Karte: eine langsame Karte haelt die Kamera auf (03.12.).
+AUFNAHME = 0
+AUFNAHME_JEDES = 2            # jedes n-te Bild speichern
+AUFNAHME_ORDNER_BILDER = 250  # so viele Bilder (JPG) je Unterordner (t000, t001 ...)
+AUFNAHME_QUALITAET = 90       # JPG-Qualitaet
+AUFNAHME_MIT_IDE = False      # mit USB/IDE nicht aufnehmen: dann haengt die Karte auch am PC
+AUFNAHME_MAX_MB = 3000
+AUFNAHME_NACHLAUF_MS = 2000
+AUFNAHME_START_MS = 2000
+AUFNAHME_STAU_MS = 120        # Speichern dauert laenger: Aufnahme aus (der K64 haelt nach 150 ms ohne Nachricht an)
+AUFNAHME_LOG = True           # kamera_log.txt auf der Karte
+
+# --- Viper (Maschinencode) -----------------------------------------------------------------------------------------
+# Haengt eine Viper-Schleife auf der Kamera, kann die IDE sie nicht anhalten. Dann hier abschalten.
+VIPER = True          # False: alles in Python (gleiches Ergebnis, viel langsamer)
+VIPER_AUS = ()        # einzelne Viper-Funktionen abschalten, z. B. ("sobel",)
+MELDEN = True         # beim Start ins Terminal schreiben, welcher Weg gewaehlt wurde
+ULAB = True           # Kreisbogen mit ulab rechnen (auf der Kamera dabei, viel weniger Speicher), False: in Python
+
+# --- Kantenbild (Sobel) --------------------------------------------------------------------------------------------
+# Kante, wenn |gx| + |gy| >= SOBEL_SCHWELLE (0 ... 2040). Ein Helligkeitssprung von d Graustufen quer zur Zeile gibt
+# g = 4 d, Schwelle 200 heisst also: Sprung ab 50 Graustufen.
+SOBEL_SCHWELLE = 200
+# Weg fuers Kantenbild: None = automatisch (sobel.mpy, wenn es da ist und die Probe besteht, sonst Viper).
+# Zum Vergleichen fest einstellbar: "sobel.mpy", "viper", "python" (am PC auch "numpy").
+SOBEL_WEG = None
+
+# --- Suchzeilen und Kanten ------------------------------------------------------------------------------------------
+Y_UNTEN = 230         # unterste Suchzeile (Bildzeile, direkt vor dem Auto)
+Y_OBEN = 36           # oberste Suchzeile (weit voraus, wie 1.0)
+ZEILEN_ANZAHL = 30    # so viele Suchzeilen, gleichmaessig verteilt (Doku/Notizen.md: einstellbar, Pruefstand entscheidet)
+X_AUTO = 148          # Bildspalte der Fahrzeugmitte unten im Bild (von 1.0: Mitte von Stossstange und Vorderraedern)
+AUTO_OBEN = 165       # ab dieser Bildzeile ist unten das eigene Auto im Bild ...
+AUTO_L, AUTO_R = 95, 212   # ... zwischen diesen Spalten (dort nicht suchen, wie 1.0)
+KANTE_HELLER = 40     # Spurseite muss heller sein als die Linienseite (Summe von je 2 Pixeln, also im Mittel 20 Graustufen)
+FENSTER_MM = 70       # mit Gedaechtnis: so weit (quer, mm) links und rechts der Vorhersage suchen
+
+# --- Mittelpunkte und Bogen -----------------------------------------------------------------------------------------
+HALB_MM = 255.0       # halbe Spurbreite: Innenkante der Linie bis Spurmitte (51 cm zwischen den Innenkanten)
+SPRUNG_MM = 60.0      # Kette einer Randlinie: Nachbarpunkt hoechstens (SPRUNG_MM + SPRUNG_JE_M * y) je Zeile weiter
+SPRUNG_JE_M = 150.0
+MIN_PUNKTE = 5        # weniger Mittelpunkte: ungueltig
+AUSREISSER_MM = 40.0  # Mittelpunkte weiter weg vom Bogen fliegen raus
+NAH_GEWICHT_M = 0.8   # Gewicht eines Mittelpunkts: 1 / (1 + (y / NAH_GEWICHT_M)^2), nahe Punkte zaehlen mehr
+ZIEL_MM = (260.0, 390.0, 600.0)   # Zielpunkte nah / mitte / fern: Abstand von der Hinterachse
+R_MIN_M = 0.30        # engere Kurve (Radius der Spurmitte) ist nicht moeglich: ungueltig (offiziell ca. 0,47 m)
+KNICK_GRAD = 30.0     # Knick in einer Randlinie (Kreuzung): Richtung aendert sich um mehr als so viel ...
+KNICK_JE_M = 12.0     # ... und schneller als so viel pro Meter (1/m). Engste offizielle Linie: ca. 5 pro Meter.
+
+# --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
+# Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis). Gemessen aus der Bewegung des Bodens in den
+# Aufnahmen vom 17./18.12. (Median, PC/Simulation/nxpsim/analyse.py); genauer spaeter mit der MESSFAHRT.
+# Nach Umbauten an Lenkung oder Antrieb neu messen.
+TEMPO_TABELLE = ((1000, 0.0), (1030, 0.0), (1063, 170.0), (1103, 360.0))   # Gas-Puls (us) -> Tempo (mm/s)
+LENK_TABELLE = ((980, 3.21), (1111, 1.78), (1201, 1.03), (1269, 0.56), (1320, 0.17), (1355, 0.05), (1440, 0.0),
+                (1505, -0.59), (1596, -1.41), (1740, -2.50))           # Servo-Puls (us) -> Kruemmung (1/m, + rechts)
+SERVO_VERZUG_MS = 80  # die Drehung folgt dem Servo-Wert im $S-Status ca. so viel spaeter
+GEDAECHTNIS_MS = 1000 # Gedaechtnis gilt hoechstens so lange ohne passende Kanten (auch im Stand)
+NOTHALT_MM = 450.0    # so weit ohne passende Kanten (nur Gedaechtnis) -> ungueltig, der K64 haelt nach 300 ms
+VORHERSAGE_MM = 1600.0    # so weit voraus merken (dahinter gerade weiter, wenn nichts gesehen)

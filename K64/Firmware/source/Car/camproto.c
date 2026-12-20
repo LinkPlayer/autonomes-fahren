@@ -88,13 +88,61 @@ static int read_int(const char *s, int *pos, int end, int32_t *val)
     return 0;
 }
 
+static void msg_leeren(CamMsg *out)
+{
+    int i;
+    out->type = 0;
+    out->seq = 0;
+    out->flags = 0;
+    out->off[0] = out->off[1] = out->off[2] = 0;
+    out->quality = 0;
+    out->kr = 0;
+    out->has_kr = 0;
+    for (i = 0; i <= CAM_NAME_MAX; i++)
+    {
+        out->name[i] = 0;
+    }
+    out->wert = 0;
+}
+
+/* $P,<name>,<wert>: Name 1..CAM_NAME_MAX Zeichen A-Z oder 0-9, beginnt mit einem Buchstaben */
+static int parse_param(const char *s, int star, CamMsg *out)
+{
+    int pos = 2, k = 0;
+    int32_t v;
+    while (pos < star && s[pos] != ',')
+    {
+        char c = s[pos];
+        if (k >= CAM_NAME_MAX || !((c >= 'A' && c <= 'Z') || (k > 0 && c >= '0' && c <= '9')))
+        {
+            return CAMPROTO_ERR_FMT;
+        }
+        out->name[k++] = c;
+        pos++;
+    }
+    if (k == 0 || pos >= star) /* kein Name oder kein Wert */
+    {
+        return CAMPROTO_ERR_FMT;
+    }
+    out->name[k] = 0;
+    pos++; /* ',' */
+    if (pos >= star || read_int(s, &pos, star, &v) != 0 || pos != star)
+    {
+        return CAMPROTO_ERR_FMT;
+    }
+    out->type = 'P';
+    out->wert = v;
+    return CAMPROTO_OK;
+}
+
 int camproto_parse_line(const char *s, int n, CamMsg *out)
 {
     int star = -1;
-    int i, pos;
+    int i, pos, n_felder;
     int h1, h2;
-    int32_t v[6];
+    int32_t v[7];
 
+    msg_leeren(out);
     /* Pruefsumme: genau "*HH" am Ende */
     for (i = n - 1; i >= 0; i--)
     {
@@ -124,20 +172,27 @@ int camproto_parse_line(const char *s, int n, CamMsg *out)
     {
         return CAMPROTO_ERR_FMT;
     }
+    if (s[0] == 'P')
+    {
+        return parse_param(s, star, out);
+    }
     if (s[0] != 'L')
     {
-        return CAMPROTO_UNKNOWN; /* andere Typen (spaeter z.B. 'M') still ignorieren */
+        return CAMPROTO_UNKNOWN; /* andere Typen (spaeter z.B. 'D') still ignorieren */
     }
 
+    /* 6 Felder (bis 2.0) oder 7 Felder (3.0: mit Kruemmung) */
     pos = 2;
-    for (i = 0; i < 6; i++)
+    n_felder = 0;
+    while (n_felder < 7 && pos < star)
     {
-        if (pos >= star || read_int(s, &pos, star, &v[i]) != 0)
+        if (read_int(s, &pos, star, &v[n_felder]) != 0)
         {
             return CAMPROTO_ERR_FMT;
         }
+        n_felder++;
     }
-    if (pos != star) /* zu viele Felder */
+    if (pos != star || n_felder < 6) /* zu viele oder zu wenige Felder */
     {
         return CAMPROTO_ERR_FMT;
     }
@@ -152,6 +207,10 @@ int camproto_parse_line(const char *s, int n, CamMsg *out)
             return CAMPROTO_ERR_FMT;
         }
     }
+    if (n_felder == 7 && (v[6] < -CAM_KR_LIMIT || v[6] > CAM_KR_LIMIT))
+    {
+        return CAMPROTO_ERR_FMT;
+    }
     out->type = 'L';
     out->seq = (uint8_t)v[0];
     out->flags = (uint8_t)v[1];
@@ -159,6 +218,11 @@ int camproto_parse_line(const char *s, int n, CamMsg *out)
     out->off[1] = (int16_t)v[3];
     out->off[2] = (int16_t)v[4];
     out->quality = (uint8_t)v[5];
+    if (n_felder == 7)
+    {
+        out->kr = (int16_t)v[6];
+        out->has_kr = 1;
+    }
     return CAMPROTO_OK;
 }
 
@@ -211,7 +275,7 @@ int camproto_feed(CamParser *p, char c, CamMsg *out)
 int camproto_format_status(char *dst, int cap, uint8_t seq, uint8_t mode, uint8_t run,
                            uint8_t stop_reason, int16_t steer_permille, uint16_t servo_us,
                            uint16_t esc_us, uint16_t ubat_centivolt, uint16_t kp_x100,
-                           uint16_t kd_ms, uint16_t glaett_ms)
+                           uint16_t kd_ms, uint16_t glaett_ms, uint16_t werte)
 {
     StrBuf b;
     uint8_t cs;
@@ -238,6 +302,26 @@ int camproto_format_status(char *dst, int cap, uint8_t seq, uint8_t mode, uint8_
     sb_int(&b, kd_ms);
     sb_char(&b, ',');
     sb_int(&b, glaett_ms);
+    sb_char(&b, ',');
+    sb_int(&b, werte);
+    cs = camproto_checksum(b.buf + 1, b.len - 1);
+    sb_char(&b, '*');
+    sb_hex2(&b, cs);
+    sb_char(&b, '\n');
+    return b.len;
+}
+
+int camproto_format_antwort(char *dst, int cap, const char *name, int32_t wert, uint8_t status)
+{
+    StrBuf b;
+    uint8_t cs;
+    sb_init(&b, dst, cap);
+    sb_str(&b, "$Q,");
+    sb_str(&b, name);
+    sb_char(&b, ',');
+    sb_int(&b, wert);
+    sb_char(&b, ',');
+    sb_int(&b, status);
     cs = camproto_checksum(b.buf + 1, b.len - 1);
     sb_char(&b, '*');
     sb_hex2(&b, cs);

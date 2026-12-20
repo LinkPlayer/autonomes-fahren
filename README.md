@@ -11,7 +11,7 @@ Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreu
 
 - [ ] 3.0 fährt die „0“ (eine Runde) – mit 1.0 schon geschafft
 - [ ] 3.0 fährt die „8“, auch **aus der Kurve in die Kreuzung** – mit 1.0 am 08.12. geschafft, aber unruhig
-- [ ] beliebige Strecken, auch die Mattenstrecke
+- [ ] beliebige offizielle Strecken, auch die engen Schleifen (innen ca. 20 cm Radius)
 - [ ] Ziellinie erkennen, vor dem Würfel halten
 - [ ] Anmeldung zum Wettbewerb (bis 31.01.2027)
 

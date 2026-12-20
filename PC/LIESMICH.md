@@ -9,4 +9,4 @@
 
 - Python mit numpy, OpenCV und matplotlib (`Simulation/requirements.txt`).
 - Aufnahmen liegen **neben** dem Repo (`C:\Users\dylan\Auto\Fahrten`), nicht im Git. Sie sind zu groß.
-- Die Simulation soll mit echten Messwerten immer näher ans echte Auto kommen: Lenkwinkel je Servowert, Tempo je Gaswert, Verzögerung, echte Strecken wie die Matte, Licht und Rauschen aus den Aufnahmen.
+- Die Simulation soll mit echten Messwerten immer näher ans echte Auto kommen: Lenkwinkel je Servowert, Tempo je Gaswert, Verzögerung, echte Strecken wie die offizielle Acht, Licht und Rauschen aus den Aufnahmen.

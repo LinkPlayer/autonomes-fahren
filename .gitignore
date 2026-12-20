@@ -56,3 +56,4 @@ sobel_core.c
 sobel_core.h
 sobel_mod.c
 sobel_mpy_share/
+build_sobel/

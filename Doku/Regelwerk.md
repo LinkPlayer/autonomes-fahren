@@ -8,7 +8,7 @@ NXP Cup EMEA, Rennen 2027. **Anmeldung vom 01.10.2026 bis 31.01.2027.**
 
 ## Strecke
 
-- 55 cm breit, mattweiß, an jedem Rand eine durchgehende schwarze Linie (2 cm).
+- 55 cm breit, mattweiß, an jedem Rand eine durchgehende schwarze Linie (2 cm). Gebaut aus weißen Puzzle-Matten (so auch Dylans Teilstück, Foto 19.12.).
 - **Kreuzungen mit 45° und 90°** sind erlaubt. Das steht nur als ein Satz im Text, ohne Bild. Wir haben bisher nur 90°-Kreuzungen gesehen.
 - An einer Kreuzung muss das Auto auf der gegenüberliegenden Seite wieder hinausfahren (also geradeaus).
 - Die Maße der Teile stehen nicht im Text. Aus dem Bild der Beispielstrecke ausgemessen (Maßstab Spurbreite):

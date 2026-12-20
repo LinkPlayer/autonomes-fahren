@@ -21,10 +21,10 @@ if K64LIB not in sys.path:
     sys.path.insert(0, K64LIB)
 import build_k64lib as _bau  # noqa: E402
 
-MODI = {0: "FAHREN", 1: "SERVO-KAL", 2: "LENKTEST", 3: "MOTORTEST", 255: "?"}
+MODI = {0: "FAHREN", 1: "SERVO-KAL", 2: "LENKTEST", 3: "MESSFAHRT", 255: "?"}
 ZUSTAENDE = {0: "STARTPHASE", 1: "BEREIT", 2: "COUNTDOWN", 3: "FAEHRT"}
 STOPGRUENDE = {0: "-", 1: "Taster", 2: "DIP1 aus", 3: "Kamera-Timeout", 4: "keine Linie",
-               5: "Betriebsart gewechselt", 6: "Ziel"}
+               5: "Betriebsart gewechselt", 6: "Ziel", 7: "Messfahrt zu Ende"}
 
 
 class _SimIn(ctypes.Structure):
@@ -110,6 +110,8 @@ def _lade():
     lib.sim_set_override.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float]
     if hasattr(lib, "sim_set_glaett"):
         lib.sim_set_glaett.argtypes = [ctypes.c_int, ctypes.c_float]
+    if hasattr(lib, "sim_set_poti_lenkung"):
+        lib.sim_set_poti_lenkung.argtypes = [ctypes.c_int, ctypes.c_int]
     lib.sim_take_tx.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
     lib.sim_take_tx.restype = ctypes.c_int
     lib.sim_take_log.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
@@ -176,6 +178,13 @@ class K64:
         -1 = Firmware-Verhalten (LENK_GLAETT_S bzw. Poti 2 mit DIP4)."""
         if hasattr(self.lib, "sim_set_glaett"):
             self.lib.sim_set_glaett(self.h, float(s_voll))
+
+    def set_poti_lenkung(self, an=True):
+        """True: K64 wie auf dem Auto seit 3.0 (Werte von der Kamera mit $P, Potis nach P1/P2 mit DIP4, Gas aus den
+        Werten mit Kurventempo). False (Standard der Simulation): Poti 1 = Gas, Poti 2 = Kp."""
+        if not hasattr(self.lib, "sim_set_poti_lenkung"):
+            raise RuntimeError("K64-Bibliothek zu alt (ohne sim_set_poti_lenkung), neu bauen")
+        self.lib.sim_set_poti_lenkung(self.h, 1 if an else 0)
 
     def take_tx(self):
         n = self.lib.sim_take_tx(self.h, self._buf, len(self._buf))
