@@ -77,6 +77,13 @@ SPRUNG_JE_M = 150.0
 MIN_PUNKTE = 5        # weniger Mittelpunkte: ungueltig
 AUSREISSER_MM = 40.0  # Mittelpunkte weiter weg vom Bogen fliegen raus
 NAH_GEWICHT_M = 0.8   # Gewicht eines Mittelpunkts: 1 / (1 + (y / NAH_GEWICHT_M)^2), nahe Punkte zaehlen mehr
+WEITER_HINTER_KNICK = True    # Kreuzung: Kanten ab der Ecke mitnehmen, die mit dem Stueck davor auf einer Geraden liegen ...
+WEITER_TOLERANZ_MM = 40.0     # ... hoechstens so weit (quer, mm) neben der Geraden, plus WEITER_TOLERANZ_JE_M je m weiter
+WEITER_TOLERANZ_JE_M = 60.0   # (20.12.: 30 und 60 gleich gut, 100 nimmt zu viel Falsches mit)
+LUECKE_ZEILEN = 6     # Randlinie mit Luecke von so vielen Suchzeilen (mitten in der Kreuzung): kurzes nahes Stueck
+                      # davor zaehlt nur, wenn es auf der Geraden des fernen liegt (WEITER_TOLERANZ_MM), 0 = aus
+GERADE_ZUG = 0.0      # Zug zur Geraden, wenn die Mittelpunkte nur kurz reichen, 0 = aus. 20.12.: 0,05 macht in den
+GERADE_ZUG_SPANNE_M = 0.4   # Aufnahmen weniger Spruenge, biegt aber enge Kurven der Simulation gerade (voll bei 0 m Spanne)
 ZIEL_MM = (260.0, 390.0, 600.0)   # Zielpunkte nah / mitte / fern: Abstand von der Hinterachse
 R_MIN_M = 0.30        # engere Kurve (Radius der Spurmitte) ist nicht moeglich: ungueltig (offiziell ca. 0,47 m)
 KNICK_GRAD = 30.0     # Knick in einer Randlinie (Kreuzung): Richtung aendert sich um mehr als so viel ...

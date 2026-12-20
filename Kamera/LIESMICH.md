@@ -2,7 +2,7 @@
 
 Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 20.12.2026:** Läuft auf der Kamera mit der K64-Firmware 3.0 (Protokoll Version 2; mit der alten Firmware sendet die Kamera das alte Format und keine Werte). Erster Lenktest am 20.12.: Kurven gut, beim Einfahren in die Kreuzung springen die Zielpunkte noch (wird behoben, bis dahin mit FAHREN nicht über die Kreuzung). `3.0.0-alpha.2` rechnet deutlich schneller (Kreisbogen mit ulab); auf der Kamera noch zu messen.
+**Stand 20.12.2026:** Läuft auf der Kamera mit der K64-Firmware 3.0 (Protokoll Version 2; mit der alten Firmware sendet die Kamera das alte Format und keine Werte). `3.0.0-alpha.2` braucht auf der Kamera ca. 18 ms pro Bild (Lenktest 20.12.). `3.0.0-alpha.3` fährt gerade durch die Kreuzung: Kanten hinter der Kreuzung zählen mit, Ränder der Querspur nicht (siehe [Kreuzungen](#kreuzungen)); auf dem Auto noch zu testen, erst im LENKTEST, dann mit FAHREN über die Kreuzung.
 
 ## So kommt es auf die Kamera
 
@@ -21,7 +21,7 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
    - ohne Gedächtnis (Start, Spur verloren): von der Mitte nach außen; die Seite zur Spur muss heller sein.
 4. **Auf den Boden umrechnen:** jede Kante in mm vor dem Auto (Tabelle aus [`../PC/Kalibrierung/`](../PC/Kalibrierung/)).
 5. **Mittelpunkte:** Je Kante die Richtung der Linie aus den Nachbarkanten bestimmen, dann 255 mm senkrecht nach innen. Das klappt auch, wenn nur eine Randlinie zu sehen ist, und liegt in Kurven richtig in der Mitte.
-6. **Bogen** durch die Mittelpunkte: ein Kreisbogen, auf Geraden gerade, in Kurven gekrümmt. Punkte, die mehr als 40 mm daneben liegen, fliegen raus. Nahe Punkte zählen mehr.
+6. **Bogen** durch die Mittelpunkte: ein Kreisbogen, auf Geraden gerade, in Kurven gekrümmt. Punkte, die mehr als 40 mm daneben liegen, fliegen raus. Nahe Punkte zählen mehr. Liegen alle Mittelpunkte nah beieinander, ist der Bogen kaum bestimmt und kippt leicht zwischen Links- und Rechtskurve (Lenktest 20.12. an der Einfahrt in die Kreuzung). Dort helfen die Kanten hinter der Kreuzung (siehe [Kreuzungen](#kreuzungen)). `GERADE_ZUG` (Zug zur Geraden bei kurzer Spanne) ist da, aber aus: Es biegt enge Kurven gerade.
 7. **Prüfen.** Passt etwas nicht, ist das Bild „ungültig“, **immer mit Grund** (siehe Einblick):
    - genug Punkte, Bogen möglich, Auto nicht neben der Spur oder neben der Strecke;
    - die Kanten passen zu den Regeln: gleiche Spurbreite, Kurven nicht enger als erlaubt, eine Randlinie knickt nicht;
@@ -36,9 +36,11 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 
 ## Kreuzungen
 
-- Ein scharfer Knick in einer Randlinie heißt: Die Linie endet (Kreuzung oder Seitenarm). Laut Regelwerk gibt es Kreuzungen mit 45° und 90°. Kanten hinter dem Knick zählen nicht.
-- Der Bogen geht nur bis zum Knick. Danach geht es gerade weiter, in Richtung der Tangente am Knick. Das gilt auch, wenn das Auto **aus einer Kurve in die Kreuzung** fährt (z. B. in der Acht). Das ist unser wichtigster Testfall.
-- Gegenprobe (noch nicht gebaut): Die Ecken auf der anderen Seite der Kreuzung liegen auf dieser Geraden, ungefähr eine Spurbreite weiter.
+- Ein scharfer Knick in einer Randlinie heißt: Die Linie endet (Kreuzung oder Seitenarm). Laut Regelwerk gibt es Kreuzungen mit 45° und 90°. Hinter dem Knick gehört die Linie zum Seitenarm.
+- **Durch eine Kreuzung geht die Spur gerade** (Idee Dylan 20.12.: „Wenn nah nichts zu sehen ist, in die Ferne schauen“). Hinter der Kreuzung sieht die Kamera den Rand der Spur, die geradeaus weitergeht. Kanten ab der Ecke, die zusammen mit dem Stück vor der Ecke auf einer Geraden liegen, gehören deshalb zur Spur (`WEITER_HINTER_KNICK`, Toleranz `WEITER_TOLERANZ_MM` plus `WEITER_TOLERANZ_JE_M` je m). Die Richtung bestimmen die fernen Kanten mit, denn das kurze Stück vor der Ecke allein ist dafür zu ungenau. Die Ecke selbst zählt nur, wenn sie auch auf der Geraden liegt. So hat der Bogen nahe und ferne Punkte und kippt nicht mehr von Bild zu Bild (Lenktest 20.12.).
+- Findet sich hinter der Ecke nichts auf der Geraden, geht der Bogen nur bis zum Knick und danach gerade weiter, in Richtung der Tangente am Knick. Das gilt auch, wenn das Auto **aus einer Kurve in die Kreuzung** fährt (z. B. in der Acht). Das ist unser wichtigster Testfall.
+- **Mitten in der Kreuzung** sehen die nahen Suchzeilen die Ränder der Querspur (quer zur Fahrt), dann kommt eine große Lücke ohne Kanten, dahinter der Rand der Spur. Ist das nahe Stück kürzer als das ferne und liegen mindestens `LUECKE_ZEILEN` Suchzeilen dazwischen, zählen nahe Kanten nur, wenn sie auf der Geraden durch den Anfang des fernen Stücks liegen (höchstens `WEITER_TOLERANZ_MM` daneben).
+- Noch offen: Sieht die Kamera in der Kreuzung nah gar keine Mitte, geht ein einziger Kreisbogen durch das gerade Stück hinter der Kreuzung *und* die Kurve danach. Die Richtung vorne wackelt dann etwas (Lenktest 20.12., 4,0–4,4 s).
 - Auf der offiziellen Strecke kommt man oft direkt aus einer engen Schleife (Innenradius ca. 20 cm) in die Kreuzung. Die Innenlinie der Schleife endet dann in einer Spitze an der Kreuzung (der „Tropfen“ in den Bildern).
 - Die Striche der Start-/Ziellinie liegen quer in der Spurmitte. Sie dürfen nicht als Randlinie zählen (zu breit, Mittelpunkt weit neben den anderen, mit Gedächtnis außerhalb der Fenster).
 - Später vielleicht ein Kreuzungs-Bit an den K64 (Protokoll nur zusammen mit `Schnittstelle_Kamera_K64.md` ändern).

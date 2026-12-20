@@ -126,6 +126,95 @@ def knick(K):
     return -1
 
 
+def weiter_hinter_knick(K, k, P):
+    """Kanten hinter einer Kreuzungsecke, die die Randlinie gerade fortsetzen (Idee Dylan 20.12.).
+
+    An der Einfahrt in die Kreuzung sieht die Kamera nur ein kurzes Stueck Rand (K[:k]), dann die Ecke (K[k]) und
+    hinter der Kreuzung den Rand der Spur, die geradeaus weitergeht. Durch eine Kreuzung geht die Spur gerade.
+    Gesucht sind deshalb alle Kanten P ab der Zeile der Ecke, die zusammen mit dem nahen Stueck auf einer Geraden
+    liegen: Gerade x = a + b*y durch nahes Stueck und Kanten, Kanten weiter als WEITER_TOLERANZ_MM
+    (+ WEITER_TOLERANZ_JE_M je m) fliegen raus, bis zu 3 Runden. Das kurze nahe Stueck allein gibt die Richtung
+    zu ungenau an, die fernen Kanten bestimmen sie mit. Das nahe Stueck muss auch auf der Geraden liegen.
+    Rueckgabe: die Kanten ab der Ecke, die dazugehoeren (mindestens 2), sonst []."""
+    if k < 2:
+        return []
+    zeile = K[k][2]
+    kand = [p for p in P if p[2] >= zeile]
+    if len(kand) < 2:
+        return []
+    y0 = K[k - 1][1]
+    t0 = E.WEITER_TOLERANZ_MM
+    t1 = E.WEITER_TOLERANZ_JE_M / 1000.0
+    n0 = ny = nx = nyy = nxy = 0.0                # Summen des nahen Stuecks (bleiben gleich)
+    for i in range(k):
+        dy = K[i][1] - y0
+        x = K[i][0]
+        n0 += 1.0
+        ny += dy
+        nx += x
+        nyy += dy * dy
+        nxy += dy * x
+    nutz = [True] * len(kand)
+    a = b = 0.0
+    f = 1.0
+    for _ in range(3):
+        s0, sy, sx, syy, sxy = n0, ny, nx, nyy, nxy
+        for j, p in enumerate(kand):
+            if nutz[j]:
+                dy = p[1] - y0
+                s0 += 1.0
+                sy += dy
+                sx += p[0]
+                syy += dy * dy
+                sxy += dy * p[0]
+        det = s0 * syy - sy * sy
+        if det <= 1e-6:
+            return []
+        b = (s0 * sxy - sy * sx) / det
+        a = (sx - b * sy) / s0
+        f = 1.0 / math.sqrt(1.0 + b * b)          # Abstand quer zur Geraden statt in x
+        neu = []
+        for p in kand:
+            dy = p[1] - y0
+            neu.append(abs(p[0] - a - b * dy) * f <= t0 + t1 * (dy if dy > 0.0 else 0.0))
+        if neu == nutz:
+            break
+        nutz = neu
+    for i in range(k):
+        if abs(K[i][0] - a - b * (K[i][1] - y0)) * f > t0:
+            return []
+    weiter = [p for j, p in enumerate(kand) if nutz[j]]
+    return weiter if len(weiter) >= 2 else []
+
+
+def nah_an_fern(K):
+    """Kurzes nahes Stueck vor einer grossen Luecke (mindestens LUECKE_ZEILEN Suchzeilen ohne Kante), dahinter ein
+    laengeres fernes Stueck: nahe Kanten zaehlen nur, wenn sie auf der Geraden durch den Anfang des fernen Stuecks
+    liegen (hoechstens WEITER_TOLERANZ_MM daneben). Fall: Auto mitten in der Kreuzung. Nah sehen die Suchzeilen dort
+    die Raender der Querspur (quer zur Fahrt), fern den Rand der Spur hinter der Kreuzung (Lenktest 20.12.)."""
+    j = 1
+    while j < len(K) and K[j][2] - K[j - 1][2] < E.LUECKE_ZEILEN:
+        j += 1
+    if j >= len(K) or len(K) - j < 4 or j >= len(K) - j:
+        return
+    s0 = sy = sx = syy = sxy = 0.0
+    y0 = K[j][1]
+    for p in K[j:j + 4]:
+        dy = p[1] - y0
+        s0 += 1.0
+        sy += dy
+        sx += p[0]
+        syy += dy * dy
+        sxy += dy * p[0]
+    det = s0 * syy - sy * sy
+    if det <= 1e-6:
+        return
+    b = (s0 * sxy - sy * sx) / det
+    a = (sx - b * sy) / s0
+    f = 1.0 / math.sqrt(1.0 + b * b)
+    K[:j] = [p for p in K[:j] if abs(p[0] - a - b * (p[1] - y0)) * f <= E.WEITER_TOLERANZ_MM]
+
+
 def mittelpunkte(K, seite):
     """Kette einer Randlinie -> Mittelpunkte. seite -1 = linke Randlinie (Mitte liegt rechts davon), +1 = rechte."""
     n = len(K)
@@ -164,9 +253,25 @@ def bogen_fit(M, runden=4):
 
     Runde 1: kleinste Quadrate, nahe Punkte zaehlen mehr (NAH_GEWICHT_M). Danach: gewichtet nach dem echten Abstand
     zum Bogen, Punkte weiter als AUSREISSER_MM fliegen raus. Mit ulab (Kamera) dieselbe Rechnung mit Feldern."""
+    zug = gerade_zug(M)
     if ulab_an() and runden >= 2:
-        return _bogen_fit_ulab(M, runden)
-    return _bogen_fit_python(M, runden)
+        return _bogen_fit_ulab(M, runden, zug)
+    return _bogen_fit_python(M, runden, zug)
+
+
+def gerade_zug(M):
+    """Zug zur Geraden fuer den Bogen: GERADE_ZUG, wenn die Mittelpunkte (Abstand voraus) kaum Spanne haben, und
+    nichts mehr ab GERADE_ZUG_SPANNE_M. Kurze Stuecke bestimmen die Kruemmung kaum (Kreuzungseinfahrt)."""
+    if E.GERADE_ZUG <= 0.0 or not M:
+        return 0.0
+    lo = hi = M[0][1]
+    for p in M:
+        if p[1] < lo:
+            lo = p[1]
+        elif p[1] > hi:
+            hi = p[1]
+    f = 1.0 - (hi - lo) / 1000.0 / E.GERADE_ZUG_SPANNE_M
+    return E.GERADE_ZUG * f * f if f > 0.0 else 0.0
 
 
 def ulab_probe():
@@ -180,8 +285,8 @@ def ulab_probe():
     M = [(600.0 - 600.0 * math.cos(i * 0.08), 600.0 * math.sin(i * 0.08) + 200.0) for i in range(20)]
     M[7] = (M[7][0] + 120.0, M[7][1])                         # ein Ausreisser
     try:
-        z1, b1, r1 = _bogen_fit_ulab(M, 4)
-        z2, b2, r2 = _bogen_fit_python(M, 4)
+        z1, b1, r1 = _bogen_fit_ulab(M, 4, 0.0)
+        z2, b2, r2 = _bogen_fit_python(M, 4, 0.0)
         gleich = (z1 is not None and z2 is not None and b1 == b2 and abs(r1 - r2) < 0.5 and
                   all(abs(a - b) <= 1e-3 * (1.0 + abs(b)) for a, b in zip(z1, z2)))
     except Exception as e:
@@ -193,7 +298,7 @@ def ulab_probe():
     return "Kreisbogen mit ulab"
 
 
-def _bogen_fit_python(M, runden):
+def _bogen_fit_python(M, runden, zug=0.0):
     """bogen_fit in normalem Python (am PC immer, auf der Kamera ohne ulab)."""
     n = len(M)
     xs = [p[0] / 1000.0 for p in M]
@@ -221,7 +326,7 @@ def _bogen_fit_python(M, runden):
             b0 -= wr2 * x
             b1 -= wy * x
             b2 -= w * x
-        z = _loesen3((s0, s1, s2, s1, s4, s5, s2, s5, s8), (b0, b1, b2))
+        z = _loesen3((s0 + zug, s1, s2, s1, s4, s5, s2, s5, s8), (b0, b1, b2))
         if z is None:
             return None, benutzt, 0.0
         A, C, D = z
@@ -252,7 +357,7 @@ def _bogen_fit_python(M, runden):
     return z, benutzt, (rest / k * 1000.0 if k else 0.0)
 
 
-def _bogen_fit_ulab(M, runden):
+def _bogen_fit_ulab(M, runden, zug=0.0):
     """bogen_fit mit ulab: dieselbe Rechnung, aber mit Feldern (wenige grosse statt sehr vieler kleiner Zahlen)."""
     np = _np
     n = len(M)
@@ -268,7 +373,7 @@ def _bogen_fit_ulab(M, runden):
     z = None
     for runde in range(runden):
         s = np.dot(P, G * nutz)
-        z = _loesen3((s[0], s[1], s[2], s[1], s[3], s[4], s[2], s[4], s[5]), (-s[6], -s[7], -s[8]))
+        z = _loesen3((s[0] + zug, s[1], s[2], s[1], s[3], s[4], s[2], s[4], s[5]), (-s[6], -s[7], -s[8]))
         if z is None:
             return None, [bool(u) for u in nutz], 0.0
         A, C, D = z
@@ -417,13 +522,22 @@ def zielpunkt(z, L_mm):
 def auswerten(tab, links_spalten, rechts_spalten):
     """Kanten (Spalten je Suchzeile) -> Ergebnis."""
     e = Ergebnis()
-    e.links = kette(bodenpunkte(tab, links_spalten))
-    e.rechts = kette(bodenpunkte(tab, rechts_spalten))
-    for seite, K in ((-1, e.links), (1, e.rechts)):
+    P_links = bodenpunkte(tab, links_spalten)
+    P_rechts = bodenpunkte(tab, rechts_spalten)
+    e.links = kette(P_links)
+    e.rechts = kette(P_rechts)
+    for seite, K, P in ((-1, e.links, P_links), (1, e.rechts, P_rechts)):
         k = knick(K)
         if k >= 0:
             e.knicke.append((seite, K[k][0], K[k][1]))
-            del K[k + 1:]            # hinter dem Knick gehoert die Linie zum Seitenarm der Kreuzung
+            weiter = weiter_hinter_knick(K, k, P) if E.WEITER_HINTER_KNICK else []
+            if weiter:
+                del K[k:]                # die Spur geht gerade durch die Kreuzung: Kanten in der Verlaengerung
+                K.extend(weiter)         # gehoeren dazu, die Ecke nur, wenn sie auch auf der Geraden liegt
+            else:
+                del K[k + 1:]            # hinter dem Knick gehoert die Linie zum Seitenarm der Kreuzung
+        if E.LUECKE_ZEILEN > 0:
+            nah_an_fern(K)
     e.mitten = mittelpunkte(e.links, -1) + mittelpunkte(e.rechts, 1)
     if len(e.mitten) < E.MIN_PUNKTE:
         e.grund = 1
