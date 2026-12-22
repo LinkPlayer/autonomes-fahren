@@ -50,6 +50,9 @@ AUTO = dict(
                                      # bei anderem Gas im Verhaeltnis von E.TEMPO_TABELLE
     versatz_us=0.0,                  # die ganze Lenkung steht so viel us weiter rechts, ohne dass Kamera und K64 es wissen
                                      # (22.12.: 5 von 17 Fahrten ca. 20-28). Bekannt ist LENK_VERSATZ_US (LV), gilt auch hier
+    haft_us=0.0, haft_ende_us=0.0,   # die Lenkung haengt: so weit laeuft der Servo voraus, bis die Raeder nachkommen, in der
+                                     # Mitte und bei vollem Einschlag (halber Unterschied zwischen "von links" und "von rechts
+                                     # kommend", im Schwenk-Test gemessen). 22.12.: ca. 8, 23.12. nach der neuen Mutter: 50 / 17
     untersteuern=0.05,               # bei mehr Tempo lenkt es schwaecher: Kruemmung / (1 + 0,05 v^2), v in m/s (22.12. bis 1 m/s)
 )
 KAMERA_MS = 27.0                     # vom Bild bis die $L-Zeile beim K64 ist
@@ -119,7 +122,7 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
         zum_k64, zur_kamera = deque(), deque()
         dq = deque([1355.0] * int(A["totzeit_ms"]))
         lage = 1355.0                                # wirksamer Servo-Puls nach Totzeit und Traegheit
-        servo = puls = 1355.0
+        servo = puls = rad = 1355.0                  # rad: wo die Raeder stehen (wie lage, ausser die Lenkung haengt)
         esc, v, kap = 1000, 0.0, 0.0
         t = 0
         t_bild = t_alt = 0.0
@@ -171,8 +174,10 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
                 puls = servo
             dq.append(puls)
             lage += (dq.popleft() - lage) / A["traegheit_ms"]
+            h = A["haft_ende_us"] + (A["haft_us"] - A["haft_ende_us"]) * max(0.0, 1.0 - abs(rad - 1355.0) / 380.0)
+            rad = min(max(rad, lage - h), lage + h) if h > 0 else lage
             if faehrt:
-                kap = _tabelle(A["lenkkurve"], lage - lv - A["versatz_us"]) / (1.0 + A["untersteuern"] * (v / 1000.0) ** 2)
+                kap = _tabelle(A["lenkkurve"], rad - lv - A["versatz_us"]) / (1.0 + A["untersteuern"] * (v / 1000.0) ** 2)
                 gas = _tabelle(alt, esc, True) / _tabelle(alt, 1070)
                 soll = (A["tempo_mm_s"] - (A["tempo_rechts"] * kap if kap > 0 else -A["tempo_links"] * kap)) * gas
                 v += (soll * faktor_tempo * wissen - v) / 250.0
@@ -256,6 +261,8 @@ STRESS = [("wie gemessen", {}),
           ("Lenkung 15 % staerker", dict(auto=dict(lenkkurve=_kurve(1.15)))),
           ("Lenkung 35 us weiter rechts", dict(auto=dict(lenkkurve=_kurve(dx=35.0)))),    # so war es bei auto_020 Fahrt 1
           ("Lenkung 35 us weiter links", dict(auto=dict(lenkkurve=_kurve(dx=-35.0)))),
+          ("Lenkung haengt wie am 23.12.", dict(auto=dict(haft_us=50.0, haft_ende_us=17.0))),
+          ("Lenkung haengt ueberall, 100 us", dict(auto=dict(haft_us=50.0, haft_ende_us=50.0))),
           ("Verzoegerung 40 ms kuerzer", dict(auto=dict(totzeit_ms=40))),
           ("Verzoegerung 40 ms laenger", dict(auto=dict(totzeit_ms=120))),
           ("Schraeglauf halb", dict(auto=dict(drehpunkt_mm=50.0))),
