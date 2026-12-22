@@ -89,6 +89,13 @@ Zwei Regeln für eigenen Code:
 2. Das Programm wird geflasht und hält am Anfang von `main` an → **Resume (F8)**.
 3. Ohne Debugger laufen lassen: Debug-Sitzung beenden (rotes Quadrat) und das Board einmal aus- und wieder einschalten. Das Programm bleibt im Flash.
 
+**Neue Firmware einspielen** (das Projekt gibt es schon):
+1. **Regler-Stecker von J8 abziehen**, Räder in die Luft.
+2. Im Windows-Explorer im Ordner `source` des Projekts den Ordner `Car` und die Datei `car_main.c` durch die neuen ersetzen. In der IDE Rechtsklick auf das Projekt → *Refresh*.
+3. Bauen (Hammer), erwartet: 0 Fehler. Dann *Debug* und *Resume* (F8) wie oben.
+4. Prüfen, ob die neue Version läuft: Im RTT Viewer steht beim Start `==== NXP Cup K64 Firmware 3.1 (2026-12-22) ====`.
+5. Debug-Sitzung beenden, Board aus, Regler-Stecker wieder an J8.
+
 ## 6. Erster Test – nur das Board, nichts angesteckt
 
 - **LED1** blinkt 3 s schnell (Startphase), danach langsam. Dann läuft das Programm.
@@ -209,7 +216,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Firmware 3.0:** Kp, Kd, Glättung, Gas, Kurventempo, Gewichte und die Poti-Belegung kommen aus dem Profil der Kamera (`Kamera/einstellungen.py`, `PROFIL`). Die Kamera schickt sie, sobald der K64 sich meldet; der K64 übernimmt sie nur im Stand und nur innerhalb seiner Grenzen (`car_config.h`) und schreibt jeden Wert ins Log (`Kamera-Wert KP = 130 …`). Ohne Kamera-Werte gilt `car_config.h`. **DIP4 aus** = genau diese Werte, Potis ohne Wirkung. **DIP4 an** = Poti 1 und 2 verstellen, was im Profil unter `P1`/`P2` steht (Standard: Poti 1 = Kp, Poti 2 = Kd), Mitte = Wert aus dem Profil. Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.).
 2. **LED2** muss dauerhaft leuchten (Linie erkannt).
 3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
-4. Das Auto fährt nach dem Countdown von selbst mit dem Gas aus dem Profil los (`GAS` = 70 → `ESC 1070`, so fuhr es am 08.–18.12., ca. 0,15–0,2 m/s). **Kurventempo (3.0):** Die Kamera schickt die Krümmung voraus mit; in Kurven nimmt der K64 weniger Gas, bis `GASK` bei der Krümmung `KRV` (dazwischen gleichmäßig). Danach steigt es wieder langsam (`ESC_RAMP_PER_S`). Läuft der Motor auf dem Boden nicht an: SW2, im Profil `GAS` um 5 erhöhen, Kamera neu starten (sie schickt die Werte im Stand). Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz).
+4. Das Auto fährt nach dem Countdown von selbst mit dem Gas aus dem Profil los (`GAS` = 70 → `ESC 1070`, so fuhr es am 08.–22.12., ca. 0,5 m/s). **Kurventempo (3.0):** Die Kamera schickt die Krümmung voraus mit; in Kurven nimmt der K64 weniger Gas, bis `GASK` bei der Krümmung `KRV` (dazwischen gleichmäßig). Danach steigt es wieder langsam (`ESC_RAMP_PER_S`). Läuft der Motor auf dem Boden nicht an: SW2, im Profil `GAS` um 5 erhöhen, Kamera neu starten (sie schickt die Werte im Stand). Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz).
 5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
 6. **Einstellen (3.0):**
    - **DIP4 an**, Standard-Belegung: **Poti 1 = Kp** (Linksanschlag 0,5 × · Mitte 1 × = Wert aus dem Profil · Rechtsanschlag 2 ×), **Poti 2 = Kd** (Linksanschlag 0 · Mitte 1 × · Rechtsanschlag 2 ×). Im Profil lässt sich das umstellen (`P1`, `P2`: 1 Kp, 2 Kd, 3 Glättung, 4 Gas, 5 Gas in Kurven, 0 nichts); Gas und Glättung verstellen die Potis genauso.
@@ -221,6 +228,9 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
    - Schneidet es Kurven nicht und trägt nach außen: Kp erhöhen.
    - Schneidet es enge Kurven innen (Räder über der inneren Linie): mehr Gewicht auf „nah“ (`WN`/`WM`/`WF` im Profil, Standard 50 / 35 / 15).
    - Alte Belegung (Poti 1 = Gas, Poti 2 = Kp, mit DIP4 an Kd): `POTI_LENKUNG 0` in `car_config.h`, nur noch für die Simulation.
+7. **Pure Pursuit (Firmware 3.1):** ein zweiter Lenkregler. Er gilt, wenn im Profil der Kamera `PP` größer als 0 ist (z. B. Profil `pp_250`); im Log steht dann `PP=250mm` statt `Kp=… Kd=…`. Er zielt auf einen Punkt der Spurmitte, `PP` mm vor dem Auto, und stellt die Lenkung auf den Kreis dorthin. Ohne Kamera-Werte oder mit `PP` = 0 lenkt wie immer der PD-Regler.
+   - Kleineres `PP` = genauer in der Mitte, aber unruhiger; größeres `PP` = ruhiger, schneidet Kurven eher. Getestet am PC: 200 bis 300. Erlaubt sind 150 bis 600.
+   - `KP`, `KD` und die Gewichte haben mit Pure Pursuit keine Wirkung. Stimmt etwas nicht, liegt es an den gemessenen Werten: Lenkkurve (`LENK_KURVE` in `car_config.h`), `DREH`, `VOR`, Tempo. Nach einem Umbau an Lenkung, Reifen oder Antrieb neu messen (`PC/Pruefstand/streckenplan.py`).
 
 Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurvenradius 0,5–0,8 m bleibt das Auto bei 1–2 m/s mit den Startwerten innerhalb von ±6 cm.
 
@@ -287,7 +297,7 @@ Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12
 | `car_main.c` | Start, 100-Hz-Schleife, Kamera-Nachrichten → Regler, Log | – |
 | `Car/car_config.h` | **alle Einstellwerte** | – |
 | `Car/car_logic.c` | Betriebsarten, Start/Stopp, Rampe, LEDs, Umrechnungen | ja |
-| `Car/controller.c` | PD-Regler mit gefiltertem D-Anteil | ja |
+| `Car/controller.c` | die zwei Lenkregler: PD mit gefiltertem D-Anteil, Pure Pursuit mit Vorausrechnen (3.1) | ja |
 | `Car/camproto.c` | Protokoll Kamera ↔ K64 (Zeilen lesen/bauen, Prüfsumme) | ja |
 | `Car/car_fmt.c` | Text ohne `printf` | ja |
 | `Car/car_pwm.c` | FTM2: Servo (J7) und Fahrtregler (J8), 50 Hz | – |
@@ -296,6 +306,8 @@ Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12
 | `Car/car_time.c` | 1-ms-Takt (SysTick), Watchdog | – |
 | `RTT/` | SEGGER RTT (Log über J-Link) | – |
 | `Interfaces/`, `Modules/`, `Utils/` | HE-ARC-Treiber (Takt, Pins, ADC, DIP, LEDs), unverändert bis auf `def.h` | – |
+
+**Geprüft am 22.12. (3.1):** alles übersetzt ohne Warnungen und linkt (24 KB Flash, 4 KB RAM); 442 PC-Tests bestanden; mit dem PD-Regler fährt die Simulation genauso wie mit 3.0 (alle 12 Läufe gleich).
 
 **Geprüft am 29.11.:**
 - Alles übersetzt ohne Warnungen für Cortex-M4 (clang, strenge Warnungen) und linkt (14 KB Flash, 3,5 KB RAM).

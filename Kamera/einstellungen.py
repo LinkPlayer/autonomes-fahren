@@ -13,7 +13,12 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   WN, WM, WF   Gewichte nah / mitte / fern x 100
 #   P1, P2  was Poti 1 / 2 mit DIP4 an verstellt: 0 nichts, 1 KP, 2 KD, 3 GL, 4 GAS, 5 GASK (Mitte = Wert hier)
 #   MESS  Dauer der MESSFAHRT in ms (DIP2 + DIP3)
-PROFIL = "kp_160"      # Testreihe ab 22.12.: erst kp_160, danach kp_160_gl_100 (oder gl_100, wenn Kp 1,6 schlechter ist)
+#   PP    Pure Pursuit (K64-Firmware ab 3.1): Zielpunkt so viele mm vor dem Drehpunkt des Autos, 150 ... 600.
+#         0 = PD-Regler (KP, KD, WN, WM, WF). Mit PP > 0 gelten diese fuenf Werte nicht.
+#   DREH, VOR   nur fuer Pure Pursuit: Drehpunkt (mm vor der Hinterachse), Zeit vom Bild, bis das Auto dreht (ms)
+#   TEMPO nur fuer Pure Pursuit: Tempo bei GAS in mm/s. Nicht angegeben: aus TEMPO_TABELLE (unten)
+PROFIL = "kp_160"      # Testreihe ab 22.12. abends: erst kp_160 (Vergleich), dann pp_250, dann pp_250_gas_80
+PP_STANDARD = {"PP": 0, "DREH": 100, "VOR": 160}     # gilt, wenn das Profil nichts anderes sagt
 PROFILE = {
     # wie zuletzt mit 1.0 gefahren (08.-18.12.): Kp 1,3 (am ruhigsten), Gas 1070 us, kein Kurventempo
     "wie_1_0": {"KP": 130, "KD": 80, "GL": 0, "GAS": 70, "GASK": 70, "KRV": 2000,
@@ -28,6 +33,11 @@ PROFILE = {
                       "WN": 50, "WM": 35, "WF": 15, "P1": 1, "P2": 2, "MESS": 3000},
     "gl_100": {"KP": 130, "KD": 80, "GL": 100, "GAS": 70, "GASK": 70, "KRV": 2000,
                "WN": 50, "WM": 35, "WF": 15, "P1": 1, "P2": 2, "MESS": 3000},
+    # Pure Pursuit (3.0.0-beta.1): gleiches Gas wie bisher, danach etwas schneller
+    "pp_250": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 70, "GASK": 70, "KRV": 2000,
+               "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000},
+    "pp_250_gas_80": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 80, "GASK": 80, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000},
 }
 
 # --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
@@ -79,6 +89,11 @@ AUTO_L, AUTO_R = 95, 212   # ... zwischen diesen Spalten (dort nicht suchen, wie
 KANTE_HELLER = 40     # Spurseite muss heller sein als die Linienseite (Summe von je 2 Pixeln, also im Mittel 20 Graustufen)
 FENSTER_MM = 70       # mit Gedaechtnis: so weit (quer, mm) links und rechts der Vorhersage suchen
 
+# --- Einbau der Kamera -------------------------------------------------------------------------------------------------
+# Geradeaus faehrt das Auto so viel Grad rechts neben der Kamera-Achse (die Kamera schaut etwas nach links). Gemessen
+# 22.12. an drei Fahrten auf der Acht (PC/Pruefstand/streckenplan.py). Kamera verdreht oder neu montiert: neu messen.
+KAMERA_SCHRAEG_GRAD = 4.5     # 0 = wie bis alpha.7
+
 # --- Mittelpunkte und Bogen -----------------------------------------------------------------------------------------
 HALB_MM = 255.0       # halbe Spurbreite: Innenkante der Linie bis Spurmitte (51 cm zwischen den Innenkanten)
 SPRUNG_MM = 60.0      # Kette einer Randlinie: Nachbarpunkt hoechstens (SPRUNG_MM + SPRUNG_JE_M * y) je Zeile weiter
@@ -93,6 +108,8 @@ WEITER_AB_MM = 350.0          # ... und erst so weit hinter der Ecke (Kreuzung 5
                               # Seitenarms: Der bog den Weg zur Seite (Fahrten 22.12.). 0 = wie bis alpha.6
 LUECKE_ZEILEN = 6     # Randlinie mit Luecke von so vielen Suchzeilen (mitten in der Kreuzung): kurzes nahes Stueck
                       # davor zaehlt nur, wenn es auf der Geraden des fernen liegt (WEITER_TOLERANZ_MM), 0 = aus
+FERN_MIN_PUNKTE = 2   # hinter so einer Luecke zaehlen weniger Kanten nicht: Ein einzelner ferner Punkt (Rand der Querspur)
+                      # bog sonst den ganzen Weg (22.12.; 2 bis 5 praktisch gleich gut). 0 = aus, wie bis alpha.7
 # Kreuzung an der Luecke erkennen (Dylan 20.12.): beide Randlinien haben eine Luecke (mindestens LUECKE_ZEILEN
 # Suchzeilen) wie eine Kreuzung, links und rechts im gleichen Abstand. Dann geht jede Randlinie als Gerade durch die
 # Kanten kurz vor und kurz hinter der Luecke. Mitten in der Kreuzung (nah keine Kante) zaehlt hinten nur das
@@ -122,10 +139,14 @@ START_ABWEICHUNG_MM = 120.0  # ... der nahe Zielpunkt mehr als so weit daneben l
 START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Gedaechtnis)
 
 # --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
-# Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis). Gemessen aus der Bewegung des Bodens in den
-# Aufnahmen vom 17./18.12. (Median, PC/Simulation/nxpsim/analyse.py); genauer spaeter mit der MESSFAHRT.
+# Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis).
+# TEMPO_TABELLE: neu gemessen 22.12. an 22 Runden (Aufnahme auto_017, PC/Pruefstand/streckenplan.py): 1070 us = 0,54 m/s.
+# Bis alpha.7 standen hier 0,2 m/s, das war ein Messfehler vom 19.12. (auch die alten Aufnahmen fahren ca. 0,5 m/s).
+# 1063 und 1103 us: aus den Aufnahmen vom 18.12. im Verhaeltnis zu 1070, ungenau; nach schnelleren Fahrten neu messen.
+# LENK_TABELLE und SERVO_VERZUG_MS (19.12.) hat die Messung vom 22.12. bestaetigt, nur voll links lenkt das Auto schwaecher
+# (1740 us: ca. -2,05 statt -2,50). Damit wird es am PC weder besser noch schlechter, deshalb bleibt die Tabelle vorerst.
 # Nach Umbauten an Lenkung oder Antrieb neu messen.
-TEMPO_TABELLE = ((1000, 0.0), (1030, 0.0), (1063, 170.0), (1103, 360.0))   # Gas-Puls (us) -> Tempo (mm/s)
+TEMPO_TABELLE = ((1000, 0.0), (1035, 0.0), (1063, 450.0), (1070, 540.0), (1103, 700.0))   # Gas-Puls (us) -> Tempo (mm/s)
 LENK_TABELLE = ((980, 3.21), (1111, 1.78), (1201, 1.03), (1269, 0.56), (1320, 0.17), (1355, 0.05), (1440, 0.0),
                 (1505, -0.59), (1596, -1.41), (1740, -2.50))           # Servo-Puls (us) -> Kruemmung (1/m, + rechts)
 SERVO_VERZUG_MS = 80  # die Drehung folgt dem Servo-Wert im $S-Status ca. so viel spaeter

@@ -3,7 +3,7 @@ dem echten K64 (Firmware-Logik aus der Simulation, PC/Simulation/k64lib, so eing
 
 Geprueft wird der ganze Ablauf zwischen Kamera und K64:
   - der K64 meldet sich ($S mit dem Feld "werte") -> die Kamera schickt ihr Profil ($P) -> der K64 uebernimmt es
-    ($Q, Log "Kamera-Wert ...") -> die Kamera zeigt "Werte 12/12"
+    ($Q, Log "Kamera-Wert ...") -> die Kamera zeigt "Werte 16/16"
   - $L mit Kruemmung kommt beim K64 ohne Formatfehler an
   - FAHREN: Start mit SW1, Gas aus dem Profil mit Kurventempo; Not-Stopp, wenn die Kamera verstummt
   - Zeichnen fuer die IDE: alle Positionen als Tupel (Firmware 5), keine Ausnahme

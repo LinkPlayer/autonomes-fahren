@@ -4,23 +4,43 @@ Koordinaten am Boden: x quer (+ rechts), y vor der Hinterachse, in mm. Bild: Spa
 Gerechnet wird mit dem Fischauge-Modell wie in OpenCV; die Zahlen stehen in kamera_geometrie.py (erzeugt aus der
 Kalibrierung mit PC/Kalibrierung/geometrie_erzeugen.py).
 
+Die Kamera sitzt nicht genau in Fahrtrichtung: schraege() dreht die Kalibrierung um KAMERA_SCHRAEG_GRAD (einstellungen.py),
+damit y wirklich dorthin zeigt, wohin das Auto geradeaus faehrt.
+
 Fuer die Suchzeilen rechnet Zeilen() beim Start eine Tabelle (x und y fuer jede Spalte). Danach ist ein Punkt nur noch
 Nachschlagen und Mitteln zwischen zwei Spalten, das ist auf der Kamera viel schneller als das Fischauge-Modell.
 """
 import math
 from array import array
 
+import einstellungen as E
 import kamera_geometrie as G
 
 W = 320
 KEIN = 1.0e9            # in den Tabellen: diese Spalte sieht keinen Boden (ueber dem Horizont oder sehr weit)
 WEIT_MM = 6000.0        # weiter weg zaehlt nicht als Boden
 
-_R = G.R
+_R = G.R                # Kamera -> Auto, von schraege() gedreht
 _CX, _CY, _CZ = G.C
 _FX, _FY = G.F
 _MX, _MY = G.MITTE
 _K1, _K2, _K3, _K4 = G.K
+
+
+def schraege(grad):
+    """Kalibrierung um die Hochachse drehen. grad > 0: Geradeaus faehrt das Auto so viel Grad rechts neben der
+    Kamera-Achse (die Kamera schaut nach links). Danach neue Zeilen() anlegen."""
+    global _R
+    w = grad * math.pi / 180.0
+    c, s = math.cos(w), math.sin(w)
+    R = list(G.R)
+    for k in (0, 3, 6):
+        x, y = G.R[k], G.R[k + 1]
+        R[k], R[k + 1] = x * c - y * s, x * s + y * c
+    _R = tuple(R)
+
+
+schraege(getattr(E, "KAMERA_SCHRAEG_GRAD", 0.0))
 
 
 def _theta(td):

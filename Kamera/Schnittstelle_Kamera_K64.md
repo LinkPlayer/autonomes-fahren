@@ -1,8 +1,10 @@
 # Schnittstelle Kamera ↔ K64
 
-Stand: 20.12.2026 · Version 2. Gilt für das Kamera-Programm 3.0 (`Kamera/`), `Kamera/werkzeuge/uart_test.py` und die K64-Firmware ab 3.0 (`Car/camproto.c`).
+Stand: 22.12.2026 · Version 2.1. Gilt für das Kamera-Programm 3.0 (`Kamera/`), `Kamera/werkzeuge/uart_test.py` und die K64-Firmware ab 3.0 (`Car/camproto.c`).
 
 **Neu in Version 2 (19.12.2026, für 3.0):** ein siebtes Feld `kruemmung` in `$L` (fürs Kurventempo), Einstellwerte von der Kamera an den K64 (`$P`, Antwort `$Q`), ein dreizehntes Feld `werte` in `$S`, Betriebsart 3 heißt jetzt MESSFAHRT (statt MOTORTEST), Stoppgrund 7 = Messfahrt zu Ende. Alles bleibt rückwärts verträglich: Der neue K64 versteht weiter die Kamera 1.0 (6 Felder, kein `$P`). Die Kamera 3.0 schickt das siebte Feld und `$P` erst, wenn im `$S` des K64 das Feld `werte` steht (12 Zahlen statt 11, neue Firmware). Eine alte Firmware würde 7 Felder als Formatfehler verwerfen und anhalten.
+
+**Neu in Version 2.1 (22.12.2026, K64-Firmware 3.1):** vier Einstellwerte mehr in `$P` (`PP`, `DREH`, `VOR`, `TEMPO`) für den zweiten Lenkregler Pure Pursuit. Das Format der Zeilen bleibt gleich. Firmware 3.0 antwortet auf die neuen Namen mit Status 3 (unbekannt) und fährt mit dem PD-Regler weiter. Neu festgelegt ist auch, in welchem Abstand `nah`, `mitte` und `fern` der Kamera 3.0 gemessen sind, denn Pure Pursuit rechnet damit.
 
 ## Verkabelung
 
@@ -32,6 +34,7 @@ $L,<seq>,<flags>,<nah>,<mitte>,<fern>,<qualitaet>[,<kruemmung>]*<CS>\n
 | `seq` | 0..255 | zählt pro Bild hoch. Lücken = verlorene Nachrichten, der K64 zählt sie |
 | `flags` | 0..255 | Bit 0 (1) = Linie gültig · Bit 1 (2) = Kreuzung erkannt · Bit 2 (4) = Start-/Ziellinie im Nahbereich (ca. 19–42 cm vor der Hinterachse). „Gültig“ ist seit 04.12. auch dann 0, wenn die Kamera die Randlinie von außen sieht (Auto neben der Strecke, `AUSSEN_PRUEFEN` in `main.py`) oder länger als `KETTE_MAX_BILDER` Bilder nur eine einzelne Linie hatte. Das Format bleibt gleich. |
 | `nah`, `mitte`, `fern` | −2000..2000 | Versatz der **Streckenmitte** in drei Bildzeilen, in **Promille der halben Spurbreite**. **+ = Mitte liegt rechts** vom Auto. 1000 = Fahrzeugmitte steht genau über dem Rand. Bezug ist die Breite, die die Spur in dieser Zeile auf einer **Geraden** hat. Die Kamera lernt sie auf geraden Stücken, vorher nimmt sie die gemessene Breite. |
+| (Kamera 3.0) | | Bei 3.0 sind `nah`, `mitte`, `fern` drei Punkte der Spurmitte im Abstand **260 / 390 / 600 mm von der Hinterachse** (Luftlinie, `ZIEL_MM`), Querlage in Promille von **255 mm** (`HALB_MM`). Dieselben Zahlen stehen im K64 in `car_config.h` (`KAM_ZIEL_MM`, `KAM_HALB_MM`). **Immer nur zusammen ändern.** |
 | `qualitaet` | 0..100 | Anteil der Bildzeilen, in denen beide Ränder gefunden wurden (3.0: Anteil der Suchzeilen mit beiden Kanten) |
 | `kruemmung` | −5000..5000 | **neu (Version 2), darf fehlen.** Krümmung der Spur voraus in **1/km** (= 1000 / Radius in m), **+ = Rechtskurve**, 0 = gerade. 2222 = Radius 0,45 m. Der K64 nimmt danach weniger Gas (siehe `$P`, `GAS`/`GASK`/`KRV`). Fehlt das Feld, gilt 0. |
 
@@ -92,6 +95,10 @@ Die Kamera schickt ihre Werte aus `Kamera/einstellungen.py`, sobald sie den erst
 | `WN`, `WM`, `WF` | Gewichte von nah / mitte / fern × 100 (der K64 teilt durch die Summe) | – | je 0..100 |
 | `P1`, `P2` | was Poti 1 / Poti 2 in FAHREN und LENKTEST verstellt, wenn DIP4 an ist: 0 nichts, 1 `KP`, 2 `KD`, 3 `GL`, 4 `GAS`, 5 `GASK` | – | 0..5 |
 | `MESS` | Dauer der MESSFAHRT | ms | 500..10000 |
+| `PP` | **neu (2.1):** Lenkregler: 0 = PD (`KP`, `KD`, `WN`, `WM`, `WF`), sonst Pure Pursuit mit Zielpunkt so weit vor dem Drehpunkt des Autos | mm | 0 oder 150..600 |
+| `DREH` | **neu (2.1):** Drehpunkt des Autos vor der Hinterachse (nur Pure Pursuit) | mm | 0..200 |
+| `VOR` | **neu (2.1):** Zeit vom Bild, bis das Auto dreht; so weit rechnet Pure Pursuit voraus | ms | 0..300 |
+| `TEMPO` | **neu (2.1):** Tempo des Autos bei `GAS` (nur Pure Pursuit, fürs Vorausrechnen) | mm/s | 0..3000 |
 
 Poti-Stellung (DIP4 an): `KP`, `GAS`, `GASK`: Linksanschlag 0,5 ×, Mitte 1 × (Wert aus der Datei), Rechtsanschlag 2 ×. `KD`, `GL`: Linksanschlag 0, Mitte 1 ×, Rechtsanschlag 2 ×. Gas höchstens `ESC_FWD_MAX_US`. DIP4 aus: Potis ohne Wirkung.
 
@@ -114,9 +121,11 @@ $Q,<name>,<wert>,<status>*<CS>\n
 | `$P` | prüfen, im Stand übernehmen, mit `$Q` antworten, ins Log schreiben |
 | `flags` Bit 0 = 0 (keine Linie) | letzte Lenkung halten. Nach 300 ms ohne gültige Linie Not-Stopp |
 | 150 ms gar keine Nachricht | Not-Stopp |
-| neue gültige Nachricht | PD-Regler rechnet mit dem Zeitabstand zur vorigen Nachricht |
+| neue gültige Nachricht | Lenkregler rechnet neu: PD mit dem Zeitabstand zur vorigen Nachricht, oder Pure Pursuit (`PP` > 0) |
 
-Fehler aus den drei Werten: `e = (WN·nah + WM·mitte + WF·fern) / (WN + WM + WF) / 1000`. Ohne `$P` gelten die Gewichte aus `car_config.h` (zurzeit 0,5 / 0,35 / 0,15).
+Mit `PP` > 0 rechnet statt des PD-Reglers **Pure Pursuit** (`controller.c`, `pp_lenken`): (1) Aus den eigenen Servo-Pulsen der letzten `VOR` ms und dem Tempo ausrechnen, wo der Drehpunkt des Autos steht, wenn die neue Lenkung wirkt. (2) Die drei Punkte der Kamera von dort aus sehen, dazwischen eine Parabel. (3) Kreis vom Drehpunkt zum Punkt des Wegs im Abstand `PP`: Krümmung = 2 · quer / Abstand². (4) Servo-Puls dazu aus der gemessenen Lenkkurve (`LENK_KURVE`). Das Tempo kommt aus `TEMPO` und dem Gas, das der Fahrtregler gerade bekommt (Motor aus = 0, dann wird nichts vorausgerechnet). Not-Stopps, Servo-Grenzen und `GL` gelten wie beim PD-Regler.
+
+PD-Regler, Fehler aus den drei Werten: `e = (WN·nah + WM·mitte + WF·fern) / (WN + WM + WF) / 1000`. Ohne `$P` gelten die Gewichte aus `car_config.h` (zurzeit 0,5 / 0,35 / 0,15).
 
 ## Prüfsumme in Code
 
@@ -134,8 +143,9 @@ C (K64): `camproto_checksum()` in `Car/camproto.c`.
 
 ## Tests
 
-- `K64/Firmware/test/test_host.c`: Prüfungen des Parsers (auch `$P`, `$Q`, 7 Felder), der Logik, des Reglers und von `car_app.c` (Kamera-Werte, Kurventempo, MESSFAHRT).
+- `K64/Firmware/test/test_host.c`: Prüfungen des Parsers (auch `$P`, `$Q`, 7 Felder), der Logik, der beiden Lenkregler und von `car_app.c` (Kamera-Werte, Kurventempo, MESSFAHRT, Pure Pursuit).
 - `PC/Simulation/`: Simulator mit echtem `main.py` und echter K64-Logik (siehe `PC/Simulation/ANLEITUNG_SIMULATION.md`).
+- `PC/Pruefstand/regelkreis.py`: die ganze Kette im Kreis, echter Kamera-Code und echter K64-Code mit einem Auto, das sich wie unseres verhält (seit 22.12.).
 - `K64/Firmware/test/kreuztest.py`: Nachrichten mit dem Python-Code der Kamera (`Kamera/protokoll.py`) bauen und mit dem C-Parser lesen. Ergebnis gleich.
 - Kamera allein: `uart_schleife.py` (P4 und P5 verbunden, die Kamera liest ihre eigenen Zeilen zurück).
 - Am Auto: `uart_test.py` (Kamera sendet einen Sinus, der Servo pendelt).
