@@ -270,6 +270,15 @@
    "titel": "3.0.0-alpha.7: Seitenarm der Kreuzung nicht mitnehmen (22.12.2026)",
    "art": "vorab",
    "text": "Aus der rechten Schleife in die Kreuzung bog der Weg manchmal in den Seitenarm (6 von 16 Durchfahrten bei Dylans Fahrten). Kanten hinter der Ecke zählen jetzt erst ab 35 cm (WEITER_AB_MM). Am PC kippt der Weg in keiner der 16 Durchfahrten mehr, vorher in 8. Profil kp_160 bleibt eingestellt, weil es in der Testreihe am besten fuhr."
+  },
+  {
+   "version": "v3.0.0-beta.1",
+   "commit": "6ace8f8c5dd80bb36f291faa4b7e5fb57f52bc6a",
+   "datum": "2026-12-22",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.1: Pure Pursuit, K64-Firmware 3.1 (22.12.2026)",
+   "art": "vorab",
+   "text": "Erste Beta: Mit alpha.7 fuhr Otto auf der Acht 11 Runden je Richtung am Stück. Neu ist Pure Pursuit als zweiter Lenkregler im K64 (Firmware 3.1 flashen), umschaltbar über das Profil der Kamera (pp_250, pp_250_gas_80). Er rechnet die Verzögerung von 0,16 s voraus und benutzt die am Auto gemessene Lenkkurve. Kamera: Ein einzelner ferner Kantenpunkt biegt den Weg nicht mehr (Sprünge in den alten Aufnahmen 1362 -> 177), die schräg eingebaute Kamera (4,5 Grad) wird herausgerechnet, das Tempo im Gedächtnis stimmt (0,5 statt 0,2 m/s). Für den PC: streckenplan.py vermisst das Auto an Aufnahmen auf der Acht, regelkreis.py lässt den echten Kamera- und K64-Code mit einem nachgebauten Auto fahren."
   }
  ]
 }
