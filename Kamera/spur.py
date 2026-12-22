@@ -73,6 +73,10 @@ class Spur:
         self.servo_verlauf = []   # (uhr, servo_us) der letzten SERVO_VERZUG_MS
         self.vorher_l = self.vorher_r = None
         self.art = "start"        # wie in diesem Bild gesucht wurde: "start" oder "fenster"
+        self.kreuzung_bis = -1.0  # bis zu dieser Uhrzeit (ms) gilt die zuletzt gesehene Kreuzung
+        self.knicke_vorher = []   # Knicke des letzten Bildes (Hysterese in bogen.knick)
+        self.start_zweifel = 0    # so viele Bilder hintereinander wich die Startsuche vom Gedaechtnis ab
+        self.start_abgelehnt = False   # in diesem Bild: Startsuche wich ab, Werte aus dem Gedaechtnis
 
     # ------------------------------------------------------------------ Bewegung
     def bewegen(self, ds, kappa):
@@ -124,6 +128,24 @@ class Spur:
             return 0.0
         return self.tabelle(E.LENK_TABELLE, s, weiter=False) / 1000.0
 
+
+    def start_weicht_ab(self, e2):
+        """Die Fenstersuche fand nichts, die Startsuche (ohne Gedaechtnis) aber einen Bogen. Liegt dessen naher
+        Zielpunkt mehr als START_ABWEICHUNG_MM neben dem aus dem Gedaechtnis, kann es ein Seitenarm oder eine Stoerung
+        sein. Dann zaehlt er erst, wenn das START_BESTAETIGEN Bilder hintereinander so ist; bis dahin faehrt das Auto
+        nach dem Gedaechtnis. -> True: (noch) nicht nehmen."""
+        ep = bogen.Ergebnis()
+        if not self.ziele_aus_pfad(ep) or ep.ziele[0] is None or e2.ziele[0] is None:
+            self.start_zweifel = 0
+            return False
+        if abs(e2.ziele[0][0] - ep.ziele[0][0]) <= E.START_ABWEICHUNG_MM:
+            self.start_zweifel = 0
+            return False
+        self.start_zweifel += 1
+        if self.start_zweifel >= E.START_BESTAETIGEN:
+            self.start_zweifel = 0
+            return False
+        return True
 
     # ------------------------------------------------------------------ Gedaechtnis
     def merken(self, e):
@@ -238,6 +260,8 @@ class Spur:
         z[0] += _diff(t2, t1)
         e = None
         self.vorher_l = self.vorher_r = None
+        self.start_abgelehnt = False
+        kreuz = self.uhr <= self.kreuzung_bis    # Kreuzung vor kurzem gesehen: mitten drin weiter gerade
         if self.pfad is not None:
             vl, vr, hl, hr = self.vorhersage()
             self.vorher_l, self.vorher_r = vl, vr
@@ -245,11 +269,15 @@ class Spur:
             z[2] += _diff(t3, t2)
             t2 = t3
             self.links, self.rechts = self.kanten.fenster(self.karte, buf, self.zeilen, vl, vr, hl, hr)
-            e = bogen.auswerten(self.tab, self.links, self.rechts)
+            e = bogen.auswerten(self.tab, self.links, self.rechts, kreuz, self.knicke_vorher)
             self.art = "fenster"
         if e is None or not e.gueltig:
             l, r = self.kanten.start(self.karte, buf, self.zeilen)
-            e2 = bogen.auswerten(self.tab, l, r)
+            e2 = bogen.auswerten(self.tab, l, r, kreuz, self.knicke_vorher)
+            if e is not None and e2.gueltig and E.START_PRUEFEN and self.start_weicht_ab(e2):
+                e2.gueltig = False            # vielleicht Seitenarm oder Stoerung: noch nicht glauben (Briefing 22.12.),
+                e.grund = 6                   # erst das Gedaechtnis; der Grund steht dann auch in bilder.csv (ged 1)
+                self.start_abgelehnt = True
             if e is None or e2.gueltig:
                 e = e2
                 self.links, self.rechts = l, r
@@ -257,6 +285,11 @@ class Spur:
         t3 = _us()
         z[1] += _diff(t3, t2)
         z[2] += _diff(t1, t0)
+        self.knicke_vorher = e.knick_kandidaten
+        if e.kreuzung:                    # Kreuzung gesehen: gilt noch KREUZUNG_HALTEN_MS ...
+            self.kreuzung_bis = self.uhr + E.KREUZUNG_HALTEN_MS
+        elif e.nah_frei:                  # ... oder bis vorne wieder beide Raender ohne Luecke zu sehen sind
+            self.kreuzung_bis = -1.0
         if e.gueltig:
             self.merken(e)
             self.weg_ohne = 0.0

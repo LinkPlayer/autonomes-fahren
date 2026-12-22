@@ -42,7 +42,9 @@ AUFNAHME_MIT_IDE = False      # mit USB/IDE nicht aufnehmen: dann haengt die Kar
 AUFNAHME_MAX_MB = 3000
 AUFNAHME_NACHLAUF_MS = 2000
 AUFNAHME_START_MS = 2000
-AUFNAHME_STAU_MS = 120        # Speichern dauert laenger: Aufnahme aus (der K64 haelt nach 150 ms ohne Nachricht an)
+AUFNAHME_STAU_MS = 120        # Speichern dauert laenger: Stau (der K64 haelt nach 150 ms ohne Nachricht an) ...
+AUFNAHME_STAU_ANZAHL = 2      # ... beim so vielten Stau Aufnahme aus (ein einzelner Ausreisser zaehlt nur ins Log) ...
+AUFNAHME_STAU_HART_MS = 140   # ... oder sofort, wenn ein Speichern so lange dauert (dann hat der K64 sicher angehalten)
 AUFNAHME_LOG = True           # kamera_log.txt auf der Karte
 
 # --- Viper (Maschinencode) -----------------------------------------------------------------------------------------
@@ -77,10 +79,38 @@ SPRUNG_JE_M = 150.0
 MIN_PUNKTE = 5        # weniger Mittelpunkte: ungueltig
 AUSREISSER_MM = 40.0  # Mittelpunkte weiter weg vom Bogen fliegen raus
 NAH_GEWICHT_M = 0.8   # Gewicht eines Mittelpunkts: 1 / (1 + (y / NAH_GEWICHT_M)^2), nahe Punkte zaehlen mehr
+WEITER_HINTER_KNICK = True    # Kreuzung: Kanten ab der Ecke mitnehmen, die mit dem Stueck davor auf einer Geraden liegen ...
+WEITER_TOLERANZ_MM = 40.0     # ... hoechstens so weit (quer, mm) neben der Geraden, plus WEITER_TOLERANZ_JE_M je m weiter
+WEITER_TOLERANZ_JE_M = 60.0   # (20.12.: 30 und 60 gleich gut, 100 nimmt zu viel Falsches mit)
+LUECKE_ZEILEN = 6     # Randlinie mit Luecke von so vielen Suchzeilen (mitten in der Kreuzung): kurzes nahes Stueck
+                      # davor zaehlt nur, wenn es auf der Geraden des fernen liegt (WEITER_TOLERANZ_MM), 0 = aus
+# Kreuzung an der Luecke erkennen (Dylan 20.12.): beide Randlinien haben eine Luecke (mindestens LUECKE_ZEILEN
+# Suchzeilen) wie eine Kreuzung, links und rechts im gleichen Abstand. Dann geht jede Randlinie als Gerade durch die
+# Kanten kurz vor und kurz hinter der Luecke. Mitten in der Kreuzung (nah keine Kante) zaehlt hinten nur das
+# gerade Stueck. Gemessen 20.12. (Lenktests): Luecke an der Kreuzung in 95-100 % der Bilder, im Median 59-60 cm lang.
+KREUZUNG_LUECKE = True        # False: wie 3.0.0-alpha.3 (nur Knick)
+KREUZUNG_MIN_MM = 400.0       # Luecke einer Randlinie (Kante davor bis Kante dahinter) mindestens ...
+KREUZUNG_MAX_MM = 900.0       # ... hoechstens so lang (Kreuzung 55 cm)
+KREUZUNG_VERSATZ_MM = 150.0   # Luecke beginnt links und rechts hoechstens so weit auseinander
+KREUZUNG_VOR_MM = 200.0       # Gerade durch die Kanten so weit vor der Luecke ...
+KREUZUNG_NACH_MM = 250.0      # ... und so weit dahinter (danach kommt oft gleich die naechste Kurve; 350 kippte die Gerade)
+KREUZUNG_TOL_MM = 25.0        # Kanten weiter neben der Geraden zaehlen nicht (Ecke, Raender der Querspur, Kurve)
+KREUZUNG_GERADE_MM = 450.0    # beginnt die Luecke naeher (oder Auto mitten drin): Weg als Gerade statt Kreisbogen
+KREUZUNG_ZUG = 1000.0         # ... so stark zieht der Bogen dann zur Geraden (gross = Gerade)
+KREUZUNG_HALTEN_MS = 1000.0   # so lange nach dem letzten Bild mit Luecke gilt die Kreuzung noch (mitten drin) ...
+NAH_FEHLT_MM = 400.0          # ... und eine Randlinie, deren erste Kante weiter weg ist, gilt als "mitten in der Kreuzung"
+GERADE_ZUG = 0.0      # Zug zur Geraden, wenn die Mittelpunkte nur kurz reichen, 0 = aus. 20.12.: 0,05 macht in den
+GERADE_ZUG_SPANNE_M = 0.4   # Aufnahmen weniger Spruenge, biegt aber enge Kurven der Simulation gerade (voll bei 0 m Spanne)
 ZIEL_MM = (260.0, 390.0, 600.0)   # Zielpunkte nah / mitte / fern: Abstand von der Hinterachse
 R_MIN_M = 0.30        # engere Kurve (Radius der Spurmitte) ist nicht moeglich: ungueltig (offiziell ca. 0,47 m)
 KNICK_GRAD = 30.0     # Knick in einer Randlinie (Kreuzung): Richtung aendert sich um mehr als so viel ...
 KNICK_JE_M = 12.0     # ... und schneller als so viel pro Meter (1/m). Engste offizielle Linie: ca. 5 pro Meter.
+KNICK_MIN_VOR = 1     # Knick erst, wenn so viele Punkte der Randlinie davor liegen (22.12.: 2 machte mehr ungueltig)
+KNICK_HALTEN = 0.7    # Hysterese gegen Flackern: war im letzten Bild auf derselben Seite hoechstens KNICK_HALTEN_MM
+KNICK_HALTEN_MM = 150.0   # daneben ein Knick, reicht so viel mal KNICK_GRAD und KNICK_JE_M (1 = aus, wie bis alpha.4)
+START_PRUEFEN = True         # Fenstersuche leer, Startsuche weicht stark vom Gedaechtnis ab: erst glauben, wenn ...
+START_ABWEICHUNG_MM = 120.0  # ... der nahe Zielpunkt mehr als so weit daneben liegt ...
+START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Gedaechtnis)
 
 # --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
 # Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis). Gemessen aus der Bewegung des Bodens in den
