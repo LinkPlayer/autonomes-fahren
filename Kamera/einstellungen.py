@@ -13,7 +13,7 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   WN, WM, WF   Gewichte nah / mitte / fern x 100
 #   P1, P2  was Poti 1 / 2 mit DIP4 an verstellt: 0 nichts, 1 KP, 2 KD, 3 GL, 4 GAS, 5 GASK (Mitte = Wert hier)
 #   MESS  Dauer der MESSFAHRT in ms (DIP2 + DIP3)
-PROFIL = "wie_1_0"
+PROFIL = "kp_160"      # Testreihe ab 22.12.: erst kp_160, danach kp_160_gl_100 (oder gl_100, wenn Kp 1,6 schlechter ist)
 PROFILE = {
     # wie zuletzt mit 1.0 gefahren (08.-18.12.): Kp 1,3 (am ruhigsten), Gas 1070 us, kein Kurventempo
     "wie_1_0": {"KP": 130, "KD": 80, "GL": 0, "GAS": 70, "GASK": 70, "KRV": 2000,
@@ -21,6 +21,13 @@ PROFILE = {
     # etwas schneller auf Geraden, in engen Kurven (Radius 0,5 m und enger) wieder 1070 us; Poti 1 = Gas
     "schneller": {"KP": 130, "KD": 80, "GL": 0, "GAS": 90, "GASK": 70, "KRV": 2000,
                   "WN": 50, "WM": 35, "WF": 15, "P1": 4, "P2": 1, "MESS": 3000},
+    # Testreihe 3.0.0-alpha.6: wie "wie_1_0", nur die Werte im Namen sind anders
+    "kp_160": {"KP": 160, "KD": 80, "GL": 0, "GAS": 70, "GASK": 70, "KRV": 2000,
+               "WN": 50, "WM": 35, "WF": 15, "P1": 1, "P2": 2, "MESS": 3000},
+    "kp_160_gl_100": {"KP": 160, "KD": 80, "GL": 100, "GAS": 70, "GASK": 70, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 1, "P2": 2, "MESS": 3000},
+    "gl_100": {"KP": 130, "KD": 80, "GL": 100, "GAS": 70, "GASK": 70, "KRV": 2000,
+               "WN": 50, "WM": 35, "WF": 15, "P1": 1, "P2": 2, "MESS": 3000},
 }
 
 # --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
@@ -34,7 +41,7 @@ STATUS_ALT_MS = 500   # aelterer $S-Status: Gas und Lenkung unbekannt (fuer die 
 # 0 = aus, 1 = in FAHREN und LENKTEST (und 2 s danach), 2 = immer, 3 = solange die Kamera die Spur sieht,
 # 4 = nur waehrend der Fahrt: FAHREN oder MESSFAHRT ab dem Countdown bis 2 s nach dem Halt.
 # Nur mit frisch formatierter oder neuer Karte: eine langsame Karte haelt die Kamera auf (03.12.).
-AUFNAHME = 0
+AUFNAHME = 4
 AUFNAHME_JEDES = 2            # jedes n-te Bild speichern
 AUFNAHME_ORDNER_BILDER = 250  # so viele Bilder (JPG) je Unterordner (t000, t001 ...)
 AUFNAHME_QUALITAET = 90       # JPG-Qualitaet
