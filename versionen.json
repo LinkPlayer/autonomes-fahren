@@ -279,6 +279,15 @@
    "titel": "3.0.0-beta.1: Pure Pursuit, K64-Firmware 3.1 (22.12.2026)",
    "art": "vorab",
    "text": "Erste Beta: Mit alpha.7 fuhr Otto auf der Acht 11 Runden je Richtung am Stück. Neu ist Pure Pursuit als zweiter Lenkregler im K64 (Firmware 3.1 flashen), umschaltbar über das Profil der Kamera (pp_250, pp_250_gas_80). Er rechnet die Verzögerung von 0,16 s voraus und benutzt die am Auto gemessene Lenkkurve. Kamera: Ein einzelner ferner Kantenpunkt biegt den Weg nicht mehr (Sprünge in den alten Aufnahmen 1362 -> 177), die schräg eingebaute Kamera (4,5 Grad) wird herausgerechnet, das Tempo im Gedächtnis stimmt (0,5 statt 0,2 m/s). Für den PC: streckenplan.py vermisst das Auto an Aufnahmen auf der Acht, regelkreis.py lässt den echten Kamera- und K64-Code mit einem nachgebauten Auto fahren."
+  },
+  {
+   "version": "v3.0.0-beta.2",
+   "commit": "5efb5d3da743fee14e692d9939dedbde7016b14e",
+   "datum": "2026-12-22",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.2: Profile für mehr Tempo (22.12.2026)",
+   "art": "vorab",
+   "text": "Dylans Testreihe mit beta.1: Pure Pursuit fährt die Acht im Mittel 1,5 cm neben der Mitte (PD-Regler 4 cm), mit etwas mehr Gas 10,3 statt 12,5 s pro Runde, kein ungültiges Bild. Neu sind drei schnellere Profile (pp_250_gas_100, _120, _140; gerechnet 0,70, 0,83 und 0,95 m/s) und das nachgemessene Tempo in TEMPO_TABELLE. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.1. Am PC geprüft: Die Bilder verwischen bis 1,5 m/s nicht genug, um die Linien zu verlieren, und das nachgebaute Auto bleibt bei allen Stufen höchstens 3 cm neben der Mitte."
   }
  ]
 }

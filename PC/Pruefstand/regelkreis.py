@@ -41,11 +41,11 @@ RAND_MM = 170.0
 AUTO = dict(
     lenkkurve=((980, 2.90), (1060, 2.31), (1100, 2.04), (1150, 1.50), (1200, 1.08), (1250, 0.72), (1300, 0.30),
                (1355, 0.13), (1400, 0.0), (1440, -0.28), (1500, -0.58), (1560, -1.05), (1620, -1.60), (1680, -1.93),
-               (1740, -2.05)),       # Servo-Puls (us) -> Kruemmung der Bahn (1/m, + = rechts)
+               (1740, -2.28)),       # Servo-Puls (us) -> Kruemmung der Bahn (1/m, + = rechts). 1740: auto_019/020
     drehpunkt_mm=100.0,              # das Auto dreht sich um einen Punkt so weit vor der Hinterachse (Schraeglauf)
     schraege_grad=4.5,               # die Kamera schaut so weit nach links neben die Fahrtrichtung
     totzeit_ms=80, traegheit_ms=45.0,    # Puls -> Drehung (dazu im Mittel 10 ms PWM)
-    tempo_mm_s=576.0, tempo_rechts=33.0, tempo_links=17.0,   # bei 1070 us geradeaus, langsamer je 1/m Kruemmung;
+    tempo_mm_s=550.0, tempo_rechts=20.0, tempo_links=20.0,   # bei 1070 us geradeaus, langsamer je 1/m Kruemmung;
                                      # bei anderem Gas im Verhaeltnis von E.TEMPO_TABELLE
 )
 KAMERA_MS = 27.0                     # vom Bild bis die $L-Zeile beim K64 ist
@@ -54,13 +54,16 @@ TEMPO_ALPHA7 = ((1000, 0.0), (1030, 0.0), (1063, 170.0), (1103, 360.0))   # so s
 _ST = _RD = None
 
 
-def _tabelle(T, x):
+def _tabelle(T, x, weiter=False):
     if x <= T[0][0]:
         return T[0][1]
     for k in range(1, len(T)):
         if x <= T[k][0]:
             (a, va), (b, vb) = T[k - 1], T[k]
             return va + (vb - va) * (x - a) / (b - a)
+    if weiter:                       # wie spur.Spur.tabelle: hinter dem Ende mit der letzten Steigung
+        (a, va), (b, vb) = T[-2], T[-1]
+        return vb + (vb - va) * (x - b) / (b - a)
     return T[-1][1]
 
 
@@ -162,7 +165,7 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
             lage += (dq.popleft() - lage) / A["traegheit_ms"]
             if faehrt:
                 kap = _tabelle(A["lenkkurve"], lage)
-                gas = _tabelle(alt, esc) / _tabelle(alt, 1070)
+                gas = _tabelle(alt, esc, True) / _tabelle(alt, 1070)
                 soll = (A["tempo_mm_s"] - (A["tempo_rechts"] * kap if kap > 0 else -A["tempo_links"] * kap)) * gas
                 v += (soll * faktor_tempo * wissen - v) / 250.0
                 r = p + c * kap                       # Fahrtrichtung der Hinterachse: laeuft in Kurven nach aussen
@@ -243,8 +246,8 @@ def _kurve(f=1.0, dx=0.0):
 STRESS = [("wie gemessen", {}),
           ("Lenkung 15 % schwaecher", dict(auto=dict(lenkkurve=_kurve(0.85)))),
           ("Lenkung 15 % staerker", dict(auto=dict(lenkkurve=_kurve(1.15)))),
-          ("Geradeaus 25 us weiter links", dict(auto=dict(lenkkurve=_kurve(dx=25.0)))),
-          ("Geradeaus 25 us weiter rechts", dict(auto=dict(lenkkurve=_kurve(dx=-25.0)))),
+          ("Lenkung 35 us weiter rechts", dict(auto=dict(lenkkurve=_kurve(dx=35.0)))),    # so war es bei auto_020 Fahrt 1
+          ("Lenkung 35 us weiter links", dict(auto=dict(lenkkurve=_kurve(dx=-35.0)))),
           ("Verzoegerung 40 ms kuerzer", dict(auto=dict(totzeit_ms=40))),
           ("Verzoegerung 40 ms laenger", dict(auto=dict(totzeit_ms=120))),
           ("Schraeglauf halb", dict(auto=dict(drehpunkt_mm=50.0))),
