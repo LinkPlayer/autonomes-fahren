@@ -15,7 +15,7 @@ import protokoll as P  # noqa: E402
 
 random.seed(1)
 soll, text = [], []
-namen = ["KP", "KD", "GL", "GAS", "GASK", "KRV", "WN", "WM", "WF", "P1", "P2", "MESS"]
+namen = ["KP", "KD", "GL", "GAS", "GASK", "KRV", "WN", "WM", "WF", "P1", "P2", "MESS", "PP", "DREH", "VOR", "TEMPO"]
 for i in range(5000):
     if i % 7 == 3:
         name, wert = random.choice(namen), random.randint(-20000, 20000)

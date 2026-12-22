@@ -102,8 +102,8 @@
          das Gas der Gas-Stufen). */
 #define POTI_LENKUNG            1
 /* Geschwindigkeit in FAHREN ohne Kamera-Werte (GAS): Abstand zu ESC_NEUTRAL_US in us, groesser als
-   ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US. 70 = 1070 us, so schnell fuhr das Auto am 08.12.
-   bei allen Fahrten (Poti 1 knapp ueber dem Anfahrpunkt), ca. 0,15-0,2 m/s (Aufnahmen, 19.12.). */
+   ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US. 70 = 1070 us, so schnell fuhr das Auto seit dem 08.12.
+   bei fast allen Fahrten: ca. 0,5 m/s (gemessen 22.12. an 22 Runden; vorher stand hier falsch 0,15-0,2). */
 #define FAHR_GAS_FEST_US       70
 /* Kurventempo ohne Kamera-Werte (GASK, KRV): Gas in der engsten Kurve und die Kruemmung (1/km), ab der
    es gilt. Gleich FAHR_GAS_FEST_US = kein Kurventempo. */
@@ -124,6 +124,42 @@
 /* Groesste Lenk-Glaettung (auch Grenze fuer den Kamera-Wert GL).
    CTRL_POT2_DIP4 = 2: Poti 2 Linksanschlag = aus, Mitte = 0.125 s, Rechtsanschlag = 0.25 s */
 #define LENK_GLAETT_MAX_S       0.25f
+
+/* ================================================================== */
+/* Pure Pursuit mit Vorausrechnen (seit 3.1, 22.12.)                   */
+/* ================================================================== */
+/* Zweiter Lenkregler neben dem PD (controller.h). Umschalten mit dem Kamera-Wert PP:
+     PP = 0    PD-Regler wie bisher (Standard, auch ohne Kamera-Werte)
+     PP > 0    Pure Pursuit, Zielpunkt so viele mm vor dem Drehpunkt des Autos
+   Die Werte sind an Dylans zwei Fahrten vom 22.12. gemessen (auto_017, 22 Runden, Doku/Notizen.md). */
+#define PP_ZIEL_MM              0  /* 0 = PD-Regler */
+#define PP_ZIEL_MIN_MM        150  /* Grenzen fuer den Kamera-Wert PP (0 geht immer) */
+#define PP_ZIEL_MAX_MM        600
+/* Drehpunkt: Das Auto dreht sich in Kurven nicht um die Hinterachse, sondern um einen Punkt davor
+   (die Raeder rutschen seitlich, in den Schleifen steht das Auto ca. 11 Grad schraeg). */
+#define PP_DREH_MM            100
+#define PP_DREH_MAX_MM        200
+/* Zeit vom Bild, bis das Auto dreht: Kamera rechnet, UART, Servo, Reifen */
+#define PP_VORAUS_MS          160
+#define PP_VORAUS_MAX_MS      300
+/* Tempo bei dem Gas aus GAS (mm/s). Dazwischen linear, ab PP_GAS_STEHT_US ueber NEUTRAL faehrt es. */
+#define PP_TEMPO_MM_S         540
+#define PP_TEMPO_MAX_MM_S    3000
+#define PP_GAS_STEHT_US        35
+/* Lenkkurve: Servo-Puls (us) -> Kruemmung der Bahn in 1/km (= 1000 / Radius in m), + = rechts.
+   Puls steigend, Kruemmung fallend. Gemessen 22.12. bis 1060 us rechts und ca. 1730 us links, das rechte Ende
+   ist verlaengert. Voll links reicht nur fuer ca. 0,49 m Radius. Nach Umbauten an der Lenkung neu messen
+   (PC/Pruefstand/streckenplan.py). */
+#define LENK_KURVE                                                                             \
+    {                                                                                          \
+        {980, 2900}, {1060, 2310}, {1100, 2040}, {1150, 1500}, {1200, 1080}, {1250, 720},      \
+        {1300, 300}, {1355, 130}, {1400, 0}, {1440, -280}, {1500, -580}, {1560, -1050},        \
+        {1620, -1600}, {1680, -1930}, {1740, -2050}                                            \
+    }
+/* Was die Kamera 3.0 mit nah / mitte / fern meint (muss zu Kamera/einstellungen.py passen:
+   HALB_MM und ZIEL_MM): Promille von KAM_HALB_MM, gemessen im Abstand KAM_ZIEL_MM von der Hinterachse */
+#define KAM_HALB_MM        255.0f
+#define KAM_ZIEL_MM        {260.0f, 390.0f, 600.0f}
 
 /* ================================================================== */
 /* Einstellwerte von der Kamera ($P, seit 3.0)                         */

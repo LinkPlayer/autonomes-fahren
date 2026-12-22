@@ -9,8 +9,8 @@ Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreu
 
 ## Meilensteine
 
-- [ ] 3.0 fährt die „0“ (eine Runde) – mit 1.0 schon geschafft
-- [ ] 3.0 fährt die „8“, auch **aus der Kurve in die Kreuzung** – mit 1.0 am 08.12. geschafft, aber unruhig
+- [x] 3.0 fährt die „8“, auch **aus der Kurve in die Kreuzung** – 22.12. mit `v3.0.0-alpha.7`: 11 Runden je Richtung am Stück, ca. 0,5 m/s
+- [ ] schneller und genauer in der Mitte (Pure Pursuit, ab `v3.0.0-beta.1`)
 - [ ] beliebige offizielle Strecken, auch die engen Schleifen (innen ca. 20 cm Radius)
 - [ ] Ziellinie erkennen, vor dem Würfel halten
 - [ ] Anmeldung zum Wettbewerb (bis 31.01.2027)
@@ -20,7 +20,7 @@ Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreu
 ```
  OpenMV-Kamera (RT1062, Fischauge)            K64-Board (RDDRONE-CUPK64)
  ┌──────────────────────────────────┐  UART   ┌───────────────────────────────┐
- │ Bild → Sobel → ca. 30 Kanten     │ 115200  │ PD-Lenkregler                 │──▶ Lenkservo (J7)
+ │ Bild → Sobel → ca. 30 Kanten     │ 115200  │ Lenkregler (PD, Pure Pursuit) │──▶ Lenkservo (J7)
  │ je Kante ein Mittelpunkt         │ ──────▶ │ Gas mit Rampe, Not-Stopp      │──▶ Fahrtregler (J8)
  │ Bogen durch die Mittelpunkte     │  $L,... │ DIP-Schalter, Taster, Potis   │
  │ Zielpunkte nah / mitte / fern    │ ◀────── │ Log über J-Link (RTT)         │
@@ -35,15 +35,15 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 
 ```
 ├── Kamera/                 alles, was auf der OpenMV-Kamera läuft
-│   ├── LIESMICH.md           Ablauf 3.0 und geplante Dateien (Code folgt)
+│   ├── LIESMICH.md           Ablauf 3.0, Dateien, Profile
 │   ├── Schnittstelle_Kamera_K64.md   Protokoll $L / $S und Verkabelung
 │   └── werkzeuge/            Scharfstellen, Ausrichten, UART-Tests, Viper-Test
-├── K64/                    Firmware für das Hauptboard (unverändert)
+├── K64/                    Firmware für das Hauptboard (zurzeit 3.1)
 │   ├── ANLEITUNG_K64.md      installieren, flashen, kalibrieren, erste Fahrt, Fehlersuche
 │   └── Firmware/             source/ (Code, Einstellwerte in Car/car_config.h), test/ (PC-Tests)
 ├── PC/                     alles, was auf dem PC läuft
 │   ├── Simulation/           Simulator mit der echten K64-Logik, Auswertung, Regressionstest
-│   ├── Pruefstand/           Kamera-Programm auf Aufnahmen nachrechnen (geplant)
+│   ├── Pruefstand/           Aufnahmen nachrechnen, Auto vermessen, Regelkreis mit echtem Code
 │   ├── Betrachter/           Aufnahmen ansehen (geplant)
 │   └── Kalibrierung/         Geometrie der Kamera am Auto, Anleitung Rapid3r
 ├── Doku/
@@ -60,13 +60,13 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 
 **K64 flashen:** [`K64/ANLEITUNG_K64.md`](K64/ANLEITUNG_K64.md), Abschnitte 2–6. Gebraucht werden MCUXpresso IDE, das SDK `MK64FN1M0xxx12` und die SEGGER J-Link Software.
 
-**Kamera:** Die Werkzeuge in `Kamera/werkzeuge/` in der [OpenMV IDE](https://openmv.io/pages/download) öffnen und starten, z. B. `viper_test.py` (Firmware und Geschwindigkeit) oder `uart_test.py` (Kabel zum K64, K64 in Betriebsart LENKTEST). Das Programm 3.0 folgt.
+**Kamera:** Die Werkzeuge in `Kamera/werkzeuge/` in der [OpenMV IDE](https://openmv.io/pages/download) öffnen und starten, z. B. `viper_test.py` (Firmware und Geschwindigkeit) oder `uart_test.py` (Kabel zum K64, K64 in Betriebsart LENKTEST). Das Programm 3.0 kommt so auf die Kamera: [`Kamera/LIESMICH.md`](Kamera/LIESMICH.md).
 
 **Tests am PC** (gcc und Python):
 ```
 cd K64/Firmware/test
 gcc -std=c99 -Wall -Wextra -I../source -o test_host test_host.c ../source/Car/camproto.c ../source/Car/controller.c ../source/Car/car_logic.c ../source/Car/car_fmt.c ../source/Car/car_app.c -lm
-./test_host                                  # 194 Pruefungen ok, 0 Fehler
+./test_host                                  # 442 Pruefungen ok, 0 Fehler
 ```
 Weitere Tests: [`K64/Firmware/test/LIESMICH.md`](K64/Firmware/test/LIESMICH.md).
 

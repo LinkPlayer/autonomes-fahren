@@ -72,7 +72,8 @@ static void log_event(CarApp *a, uint32_t now, const char *s1, const char *s2)
 /* ---------------------------------------------------------------------- */
 /* Einstellwerte (seit 3.0)                                                 */
 static const char *const PAR_NAMEN[PAR_ANZAHL] = {"KP", "KD", "GL", "GAS", "GASK", "KRV",
-                                                  "WN", "WM", "WF", "P1", "P2", "MESS"};
+                                                  "WN", "WM", "WF", "P1", "P2", "MESS",
+                                                  "PP", "DREH", "VOR", "TEMPO"};
 
 const char *car_app_par_name(int nr)
 {
@@ -122,6 +123,22 @@ void car_app_par_grenzen(int nr, int32_t *lo, int32_t *hi)
         *lo = PAR_MESS_MS_MIN;
         *hi = PAR_MESS_MS_MAX;
         break;
+    case PAR_PP: /* dazu: 1 .. PP_ZIEL_MIN_MM - 1 geht nicht (car_app_par_setzen) */
+        *lo = 0;
+        *hi = PP_ZIEL_MAX_MM;
+        break;
+    case PAR_DREH:
+        *lo = 0;
+        *hi = PP_DREH_MAX_MM;
+        break;
+    case PAR_VOR:
+        *lo = 0;
+        *hi = PP_VORAUS_MAX_MS;
+        break;
+    case PAR_TEMPO:
+        *lo = 0;
+        *hi = PP_TEMPO_MAX_MM_S;
+        break;
     default:
         *lo = 0;
         *hi = -1;
@@ -143,6 +160,10 @@ static void par_standard(CarApp *a)
     a->par[PAR_P1] = POTI1_STANDARD;
     a->par[PAR_P2] = POTI2_STANDARD;
     a->par[PAR_MESS] = MESSFAHRT_MS;
+    a->par[PAR_PP] = PP_ZIEL_MM;
+    a->par[PAR_DREH] = PP_DREH_MM;
+    a->par[PAR_VOR] = PP_VORAUS_MS;
+    a->par[PAR_TEMPO] = PP_TEMPO_MM_S;
 }
 
 int car_app_par_anzahl_kamera(const CarApp *a)
@@ -207,6 +228,10 @@ int car_app_par_setzen(CarApp *a, const char *name, int32_t wert, uint32_t now_m
         return CAMPROTO_Q_NAME;
     }
     car_app_par_grenzen(nr, &lo, &hi);
+    if (nr == PAR_PP && wert > 0)
+    {
+        lo = PP_ZIEL_MIN_MM; /* 0 = PD-Regler, sonst nicht zu nah */
+    }
     if (wert < lo || wert > hi)
     {
         status = CAMPROTO_Q_GRENZE;
@@ -264,6 +289,21 @@ static float cam_fehler(const CarApp *a, const CamMsg *m)
     return e;
 }
 
+/* Pure Pursuit: Tempo (mm/s) aus dem Gas, das der Fahrtregler gerade bekommt. TEMPO gilt bei GAS,
+   dazwischen linear ab PP_GAS_STEHT_US. Motor aus = 0 (dann wird auch nichts vorausgerechnet). */
+static float pp_tempo(const CarApp *a)
+{
+    float ist = (float)(((int32_t)a->out.esc_us - ESC_NEUTRAL_US) * ESC_FWD_SIGN);
+    float voll = (float)(a->par[PAR_GAS] - PP_GAS_STEHT_US);
+    float v;
+    if (ist <= (float)PP_GAS_STEHT_US || voll <= 0.0f)
+    {
+        return 0.0f;
+    }
+    v = (float)a->par[PAR_TEMPO] * (ist - (float)PP_GAS_STEHT_US) / voll;
+    return (v > (float)PP_TEMPO_MAX_MM_S) ? (float)PP_TEMPO_MAX_MM_S : v;
+}
+
 /* Poti-Stellung auf einen Wert anwenden (P1/P2, nur mit DIP4 an) */
 static void poti_anwenden(int32_t was, float pot, float *kp, float *kd, float *gl, float *gas, float *gask)
 {
@@ -301,6 +341,7 @@ void car_app_init(CarApp *a, uint32_t now_ms, CarLogFn log_fn, void *log_ctx)
     }
     camproto_init(&a->parser);
     pd_init(&a->pd, CTRL_KP, CTRL_KD, CTRL_D_FILTER_HZ);
+    pp_reset(&a->pp, (float)SERVO_CENTER_US);
     logic_init(&a->logic, now_ms);
     a->mode = MODE_NONE;
     a->kp = CTRL_KP;
@@ -382,7 +423,20 @@ static void on_cam_msg(CarApp *a, const CamMsg *m, uint32_t now)
             }
         }
         a->err = cam_fehler(a, m);
-        a->steer = pd_update(&a->pd, a->err, dt);
+        if (a->par[PAR_PP] > 0)
+        {
+            PpWerte w;
+            w.ziel_mm = (float)a->par[PAR_PP];
+            w.dreh_mm = (float)a->par[PAR_DREH];
+            w.voraus_ms = (float)a->par[PAR_VOR];
+            w.tempo_mm_s = pp_tempo(a);
+            a->steer = pp_lenken(&a->pp, m->off, &w);
+            pd_reset(&a->pd);
+        }
+        else
+        {
+            a->steer = pd_update(&a->pd, a->err, dt);
+        }
         a->kr = m->has_kr ? m->kr : 0;
         a->cam_valid_ms = now;
         a->have_valid = true;
@@ -437,10 +491,19 @@ static void log_status(CarApp *a, uint32_t now, uint16_t servo_us, uint16_t esc_
     sb_float(&b, a->io.pot1, 2);
     sb_str(&b, " P2=");
     sb_float(&b, a->io.pot2, 2);
-    sb_str(&b, " Kp=");
-    sb_float(&b, a->kp, 2);
-    sb_str(&b, " Kd=");
-    sb_float(&b, a->kd, 3);
+    if (a->par[PAR_PP] > 0)
+    {
+        sb_str(&b, " PP=");
+        sb_int(&b, a->par[PAR_PP]);
+        sb_str(&b, "mm");
+    }
+    else
+    {
+        sb_str(&b, " Kp=");
+        sb_float(&b, a->kp, 2);
+        sb_str(&b, " Kd=");
+        sb_float(&b, a->kd, 3);
+    }
     sb_str(&b, " Glaett=");
     sb_float(&b, a->glaett_s, 2);
     sb_char(&b, 's');
@@ -595,6 +658,7 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
     out->servo_us = servo_us;
     out->esc_us = esc_us;
     out->leds = a->out.leds;
+    pp_takt(&a->pp, (float)servo_us); /* Pure Pursuit merkt sich, wie gelenkt wurde */
 
     /* Ereignisse ins Log */
     if (a->mode != a->last_mode)

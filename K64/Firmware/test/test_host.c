@@ -1201,6 +1201,250 @@ static void test_messfahrt(void)
     CHECK(strstr(g_log, "STOPP: Messfahrt zu Ende") != NULL);
 }
 
+/* ---- Lenkkurve und Pure Pursuit (seit 3.1) ----------------------------- */
+static void test_lenkkurve(void)
+{
+    int us, vorher_ok = 1;
+    float vorher = 1.0e9f;
+    CHECK(NEAR(lenk_kruemmung(1060.0f), 2310.0f, 0.5));
+    CHECK(NEAR(lenk_puls(2310.0f), 1060.0f, 0.1));
+    for (us = SERVO_RIGHT_US; us <= SERVO_LEFT_US; us += 7)
+    {
+        float kr = lenk_kruemmung((float)us);
+        CHECK(NEAR(lenk_puls(kr), us, 0.5)); /* hin und zurueck */
+        if (kr >= vorher)
+        {
+            vorher_ok = 0; /* groesserer Puls = weiter links = kleinere Kruemmung */
+        }
+        vorher = kr;
+    }
+    CHECK(vorher_ok);
+    /* ausserhalb: die Enden, auch bei Unsinn */
+    CHECK(NEAR(lenk_kruemmung(500.0f), lenk_kruemmung((float)SERVO_RIGHT_US), 0.1));
+    CHECK(NEAR(lenk_kruemmung(3000.0f), lenk_kruemmung((float)SERVO_LEFT_US), 0.1));
+    CHECK(NEAR(lenk_puls(99999.0f), SERVO_RIGHT_US, 0.1) && NEAR(lenk_puls(-99999.0f), SERVO_LEFT_US, 0.1));
+    CHECK(lenk_puls(NAN) >= (float)SERVO_RIGHT_US && lenk_puls(NAN) <= (float)SERVO_LEFT_US);
+    CHECK(fabsf(lenk_kruemmung(NAN)) < 5000.0f);
+}
+
+/* Kreis mit Kruemmung kr (1/km) durch den Drehpunkt (0, dreh), dort in Fahrtrichtung: Werte der Kamera
+   (Promille) in den drei Abstaenden von der Hinterachse */
+static void kreis_werte(double kr, double dreh, int16_t off[3])
+{
+    const float ziel[3] = KAM_ZIEL_MM;
+    int i;
+    for (i = 0; i < 3; i++)
+    {
+        double L = ziel[i], lo = 0.0, hi = 1500.0, x = 0.0;
+        int k;
+        for (k = 0; k < 60; k++) /* Bogenlaenge, bei der der Abstand zur Hinterachse L ist */
+        {
+            double m = 0.5 * (lo + hi), a = m * kr * 1e-6, y;
+            x = (fabs(a) < 1e-9) ? 0.0 : (1.0 - cos(a)) / (kr * 1e-6);
+            y = dreh + ((fabs(a) < 1e-9) ? m : sin(a) / (kr * 1e-6));
+            if (sqrt(x * x + y * y) < L)
+                lo = m;
+            else
+                hi = m;
+        }
+        off[i] = (int16_t)lround(x / KAM_HALB_MM * 1000.0);
+    }
+}
+
+static float u_zu_kr(float u) /* Lenkbefehl -> Kruemmung ueber den Servo-Puls */
+{
+    return lenk_kruemmung((float)logic_steer_to_us(u));
+}
+
+static void test_pure_pursuit(void)
+{
+    PpCtrl p;
+    PpWerte w = {250.0f, 100.0f, 160.0f, 0.0f};
+    int16_t off[3] = {0, 0, 0};
+    int i, kr;
+    float u;
+
+    /* steht, Spur gerade voraus: der Puls, bei dem das Auto wirklich geradeaus faehrt */
+    pp_reset(&p, (float)SERVO_CENTER_US);
+    u = pp_lenken(&p, off, &w);
+    CHECK(fabsf(p.kr_soll) < 1.0f);
+    CHECK(NEAR(logic_steer_to_us(u), lenk_puls(0.0f), 1.0));
+
+    /* Spur liegt rechts -> nach rechts, links -> nach links, gleich stark (Kruemmung) */
+    off[0] = off[1] = off[2] = 200;
+    u = pp_lenken(&p, off, &w);
+    kr = (int)p.kr_soll;
+    CHECK(kr > 0 && u > 0.0f);
+    off[0] = off[1] = off[2] = -200;
+    u = pp_lenken(&p, off, &w);
+    CHECK(NEAR(p.kr_soll, -kr, 2.0) && u < 0.0f);
+
+    /* Der Weg ist ein Kreis durch den Drehpunkt: genau diese Kruemmung kommt heraus (steht und faehrt) */
+    for (i = 0; i < 2; i++)
+    {
+        for (kr = -2000; kr <= 2000; kr += 500)
+        {
+            w.tempo_mm_s = i ? 540.0f : 0.0f;
+            kreis_werte(kr, w.dreh_mm, off);
+            pp_reset(&p, lenk_puls((float)kr)); /* faehrt schon die ganze Zeit auf diesem Kreis */
+            u = pp_lenken(&p, off, &w);
+            CHECK(NEAR(p.kr_soll, kr, 60.0));
+            CHECK(NEAR(u_zu_kr(u), kr, 65.0));
+        }
+    }
+
+    /* Vorausrechnen: Weg gerade, aber das Auto lenkt gerade noch rechts. Es muss gegenlenken, und zwar
+       mehr, je schneller es faehrt. Ohne Vorausrechnen (0 ms) wuerde es geradeaus lenken. */
+    off[0] = off[1] = off[2] = 0;
+    pp_reset(&p, lenk_puls(2000.0f));
+    w.voraus_ms = 0.0f;
+    w.tempo_mm_s = 540.0f;
+    (void)pp_lenken(&p, off, &w);
+    CHECK(fabsf(p.kr_soll) < 1.0f);
+    w.voraus_ms = 160.0f;
+    (void)pp_lenken(&p, off, &w);
+    CHECK(p.kr_soll < -200.0f);
+    {
+        float langsam = p.kr_soll;
+        w.tempo_mm_s = 1080.0f;
+        (void)pp_lenken(&p, off, &w);
+        CHECK(p.kr_soll < langsam);
+    }
+    /* Ringspeicher: nur die letzten 160 ms zaehlen. 40 Takte rechts, dann 16 Takte gerade -> geradeaus */
+    w.tempo_mm_s = 540.0f;
+    for (i = 0; i < 40; i++)
+        pp_takt(&p, lenk_puls(2000.0f));
+    for (i = 0; i < 16; i++)
+        pp_takt(&p, lenk_puls(0.0f));
+    (void)pp_lenken(&p, off, &w);
+    CHECK(fabsf(p.kr_soll) < 1.0f);
+    pp_takt(&p, lenk_puls(2000.0f)); /* ein neuer Takt rechts zaehlt sofort */
+    (void)pp_lenken(&p, off, &w);
+    CHECK(p.kr_soll < -5.0f);
+
+    /* Unsinnige Werte: immer eine endliche Lenkung in -1..1 */
+    {
+        const int16_t v[7] = {-2000, -1021, -999, 0, 999, 1021, 2000};
+        int a, b, c, ok = 1;
+        for (a = 0; a < 7; a++)
+            for (b = 0; b < 7; b++)
+                for (c = 0; c < 7; c++)
+                    for (i = 0; i < 4; i++)
+                    {
+                        const PpWerte ww[4] = {{150.0f, 0.0f, 300.0f, 3000.0f},
+                                               {600.0f, 200.0f, 300.0f, 3000.0f},
+                                               {250.0f, 100.0f, 160.0f, 540.0f},
+                                               {250.0f, 100.0f, 0.0f, 0.0f}};
+                        off[0] = v[a];
+                        off[1] = v[b];
+                        off[2] = v[c];
+                        pp_reset(&p, (a & 1) ? 980.0f : 1740.0f);
+                        u = pp_lenken(&p, off, &ww[i]);
+                        if (!(u >= -1.0f && u <= 1.0f))
+                            ok = 0;
+                    }
+        CHECK(ok);
+    }
+}
+
+/* Pure Pursuit in car_app.c: einschalten mit $P, faehrt, Tempo aus dem Gas, zurueck auf PD */
+static void test_app_pp(void)
+{
+    CarApp a;
+    CarInputs io;
+    CarAppOut out;
+    uint32_t t = 0;
+    int seq = 0;
+    const char *q;
+
+    memset(&io, 0, sizeof io);
+    io.vbat = 7.3f;
+    io.pot1 = 0.5f;
+    io.pot2 = 0.5f;
+    g_log_n = 0;
+    g_log[0] = 0;
+    car_app_init(&a, 0, test_log_fn, NULL);
+    a.poti_lenkung = true;
+    CHECK(a.par[PAR_PP] == 0 && PP_ZIEL_MM == 0); /* ohne Kamera-Werte: PD wie bisher */
+    CHECK(strcmp(car_app_par_name(PAR_TEMPO), "TEMPO") == 0);
+
+    /* Grenzen: 0 oder 150..600 */
+    app_zeile(&a, t, "P,PP,100");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,PP,0,1*", 10) == 0);
+    app_zeile(&a, t, "P,PP,601");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,PP,0,1*", 10) == 0);
+    app_zeile(&a, t, "P,PP,250");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,PP,250,0*", 12) == 0);
+    app_zeile(&a, t, "P,DREH,100");
+    app_zeile(&a, t, "P,VOR,160");
+    app_zeile(&a, t, "P,TEMPO,540");
+    t += 10;
+    car_app_tick(&a, t, &io, &out);
+    out.status[out.status_len] = 0;
+    CHECK(strstr(out.status, "$Q,DREH,100,0*") && strstr(out.status, "$Q,VOR,160,0*") &&
+          strstr(out.status, "$Q,TEMPO,540,0*"));
+    CHECK(car_app_par_anzahl_kamera(&a) == 4);
+
+    /* LENKTEST (Motor aus): Spur gerade -> der Geradeaus-Puls, kein Vorausrechnen */
+    io.dip[2] = true;
+    {
+        char body[60];
+        snprintf(body, sizeof body, "L,%d,1,0,0,0,90", seq++);
+        app_zeile(&a, t, body);
+        t += 10;
+        car_app_tick(&a, t, &io, &out);
+        CHECK(NEAR(out.servo_us, lenk_puls(0.0f), 1.0));
+        CHECK(a.pd.has_prev == 0); /* der PD-Regler ruht */
+    }
+    io.dip[2] = false;
+
+    /* FAHREN: Start, Gas an, Spur gerade -> geradeaus */
+    io.dip[0] = true;
+    send_n(&a, &t, &io, &out, &seq, t + 3500);
+    io.sw1 = true;
+    send_n(&a, &t, &io, &out, &seq, t + 50);
+    io.sw1 = false;
+    send_n(&a, &t, &io, &out, &seq, t + 1500);
+    CHECK(a.logic.run == RUN_DRIVING);
+    CHECK(NEAR(out.esc_us, ESC_NEUTRAL_US + FAHR_GAS_FEST_US, 1.0));
+    /* waehrend der Fahrt nicht umschaltbar */
+    app_zeile(&a, t, "P,PP,0");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,PP,250,2*", 12) == 0);
+    CHECK(a.par[PAR_PP] == 250);
+    /* genau das, was pp_lenken mit dem vollen Tempo rechnet */
+    {
+        PpCtrl kopie = a.pp;
+        const int16_t off[3] = {120, 180, 260};
+        const PpWerte w = {250.0f, 100.0f, 160.0f, 540.0f};
+        char body[60];
+        float u = pp_lenken(&kopie, off, &w);
+        snprintf(body, sizeof body, "L,%d,1,120,180,260,90", seq++);
+        app_zeile(&a, t, body);
+        CHECK(NEAR(a.steer, u, 0.02));
+        CHECK(a.steer > 0.0f);
+        t += 10;
+        car_app_tick(&a, t, &io, &out);
+        CHECK(out.servo_us == logic_steer_to_us(a.steer));
+    }
+    /* Not-Stopp wie immer: Kamera schweigt */
+    tick_n(&a, &t, &io, &out, 30);
+    CHECK(a.logic.run == RUN_READY && a.logic.stop == STOP_CAM_TIMEOUT && out.esc_us == ESC_NEUTRAL_US);
+    /* im Stand zurueck auf PD: rechnet wieder wie frueher */
+    app_zeile(&a, t, "P,PP,0");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,PP,0,0*", 10) == 0);
+    {
+        char body[60];
+        snprintf(body, sizeof body, "L,%d,1,100,100,100,90", seq++);
+        app_zeile(&a, t, body);
+        CHECK(NEAR(a.steer, a.kp * 0.1f, 1e-4));
+    }
+}
+
 int main(void)
 {
     test_fmt();
@@ -1217,6 +1461,9 @@ int main(void)
     test_kamera_werte();
     test_kurventempo();
     test_messfahrt();
+    test_lenkkurve();
+    test_pure_pursuit();
+    test_app_pp();
     printf("%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

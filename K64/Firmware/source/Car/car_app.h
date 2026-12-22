@@ -43,6 +43,10 @@ typedef enum
     PAR_P1,     /* was Poti 1 / Poti 2 verstellt (mit DIP4 an) */
     PAR_P2,
     PAR_MESS,   /* Dauer der MESSFAHRT in ms */
+    PAR_PP,     /* Pure Pursuit: Zielpunkt so viele mm vor dem Drehpunkt, 0 = PD-Regler (seit 3.1) */
+    PAR_DREH,   /* Pure Pursuit: Drehpunkt so viele mm vor der Hinterachse */
+    PAR_VOR,    /* Pure Pursuit: Zeit vom Bild, bis das Auto dreht (ms) */
+    PAR_TEMPO,  /* Pure Pursuit: Tempo bei GAS (mm/s) */
     PAR_ANZAHL
 } ParNr;
 
@@ -78,6 +82,7 @@ typedef struct
     float err;                /* Regelfehler -1..1 */
     float steer;              /* Lenkbefehl -1..1 */
     PdCtrl pd;
+    PpCtrl pp;                /* Pure Pursuit (seit 3.1), rechnet nur, wenn PAR_PP > 0 */
     /* Bedienung */
     CarInputs io;
     CarMode mode;

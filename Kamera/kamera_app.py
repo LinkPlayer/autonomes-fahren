@@ -18,7 +18,9 @@ import einstellungen as E
 import protokoll as P
 import spur
 
-REIHENFOLGE = ("KP", "KD", "GL", "GAS", "GASK", "KRV", "WN", "WM", "WF", "P1", "P2", "MESS")
+REIHENFOLGE = ("KP", "KD", "GL", "GAS", "GASK", "KRV", "WN", "WM", "WF", "P1", "P2", "MESS",
+               "PP", "TEMPO", "DREH", "VOR")
+NEU_3_1 = ("PP", "TEMPO", "DREH", "VOR")   # kennt der K64 erst ab Firmware 3.1 (Pure Pursuit)
 P_JE_BILD = 2         # so viele $P-Zeilen hoechstens pro Bild (UART nicht verstopfen)
 P_NOCHMAL_MS = 1000   # keine Antwort: so lange warten, dann noch einmal schicken
 W, H = 320, 240
@@ -27,7 +29,10 @@ W, H = 320, 240
 class KameraApp:
     def __init__(self, profil=None):
         self.profil = profil or E.PROFIL
-        self.werte = dict(E.PROFILE[self.profil])
+        self.werte = dict(E.PP_STANDARD)  # immer mitschicken, sonst behielte der K64 Pure Pursuit vom vorigen Profil
+        self.werte.update(E.PROFILE[self.profil])
+        if "TEMPO" not in self.werte:     # Tempo bei diesem Gas, fuer das Vorausrechnen im K64
+            self.werte["TEMPO"] = int(spur.Spur.tabelle(E.TEMPO_TABELLE, 1000 + self.werte["GAS"]))
         self.spur = spur.Spur()
         self.uhr = 0.0            # ms seit dem Start (Summe der dt)
         self.seq = 0
@@ -86,6 +91,8 @@ class KameraApp:
             self.gesendet.pop(name, None)
             if status == 2 and name not in self.offen:
                 self.offen.append(name)       # nach der Fahrt noch einmal
+            elif status == 3 and name in NEU_3_1 and not self.werte["PP"]:
+                self.antwort[name] = (0, 0)   # Firmware 3.0 kennt Pure Pursuit nicht, dieses Profil braucht es auch nicht
             elif status in (1, 3):
                 self.meldungen.append("K64 lehnt %s = %s ab: %s (gilt: %d)" % (
                     name, self.werte.get(name), P.Q_STATUS.get(status, "?"), wert))

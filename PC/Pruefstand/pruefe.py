@@ -40,6 +40,7 @@ for _p in (KAMERA, SIM):
 import einstellungen as E  # noqa: E402  (Kamera/einstellungen.py)
 
 E.MELDEN = False          # keine Startmeldungen der Kamera-Dateien
+import boden  # noqa: E402
 import bogen  # noqa: E402
 import spur  # noqa: E402
 
@@ -174,6 +175,16 @@ def _sim_teile():
     return km, KameraRenderer, Licht, Strecke
 
 
+def kamera_pose(pose, grad=None):
+    """Lage des Autos (Hinterachse, Fahrtrichtung) -> Lage fuer den Renderer. Der Renderer denkt sich die Kamera genau
+    in Fahrtrichtung; am Auto schaut sie grad Grad nach links (Standard: so viel, wie das Kamera-Programm herausrechnet,
+    KAMERA_SCHRAEG_GRAD). Gedreht wird um den Punkt unter der Kamera."""
+    X, Y, p = pose
+    g = math.radians(getattr(E, "KAMERA_SCHRAEG_GRAD", 0.0) if grad is None else grad)
+    vorn = boden._CY
+    return (X + vorn * (math.cos(p) - math.cos(p + g)), Y + vorn * (math.sin(p) - math.sin(p + g)), p + g)
+
+
 def _ins_auto(pose, X, Y):
     x0, y0, p = pose
     dx, dy = X - x0, Y - y0
@@ -248,7 +259,7 @@ def sim_fahrt(name, v=400.0, dt=21.3, amp=60.0, wl=2500.0, seed=3):
         weg = math.hypot(p_neu[0] - p_alt[0], p_neu[1] - p_alt[1])
         dp = (p_neu[2] - p_alt[2] + math.pi) % (2 * math.pi) - math.pi
         kappa = -dp / weg * 1000.0 if weg > 0 else 0.0
-        img = rd.render(p_neu)
+        img = rd.render(kamera_pose(p_neu))
         e = s_.bild(bytearray(img.tobytes()), dt, int(round(_servo_fuer(kappa))), int(round(_gas_fuer(v))))
         p_alt = p_neu
         if not e.gueltig:

@@ -20,11 +20,11 @@ Erster Test: Auto auf die Strecke (Raeder in der Luft, Regler-Stecker ab), mit d
 auf den gefundenen Kanten, schwarze Kreise = Mittelpunkte, schwarze Linie = Weg der Spurmitte (grau = aus dem
 Gedaechtnis), grosse Kreuze = Zielpunkte 26 / 39 / 60 cm, weisser Kreis = Ecke einer Kreuzung.
 
-Protokoll: Kamera/Schnittstelle_Kamera_K64.md (Version 2).
+Protokoll: Kamera/Schnittstelle_Kamera_K64.md (Version 2.1).
 """
 import time
 
-VERSION = "3.0.0-alpha.7"
+VERSION = "3.0.0-beta.1"
 FEHLER = None
 try:
     import einstellungen as E

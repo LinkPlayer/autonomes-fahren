@@ -7,6 +7,7 @@
  *       flags      Bit 0 (1) = Linie gueltig, Bit 1 (2) = Kreuzung, Bit 2 (4) = Ziel
  *       nah/mitte/fern  Versatz der Streckenmitte in drei Bildzeilen,
  *                  in Promille der halben Spurbreite: -2000..2000, + = Mitte liegt rechts
+ *                  (Kamera 3.0: im Abstand KAM_ZIEL_MM von der Hinterachse, Promille von KAM_HALB_MM)
  *       qualitaet  0..100 (Anteil der Bildzeilen mit beiden Raendern)
  *       kruemmung  (seit 3.0, darf fehlen) Kruemmung voraus in 1/km, + = Rechtskurve, -5000..5000
  *       CS         XOR aller Zeichen zwischen '$' und '*', zwei Hex-Ziffern (z.B. 5A)

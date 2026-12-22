@@ -8,8 +8,8 @@ Gemessene und geklärte Werte. Wie man das Board flasht, kalibriert und bedient:
 |---|---|---|
 | Chassis | Carten M210R (NBA101), 1:10, M-Chassis, Allrad | Radstand 210 mm, Spur vorn 145 / hinten 141 mm (Radmitte), Rad 53 × 25 mm |
 | Lenkservo | AGF-RC B45BHL V2, digital, 0,065 s/60°, 18 kg, 4,8–8,4 V | an **J7** (Servo1), 50 Hz. Kalibriert 03.12.: Mitte **1355 µs**, Grenzen **1740 µs links / 980 µs rechts**, knapp vor den mechanischen Anschlägen (1780 / 930). **Größere Pulse = links.** |
-| Lenkung | | max. Einschlag ca. **35° je Seite** (Geodreieck, 30.11.), ca. 12 µs pro Grad (geschätzt). Spiel ca. 3 mm am Reifen (ca. 6° gesamt), Dylan findet die Lenkung „sehr locker“. Mehr Einschlag geht nicht: 1740 µs ist schon knapp vor dem Anschlag. |
-| Antrieb | Pichler Boost 18S + **Pulsar B-30** | an **J8** (Servo2). **Flugregler:** 1000 µs = Motor aus, längere Pulse = Gas vorwärts, kein Rückwärts, keine Bremse. Er wird nur scharf, wenn er beim Einschalten 1000 µs sieht. Räder drehen ab ca. 1060 µs (in der Luft, 04.12.), gefahren am 18.12. mit 1063–1103 µs. **Rote Ader nicht an J8.** BEC des Reglers: 5,15 V. |
+| Lenkung | | max. Einschlag ca. **35° je Seite** (Geodreieck, 30.11.), ca. 12 µs pro Grad (geschätzt). Spiel ca. 3 mm am Reifen (ca. 6° gesamt), Dylan findet die Lenkung „sehr locker“. Mehr Einschlag geht nicht: 1740 µs ist schon knapp vor dem Anschlag. **Gemessen beim Fahren (22.12., 22 Runden bei ca. 0,5 m/s):** geradeaus fährt das Auto bei ca. **1400 µs** (nicht 1355). Kurvenradius der Bahn: 1060 µs 0,43 m rechts, 1200 µs 0,93 m rechts, 1560 µs 0,95 m links, 1680 µs 0,53 m links. **Voll links (1740 µs) reicht nur für ca. 0,45–0,5 m Radius**, die Schleifen der Strecke haben 0,45 m: links fährt das Auto also fast am Anschlag, rechts ist noch Luft. |
+| Antrieb | Pichler Boost 18S + **Pulsar B-30** | an **J8** (Servo2). **Flugregler:** 1000 µs = Motor aus, längere Pulse = Gas vorwärts, kein Rückwärts, keine Bremse. Er wird nur scharf, wenn er beim Einschalten 1000 µs sieht. Räder drehen ab ca. 1060 µs (in der Luft, 04.12.), gefahren am 18.12. mit 1063–1103 µs. **Tempo bei 1070 µs: ca. 0,5 m/s** (22.12.: geradeaus 0,58, linke Schleife 0,55, rechte 0,50 m/s). **Rote Ader nicht an J8.** BEC des Reglers: 5,15 V. |
 | Akku | LiPo 3S, 3000 mAh, XT60 | Zwischen Akku und Board sitzt ein **Spannungswandler (7,3 V)**. Der K64 misst nur diese 7,3 V, nicht den Akku. Akkuspannung am Display des Wandlers ablesen (3S nicht unter ca. 9 V). |
 | Hauptboard | RDDRONE-CUPK64 (NXP Cup MainBoard V2.0 HE-ARC, K64F, Cortex-M4) | Flashen nur mit **J-Link EDU mini an J13** (USB kann nicht flashen). **J7/J8 Pin 2 führen die Spannung von J2** (über 1 Ω): bei uns 7,3 V vom Wandler, ohne Wandler die volle Akkuspannung. Kein 5-V-Ausgang: J1/J4/J5/J6 = 3,3 V, J9/J10 = geschaltete Akkuspannung (nie für die Kamera). Kein Not-Aus-Schalter, nur ein Kippschalter für die Versorgung. |
 | Kamera | OpenMV Cam RT1062, OV5640, Ultra-Weitwinkel M12 1,7 mm | Firmware **5.0.1** (MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12 mit 4 Dimensionen). UART1: **P4 = TX → J12 Pin 4**, **P5 = RX ← J12 Pin 5**, GND an J12 Pin 1. Versorgung über USB oder VIN (5 V), nie beides gleichzeitig. SD-Karte Lexar 32 GB (Start nach 4,6 s). |
@@ -18,9 +18,16 @@ Gemessene und geklärte Werte. Wie man das Board flasht, kalibriert und bedient:
 | später | 2× Hall SS443R (Tempo), VL53L1X ToF (Würfel), IMU SEN0142, PIM453 | Hall wird erst spät montiert. Bis dahin Tempo aus dem Kamerabild. |
 | Bedienung | Potis, DIP-Schalter, Taster, I2C-Display, NeoPixel, HC-06 | HC-06 (Funk) nur beim Testen, im Rennen ist Funk verboten |
 
+## Fahrverhalten (gemessen 22.12.)
+
+- **Rutschen:** In den Schleifen steht das Auto ca. 10° schräg zur Fahrtrichtung, die Räder rutschen seitlich. Es dreht sich deshalb nicht um die Hinterachse, sondern um einen Punkt ca. 10 cm davor. Bei ca. 0,5 m/s; bei mehr Tempo noch nicht gemessen.
+- **Verzögerung:** Vom Bild, bis das Auto wirklich dreht, vergehen ca. **0,16 s** (Kamera rechnet, UART, Servo, Reifen). Bei 0,5 m/s fährt es in der Zeit ca. 8 cm.
+- Gemessen aus der Aufnahme `auto_017` mit `PC/Pruefstand/streckenplan.py`. Nach Umbauten an Lenkung, Antrieb oder Reifen neu messen.
+
 ## Kamera am Auto
 
 - **Einbaulage (15.12., Lineal):** vorderer Mittelpunkt der Linse ca. **39 cm über dem Boden**, ca. **15 cm vor der Hinterachse**. Aus den Aufnahmen: Neigung 42,8°, Roll −0,2°. Datei: [`../PC/Kalibrierung/kamera_auto.json`](../PC/Kalibrierung/kamera_auto.json).
+- **Die Kamera schaut etwas nach links** (gemessen 22.12. auf der Acht): Geradeaus fährt das Auto ca. **4,5° rechts** neben der Blickrichtung der Kamera. Das Kamera-Programm rechnet es heraus (`KAMERA_SCHRAEG_GRAD`). **Kamera nicht drehen;** wird sie neu befestigt, den Winkel neu messen (`PC/Pruefstand/streckenplan.py`).
 - Die Kamera sieht ca. 0,3 bis 1,5 m vor sich.
 - **Scharf gestellt auf ca. 50 cm.** Danach nicht mehr am Objektiv drehen, sonst stimmt die Linse nicht mehr. Unsere RT1062 hat keine Madenschraube: Objektiv mit Konterring M12 × 0,5 oder einem Tropfen Nagellack sichern.
 - **Reihenfolge beim Einschalten:** erst die Kamera (USB), dann den K64. Ausschalten umgekehrt. Sonst versorgt der K64 die Kamera über die Datenleitung mit.

@@ -1,7 +1,7 @@
 /*
  * car_main.c - Hauptprogramm des K64 (NXP Cup, Team HSD)
  *
- * Aufgaben des K64:  Kamera-Nachrichten empfangen -> PD-Lenkregler -> Servo,
+ * Aufgaben des K64:  Kamera-Nachrichten empfangen -> Lenkregler (PD oder Pure Pursuit) -> Servo,
  *                    Gas mit Rampe -> Fahrtregler, Not-Stopp, Bedienung, Log.
  * Aufgaben der Kamera: Bild auswerten, Versatz der Streckenmitte schicken.
  *
@@ -24,7 +24,7 @@
 #include "Car/car_fmt.h"
 #include "RTT/SEGGER_RTT.h"
 
-#define FW_VERSION "3.0 (2026-12-19)"
+#define FW_VERSION "3.1 (2026-12-22)"
 
 /* Alles, was man im Debugger beobachten moechte, liegt in g_car
    (MCUXpresso: Expressions-Ansicht -> g_car eintragen, Programm pausieren),

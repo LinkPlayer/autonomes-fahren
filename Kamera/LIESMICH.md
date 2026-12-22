@@ -1,15 +1,20 @@
 # Kamera-Programm 3.0
 
-Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
+Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2.1: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 22.12.2026:** Läuft auf der Kamera mit der K64-Firmware 3.0 (Protokoll Version 2; mit der alten Firmware sendet die Kamera das alte Format und keine Werte). `3.0.0-alpha.2` braucht auf der Kamera ca. 18 ms pro Bild (Lenktest 20.12.). `3.0.0-alpha.4` erkennt die Kreuzung an der Lücke in beiden Randlinien und fährt auf einer Geraden durch die Kanten davor und dahinter (siehe [Kreuzungen](#kreuzungen)). `3.0.0-alpha.5` (Briefing 22.12.): Knick mit Hysterese gegen Flackern, Startsuche wird erst geglaubt, wenn sie nicht stark vom Gedächtnis abweicht, Meldung bei fehlendem K64-Status, robuster gegen Störungen auf der UART und eine langsame SD-Karte, zweite Statuszeile in der IDE. Auf dem Auto noch zu testen, erst im LENKTEST, dann mit FAHREN über die Kreuzung.
+**Stand 22.12.2026 (`3.0.0-beta.1`):** Mit `3.0.0-alpha.7` und dem Profil `kp_160` fuhr das Auto 2 × 11 Runden auf der Acht, ohne an der Kreuzung abzubiegen. Neu in `beta.1`:
+
+- **Pure Pursuit** als zweiter Lenkregler im K64 (Profile `pp_250`, `pp_250_gas_80`). Dafür muss die **K64-Firmware 3.1** drauf sein. Mit Firmware 3.0 laufen nur die Profile ohne `PP` (z. B. `kp_160`).
+- **Einzelne ferne Kantenpunkte zählen nicht mehr** (`FERN_MIN_PUNKTE`): Sie bogen kurz vor der Kreuzung den ganzen Weg. In den alten Aufnahmen springen die Zielpunkte jetzt 177- statt 1362-mal.
+- **Schräg eingebaute Kamera ausgeglichen** (`KAMERA_SCHRAEG_GRAD`, 4,5°): Die Kamera schaut etwas nach links neben die Fahrtrichtung. Bis `alpha.7` lagen die Zielpunkte deshalb immer etwas schief zum Auto. Die Kamera dafür **nicht drehen**, das Programm rechnet es heraus.
+- **Richtiges Tempo im Gedächtnis** (`TEMPO_TABELLE`): ca. 0,5 m/s bei 1070 µs, bis `alpha.7` standen dort falsch 0,2 m/s.
 
 ## So kommt es auf die Kamera
 
 1. Alle `.py`-Dateien aus `Kamera/` (ohne `werkzeuge/`) und `sobel.mpy` (nicht im Repo) in denselben Ordner auf die Kamera kopieren. Steckt eine SD-Karte, auf die Karte.
-2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`). Seit `3.0.0-alpha.6` steht dort die Testreihe vom 22.12.: `kp_160`, `kp_160_gl_100` und `gl_100` sind wie `wie_1_0`, nur die Werte im Namen sind anders. Die Auswertung ist gleich wie in alpha.5. `AUFNAHME = 4` nimmt jede Fahrt auf (nicht mit IDE).
+2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`). Die Testreihe ab `3.0.0-beta.1`: erst `kp_160` (PD-Regler wie zuletzt, als Vergleich), dann `pp_250` (Pure Pursuit, gleiches Gas), dann `pp_250_gas_80` (etwas schneller). `AUFNAHME = 4` nimmt jede Fahrt auf (nicht mit IDE).
 3. Erst ohne Auto in der OpenMV IDE starten: Im Terminal stehen Version, Profil, der Weg fürs Kantenbild (`sobel.mpy` oder `viper`) und für den Kreisbogen (ulab oder Python), jede Sekunde Bilder/s, wie viele Bilder ok waren und die Gründe der anderen, alle 50 Bilder die Rechenzeit, aufgeteilt in Kantenbild, Suche+Bogen, Gedächtnis und Rest (Zeichnen extra). Holt die IDE das Bild ab, rechnet die Kamera langsamer; für die echte Zeit in der IDE oben rechts „Disable“ anhaken oder mit Aufnahme ohne USB fahren (`bilder.csv`: Spalten `dauer_ms` und `us_kantenbild`, `us_suche_bogen`, `us_gedaechtnis`). Im Bild: weiße Kreuze auf den Kanten, schwarze Kreise = Mittelpunkte, schwarze Linie = Weg der Spurmitte (grau = Gedächtnis), große Kreuze = Zielpunkte, weißer Kreis = Ecke (Knick), weiße Quadrate = Anfang und Ende der Lücke an einer Kreuzung, oben zwei Statuszeilen. Die erste zeigt das Ergebnis („Kreuz“ = fährt gerade durch eine Kreuzung). Die zweite (ab alpha.5) zeigt, wie gesucht wurde (`Fenster` = mit Gedächtnis, `Start` = Startsuche, `Gedaechtnis` = Werte aus dem Gedächtnis, `Start abgel.` = Startsuche gefunden, aber noch nicht geglaubt), ob der `$S`-Status des K64 frisch ist (`frisch`, `alt` = seit 0,5 s keiner, `-` = noch nie einer) und wie viele Bilder in der letzten Sekunde einen Knick hatten oder die Startsuche brauchten. Die zwei Zahlen stehen auch im Terminal hinten an der Sekundenzeile (`Knick 3, Startsuche 1`), wenn sie nicht 0 sind.
-4. Dann mit dem K64 (Firmware 3.0) in LENKTEST schieben: Die Statuszeile zeigt `LENKTEST bereit | Werte 12/12`, sobald der K64 die Werte übernommen hat. Im RTT-Log des K64 steht jeder Wert (`Kamera-Wert KP = 130 …`).
+4. Dann mit dem K64 (Firmware 3.1) in LENKTEST schieben: Die Statuszeile zeigt `LENKTEST bereit | Werte 16/16`, sobald der K64 die Werte übernommen hat. Im RTT-Log des K64 steht jeder Wert (`Kamera-Wert KP = 130 …`).
 5. Läuft das, als `main.py` auf der Karte lassen; die Kamera startet dann ohne PC.
 
 ## Ablauf pro Bild (Dylans Weg)
@@ -34,6 +39,17 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 - **Startsuche prüfen** (ab alpha.5, `START_PRUEFEN`): Liegt der nahe Zielpunkt der Startsuche mehr als `START_ABWEICHUNG_MM` (120 mm) neben dem Gedächtnis, kann das ein Seitenarm oder eine Störung sein. Dann gilt erst das Gedächtnis (im Terminal unter „Gedaechtnis (Startsuche weicht ab)“, in der IDE `Start abgel.`, in `bilder.csv` Grund 6 „Startsuche weicht vom Gedaechtnis ab“ mit `ged` 1), und erst wenn die Startsuche `START_BESTAETIGEN` (3) Bilder hintereinander so abweicht, wird sie geglaubt. Das Gedächtnis reicht wie immer höchstens 45 cm und 1 s. In den alten Aufnahmen kamen so 0,6 % der Bilder vor; in 10 % davon lag die Startsuche über 19 cm daneben.
 - Jedes Bild wird der Weg um die Bewegung des Autos zurückgeschoben: der Weg aus dem Gas-Puls, die Drehung aus dem Servo-Puls im `$S`-Status des K64 (beides als Tabelle in `einstellungen.py`, aus den Aufnahmen gemessen). Ohne das blieben die Zielpunkte gleich, der K64 lenkte gleich weiter, und das Auto führe einen Kreis.
 - Vor und hinter dem gesehenen Stück geht es gerade weiter (Tangente).
+- **Tempo und Einbauwinkel** sind am 22.12. an 22 Runden auf der Acht gemessen ([`../PC/Pruefstand/streckenplan.py`](../PC/Pruefstand/LIESMICH.md)). Nach einem Umbau an Kamera, Lenkung oder Antrieb neu messen. `KAMERA_SCHRAEG_GRAD = 0` und die alte `TEMPO_TABELLE` ergeben die Auswertung von `alpha.7`.
+
+## Pure Pursuit (ab `3.0.0-beta.1` und K64-Firmware 3.1)
+
+Die Kamera schickt das Gleiche wie immer (nah / mitte / fern). Nur der K64 lenkt anders, wenn im Profil `PP` größer als 0 ist:
+
+1. Er rechnet aus, wo das Auto in 0,16 s (`VOR`) steht. So lange dauert es vom Bild, bis das Auto dreht. Dafür merkt er sich, wie er zuletzt gelenkt hat.
+2. Von dort sucht er auf der Spurmitte den Punkt, der `PP` mm voraus liegt.
+3. Er nimmt den Kreis, der genau dorthin führt, und stellt die Lenkung auf diesen Kreis (Lenkkurve `LENK_KURVE` in `car_config.h`, am Auto gemessen).
+
+Gerechnet wird nicht von der Hinterachse, sondern von einem Punkt 10 cm davor (`DREH`): Das Auto rutscht in den Schleifen seitlich und dreht sich um diesen Punkt. `TEMPO` rechnet die Kamera aus der `TEMPO_TABELLE` aus, wenn es im Profil fehlt. `KP`, `KD` und die Gewichte gelten mit Pure Pursuit nicht.
 
 ## Kreuzungen
 
@@ -43,6 +59,7 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 - In der IDE: weiße Quadrate = letzte Kante vor und erste Kante hinter der Lücke, in der Statuszeile „Kreuz“. Das Bit „Kreuzung“ an den K64 ist dann gesetzt (der K64 benutzt es nicht).
 - Ohne Lücke auf beiden Seiten gilt weiter alpha.3: Ein scharfer Knick in einer Randlinie heißt, die Linie endet (Kreuzung oder Seitenarm). Kanten ab der Ecke, die mit dem Stück davor auf einer Geraden liegen, zählen (`WEITER_HINTER_KNICK`); kurze nahe Stücke vor einer großen Lücke zählen nur, wenn sie zum fernen Stück passen (`LUECKE_ZEILEN`). Laut Regelwerk gibt es Kreuzungen mit 45° und 90°, durch beide geht die Spur gerade.
 - **Seitenarm nicht mitnehmen** (ab alpha.7): Kanten in der Verlängerung zählen erst ab `WEITER_AB_MM` (35 cm) hinter der Ecke. Direkt hinter der Ecke liegt der Anfang des Seitenarms; der bog den Weg zur Seite, und das Auto ist aus der rechten Schleife kommend fast abgebogen (Fahrten 22.12.). `WEITER_AB_MM = 0` ist wie bis alpha.6.
+- **Einzelne ferne Punkte zählen nicht** (ab beta.1, `FERN_MIN_PUNKTE` = 2): Kurz vor der Kreuzung enden die nahen Randlinien an den Ecken. Trifft das Suchfenster dann weit vorne einmal den Rand der Querspur, bestimmte dieser eine Punkt fast allein die Krümmung. Hinter einer Lücke von `LUECKE_ZEILEN` Suchzeilen braucht eine Randlinie deshalb mindestens 2 Punkte. 0 schaltet das ab.
 - **Knick mit Hysterese** (ab alpha.5): Ein Knick liegt oft knapp an der Grenze und kam und ging von Bild zu Bild; dann sprang der Weg. Hatte das letzte Bild auf derselben Seite höchstens `KNICK_HALTEN_MM` (15 cm) daneben einen Knick, reicht jetzt das `KNICK_HALTEN`-Fache (0,7) von `KNICK_GRAD` und `KNICK_JE_M`. `KNICK_HALTEN = 1` schaltet das ab (wie bis alpha.4). In den alten Aufnahmen: Knick-Wechsel 984 → 871, Sprünge der Zielpunkte 1179 → 1146.
 - Auf der offiziellen Strecke kommt man oft direkt aus einer engen Schleife (Innenradius ca. 20 cm) in die Kreuzung. Die Innenlinie der Schleife endet dann in einer Spitze an der Kreuzung (der „Tropfen“ in den Bildern).
 - Die Striche der Start-/Ziellinie liegen quer in der Spurmitte. Sie dürfen nicht als Randlinie zählen (zu breit, Mittelpunkt weit neben den anderen, mit Gedächtnis außerhalb der Fenster).
@@ -63,12 +80,12 @@ Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul
 | `main.py` | Kamera starten, Schleife, UART, LEDs, Aufnahme auf die SD-Karte, Zeichnen in der IDE |
 | `kamera_app.py` | alles ohne Hardware: ein Bild auswerten, mit dem K64 reden (`$S`, `$P`, `$Q`), Statuszeile, Zeichnung. Benutzen auch die PC-Tests |
 | `einstellungen.py` | alle Einstellwerte: Profile für den K64, Aufnahme, Anzeige, Auswertung |
-| `protokoll.py` | Nachrichten an den K64 bauen und seine lesen (`Schnittstelle_Kamera_K64.md`, Version 2) |
+| `protokoll.py` | Nachrichten an den K64 bauen und seine lesen (`Schnittstelle_Kamera_K64.md`, Version 2.1) |
 | `spur.py` | ein Bild auswerten: Kantenbild → Kanten → Bogen, Gedächtnis mit Bewegung, Not-Halt |
 | `kantenbild.py` | Kantenbild (Sobel) in den Suchzeilen: `sobel.mpy` oder unser Viper-Nachbau, Bit für Bit gleich |
 | `kanten.py` | Kanten suchen: Startsuche wie 1.0, mit Gedächtnis in Fenstern (Viper mit Probe) |
 | `bogen.py` | Kette je Randlinie, Knick (Kreuzung), Mittelpunkte, Kreisbogen, Weg der Spurmitte, Zielpunkte, Gründe |
-| `boden.py`, `kamera_geometrie.py` | Bildpunkt ↔ Boden in mm. `kamera_geometrie.py` wird aus `PC/Kalibrierung/kamera_auto.json` erzeugt (`PC/Kalibrierung/geometrie_erzeugen.py`), nicht von Hand ändern |
+| `boden.py`, `kamera_geometrie.py` | Bildpunkt ↔ Boden in mm, mit dem Einbauwinkel der Kamera (`KAMERA_SCHRAEG_GRAD`). `kamera_geometrie.py` wird aus `PC/Kalibrierung/kamera_auto.json` erzeugt (`PC/Kalibrierung/geometrie_erzeugen.py`), nicht von Hand ändern |
 | `viper.py` | Viper-Funktionen übersetzen, mit Ersatz in Python und Startmeldung |
 
 Teile stammen aus 1.0 und dem nie gefahrenen Entwurf 2.1 (Release `archiv-2026-12-18`), alles ist neu geprüft.

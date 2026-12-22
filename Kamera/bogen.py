@@ -236,12 +236,21 @@ def nah_an_fern(K):
 
 
 def luecke(P):
-    """Erste grosse Luecke der Rohkanten einer Randlinie: mindestens LUECKE_ZEILEN Suchzeilen ohne Kante, davor und
-    dahinter Kanten. -> Index der ersten Kante dahinter oder -1."""
+    """Erste grosse Luecke einer Randlinie (Rohkanten oder Kette): mindestens LUECKE_ZEILEN Suchzeilen ohne Kante, davor
+    und dahinter Kanten. -> Index der ersten Kante dahinter oder -1."""
     for j in range(1, len(P)):
         if P[j][2] - P[j - 1][2] >= E.LUECKE_ZEILEN:
             return j
     return -1
+
+
+def ferne_einzelne_weg(K):
+    """Weniger als FERN_MIN_PUNKTE Kanten hinter einer grossen Luecke der Kette zaehlen nicht (22.12.). Fall: Kurz vor
+    der Kreuzung endet die Randlinie an der Ecke, und das Suchfenster trifft weit vorne einmal den Rand der Querspur.
+    Dieser eine Punkt bestimmt sonst fast allein die Kruemmung, und die Fenster folgen dann dem krummen Weg."""
+    j = luecke(K)
+    if j > 0 and len(K) - j < E.FERN_MIN_PUNKTE:
+        del K[j:]
 
 
 def gerade_fit(Q, y0, start=None):
@@ -675,6 +684,7 @@ def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=
         if E.KNICK_HALTEN < 1.0 and knicke_vorher:
             halten = [kk[2] for kk in knicke_vorher if kk[0] == seite]
         k = knick(K, halten)
+        weiter = []
         if k >= 0:
             e.knick_kandidaten.append((seite, K[k][0], K[k][1]))
             e.knicke.append((seite, K[k][0], K[k][1]))
@@ -685,6 +695,8 @@ def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=
             else:
                 del K[k + 1:]            # hinter dem Knick gehoert die Linie zum Seitenarm der Kreuzung
         if E.LUECKE_ZEILEN > 0:
+            if not weiter:
+                ferne_einzelne_weg(K)
             nah_an_fern(K)
     e.mitten = mittelpunkte(e.links, -1) + mittelpunkte(e.rechts, 1)
     if len(e.mitten) < E.MIN_PUNKTE:
