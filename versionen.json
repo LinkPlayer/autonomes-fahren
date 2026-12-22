@@ -1,5 +1,5 @@
 {
- "hinweis": "Jede Zwischenversion, die in main kommt, bekommt hier einen Eintrag (neueste unten). Versionsnummern nach SemVer (vMAJOR.MINOR.PATCH): 2.0 vor dem ersten Fahren v2.0.0-alpha.N, nach den ersten erfolgreichen Fahrten v2.0.0-beta.N, dann v2.0.0; danach Fehlerbehebung = PATCH, neue Funktion = MINOR. Nach dem Merge in main legt .github/workflows/versionen.yml daraus Tag und Release an. VERSIONEN.md wird mit python .github/versionen.py --md erzeugt.",
+ "hinweis": "Jede Zwischenversion, die in main kommt, bekommt hier einen Eintrag (neueste unten). Versionsnummern nach SemVer (vMAJOR.MINOR.PATCH): 3.0 vor dem ersten Fahren v3.0.0-alpha.N, nach den ersten erfolgreichen Fahrten v3.0.0-beta.N, dann v3.0.0; danach Fehlerbehebung = PATCH, neue Funktion = MINOR. Nach dem Merge in main legt .github/workflows/versionen.yml daraus Tag und Release an. VERSIONEN.md wird mit python .github/versionen.py --md erzeugt.",
  "versionen": [
   {
    "version": "v0.1.0",
@@ -207,6 +207,51 @@
    "titel": "Archiv: alles vor dem Neuaufbau als 3.0 (18.12.2026)",
    "art": "archiv",
    "text": "Letzter Stand vor dem Neuaufbau des Repos als Version 3.0, alles in einem Paket: Kamera 1.0 (Zeilen-Scanner, damit ist das Auto bis hier gefahren), Kamera 2.0 (Spurmodell mit Kalman-Filter, zuletzt v2.0.0-alpha.12 auf der Kamera), Entwurf 2.1 (Spurmodell und Sobel ohne 1.0, nie auf der Kamera, Version2/entwurf_2.1_modell), K64-Firmware, Simulator, Prüfstand mit allen Testfällen und die Notizen mit allen Entscheidungen. Ab hier beginnt 3.0: Kanten, Mittelpunkte senkrecht zur Linie, Kreisbogen."
+  },
+  {
+   "version": "v3.0.0-alpha.1",
+   "commit": "44126742871cb00c5796e7c6b8b25962e8715f84",
+   "datum": "2026-12-19",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-alpha.1: Kamera-Programm und K64-Firmware 3.0 (19.12.2026)",
+   "art": "vorab",
+   "text": "Neuanfang nach Dylans Weg: Kantenbild mit Sobel in 30 Suchzeilen, Kanten, je Kante ein Mittelpunkt 255 mm senkrecht zur Linie, ein Kreisbogen durch die Mittelpunkte, Zielpunkte 26/39/60 cm, Gedächtnis mit Bewegung, Not-Halt, Kreuzung am Knick. Dazu main.py und kamera_app.py mit Profilen für den K64 und die K64-Firmware 3.0 (Protokoll Version 2: Krümmung in $L, Werte von der Kamera mit $P/$Q, Kurventempo, DIP4 = Potis, MESSFAHRT). Am PC an allen Aufnahmen, in der Simulation und unter MicroPython geprüft. Auf der Kamera 30 ms pro Bild (erster Lenktest 20.12.)."
+  },
+  {
+   "version": "v3.0.0-alpha.2",
+   "commit": "0be4f6756c7911cdd7393950e327911e2144b404",
+   "datum": "2026-12-20",
+   "pr": "PR #21",
+   "titel": "3.0.0-alpha.2: weniger Rechenzeit (20.12.2026)",
+   "art": "vorab",
+   "text": "Weniger Rechenzeit, Ergebnis am PC Bild für Bild gleich: Kreisbogen mit ulab (beim Start gegen Python geprüft, sonst Python mit Meldung), Vorhersage und Merken ohne doppeltes Rechnen, Fensterbreite als Tabelle. Zeit je Stufe im Terminal und in bilder.csv. Auf der Kamera 18 statt 30 ms pro Bild (zweiter Lenktest 20.12.)."
+  },
+  {
+   "version": "v3.0.0-alpha.3",
+   "commit": "ff3f0e63a0d4c1179080200044e05b19bd782fb1",
+   "datum": "2026-12-20",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-alpha.3: gerade durch die Kreuzung (20.12.2026)",
+   "art": "vorab",
+   "text": "Nach einem Knick zählen auch Kanten hinter der Kreuzung, die mit dem Stück davor auf einer Geraden liegen; kurze nahe Stücke vor einer großen Lücke nur, wenn sie zum fernen Stück passen. Am PC in beiden Lenktests kein Kippen mehr zwischen Links- und Rechtskurve, in den alten Aufnahmen weniger ungültig und weniger Sprünge."
+  },
+  {
+   "version": "v3.0.0-alpha.4",
+   "commit": "57625b91490ac712c44da69d4bbe3f7fb63f6d3f",
+   "datum": "2026-12-20",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-alpha.4: Kreuzung an der Lücke (20.12.2026)",
+   "art": "vorab",
+   "text": "Kreuzung an der Lücke erkannt (Idee Dylan): Beide Randlinien haben eine Lücke von 40-90 cm, die Gerade durch die Kanten kurz davor und dahinter gibt die Richtung. Die Kreuzung gilt noch 1 s, mitten drin zählt nur das gerade Stück dahinter. Am PC besser als alpha.3 in beiden Lenktests, den alten Aufnahmen und der Simulation."
+  },
+  {
+   "version": "v3.0.0-alpha.5",
+   "commit": "2973ebfb20f855daa5411aee06411a2e5ee12982",
+   "datum": "2026-12-22",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-alpha.5: Briefing abgearbeitet (22.12.2026)",
+   "art": "vorab",
+   "text": "Technik-Briefing vom 22.12. ohne Neubau abgearbeitet, jeder Punkt nachgemessen: Knick mit Hysterese gegen Flackern (Knick-Wechsel 984 -> 871, Sprünge 1179 -> 1146), Startsuche nach leerer Fenstersuche erst nach 3 Bildern geglaubt, wenn sie über 12 cm vom Gedächtnis abweicht (Grund 6), Meldung bei fehlendem K64-Status, robuster bei UART-Störungen und langsamer SD-Karte, zweite Statuszeile in der IDE. Lenktests und Simulation gleich oder besser, Rechenzeit gleich; in den alten Aufnahmen 12 Bilder mehr ungültig, alle am Ende einer Aufnahme oder in Lücken, die alpha.4 auch hatte."
   }
  ]
 }
