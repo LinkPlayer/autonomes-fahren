@@ -288,6 +288,15 @@
    "titel": "3.0.0-beta.2: Profile für mehr Tempo (22.12.2026)",
    "art": "vorab",
    "text": "Dylans Testreihe mit beta.1: Pure Pursuit fährt die Acht im Mittel 1,5 cm neben der Mitte (PD-Regler 4 cm), mit etwas mehr Gas 10,3 statt 12,5 s pro Runde, kein ungültiges Bild. Neu sind drei schnellere Profile (pp_250_gas_100, _120, _140; gerechnet 0,70, 0,83 und 0,95 m/s) und das nachgemessene Tempo in TEMPO_TABELLE. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.1. Am PC geprüft: Die Bilder verwischen bis 1,5 m/s nicht genug, um die Linien zu verlieren, und das nachgebaute Auto bleibt bei allen Stufen höchstens 3 cm neben der Mitte."
+  },
+  {
+   "version": "v3.0.0-beta.3",
+   "commit": "184b5d113be970115f1058a9dc4dc696ce5e648f",
+   "datum": "2026-12-22",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.3: hält von selbst an, Rechtskurven innen (22.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.2 fuhr Otto die Acht mit Gas 140 in 6,1 s pro Runde (1,0 m/s), ohne ein ungültiges Bild. Weil er sich so schnell schwer anhalten lässt, hält er in den neuen Testprofilen nach ca. 5 Runden von selbst an (HALT im Profil: erst langsam, dann Motor aus). Neu ist auch der kürzere Weg: Rechtskurven 8 cm innen (INNEN_R), gerechnet 5 % schnellere Runden; links steht die Lenkung schon am Anschlag. Die SD-Karte hält das Auto im Countdown und in der Fahrt nicht mehr auf. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.1."
   }
  ]
 }
