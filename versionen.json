@@ -297,6 +297,15 @@
    "titel": "3.0.0-beta.3: hält von selbst an, Rechtskurven innen (22.12.2026)",
    "art": "vorab",
    "text": "Mit beta.2 fuhr Otto die Acht mit Gas 140 in 6,1 s pro Runde (1,0 m/s), ohne ein ungültiges Bild. Weil er sich so schnell schwer anhalten lässt, hält er in den neuen Testprofilen nach ca. 5 Runden von selbst an (HALT im Profil: erst langsam, dann Motor aus). Neu ist auch der kürzere Weg: Rechtskurven 8 cm innen (INNEN_R), gerechnet 5 % schnellere Runden; links steht die Lenkung schon am Anschlag. Die SD-Karte hält das Auto im Countdown und in der Fahrt nicht mehr auf. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.1."
+  },
+  {
+   "version": "v3.0.0-beta.4",
+   "commit": "663c23c6b4c2abe2f494df7aa16c1674e6b1eca2",
+   "datum": "2026-12-22",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.4 und K64-Firmware 3.2: neue Lenkmitte, mehr Gas (22.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.3 fuhr Otto die Acht mit Gas 150 und Rechtskurven innen in 5,5 s pro Runde und hielt sechsmal von selbst an. Dylans Videos der Lenkung zeigen, warum links weniger Einschlag da war: Die linke Spurstange war länger als die rechte. Die neue Lenkmitte steht jetzt an einer Stelle (LENK_VERSATZ_US), Kamera und K64 rechnen beide damit. Der K64 lässt Gas bis 250 statt 150 zu, dazu gibt es die Profile gas_170_innen und gas_190_innen. Nach einem Stopp startet SW1 erst nach 1 s wieder, und mit abgelehnten Werten fährt Otto nicht los. Braucht die K64-Firmware 3.2."
   }
  ]
 }
