@@ -11,7 +11,8 @@ Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreu
 
 - [x] 3.0 fährt die „8“, auch **aus der Kurve in die Kreuzung** – 22.12. mit `v3.0.0-alpha.7`: 11 Runden je Richtung am Stück, ca. 0,5 m/s
 - [x] genauer in der Mitte – 22.12. mit `v3.0.0-beta.1` (Pure Pursuit): im Mittel 1,5 cm daneben, 10,3 s pro Runde (0,58 m/s)
-- [ ] schnellste Zeit: mehr Tempo (ab `v3.0.0-beta.2`), auf Geraden schneller, Kurven innen
+- [x] 1 m/s auf der Acht – 22.12. mit `v3.0.0-beta.2`: 6,1 s pro Runde
+- [ ] schnellste Zeit: noch mehr Tempo, auf Geraden schneller, Kurven innen (ab `v3.0.0-beta.3`)
 - [ ] beliebige offizielle Strecken, auch die engen Schleifen (innen ca. 20 cm Radius)
 - [ ] Ziellinie erkennen, vor dem Würfel halten
 - [ ] Anmeldung zum Wettbewerb (bis 31.01.2027)

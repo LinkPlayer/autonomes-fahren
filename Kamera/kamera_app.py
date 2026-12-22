@@ -8,6 +8,12 @@ Simulation) benutzen dieselbe Klasse, so wie car_app.c beim K64.
     e, senden = app.bild(buf, dt_ms)    # jedes Bild: Ergebnis (bogen.Ergebnis) und Zeilen an den K64 ($L, $P)
     app.zeichnen(img)                   # nur mit IDE
 
+Gas (ab 3.0.0-beta.3): Wie viel Gas es in Kurven und kurz vor dem Halt gibt, rechnet die Kamera aus (gasabzug), aus GAS,
+GASK und KRV im Profil. Der K64 bekommt als GASK das kleinste Gas (GAS_LANGSAM), als KRV 5000 und im Feld kruemmung von
+$L, wie weit er zwischen GAS und GASK gehen soll (0 = GAS, 5000 = GASK).
+
+Von selbst anhalten (HALT im Profil, nur Testfahrten): so viele Meter nach dem Start erst langsam, dann "ungueltig".
+
 Werte fuer den K64 ($P): aus dem Profil in einstellungen.py. Geschickt wird, sobald der K64 einen $S mit dem Feld
 "werte" schickt (Firmware ab 3.0), noch einmal nach einem Neustart des K64 (werte faellt auf 0), nie waehrend der
 Fahrt. Antwortet der K64 mit "nicht im Stand", schickt die Kamera den Wert spaeter noch einmal.
@@ -21,6 +27,7 @@ import spur
 REIHENFOLGE = ("KP", "KD", "GL", "GAS", "GASK", "KRV", "WN", "WM", "WF", "P1", "P2", "MESS",
                "PP", "TEMPO", "DREH", "VOR")
 NEU_3_1 = ("PP", "TEMPO", "DREH", "VOR")   # kennt der K64 erst ab Firmware 3.1 (Pure Pursuit)
+KRV_VOLL = 5000       # Feld kruemmung in $L: ab diesem Wert nimmt der K64 das kleinste Gas (hoechster erlaubter Wert)
 P_JE_BILD = 2         # so viele $P-Zeilen hoechstens pro Bild (UART nicht verstopfen)
 P_NOCHMAL_MS = 1000   # keine Antwort: so lange warten, dann noch einmal schicken
 W, H = 320, 240
@@ -31,9 +38,20 @@ class KameraApp:
         self.profil = profil or E.PROFIL
         self.werte = dict(E.PP_STANDARD)  # immer mitschicken, sonst behielte der K64 Pure Pursuit vom vorigen Profil
         self.werte.update(E.PROFILE[self.profil])
+        self.kamera_werte = dict(E.KAMERA_STANDARD)       # was nur die Kamera braucht, geht nicht an den K64
+        for name in self.kamera_werte:
+            if name in self.werte:
+                self.kamera_werte[name] = self.werte.pop(name)
         if "TEMPO" not in self.werte:     # Tempo bei diesem Gas, fuer das Vorausrechnen im K64
             self.werte["TEMPO"] = int(spur.Spur.tabelle(E.TEMPO_TABELLE, 1000 + self.werte["GAS"]))
+        self.gas, self.gas_kurve, self.krv = self.werte["GAS"], self.werte["GASK"], max(1, self.werte["KRV"])
+        self.werte["GASK"] = min(E.GAS_LANGSAM, self.gas)
+        self.werte["KRV"] = KRV_VOLL
+        self.halt_m = self.kamera_werte["HALT"]
+        self.fahrt_m = 0.0        # Weg (m) seit dem Start dieser Fahrt
+        self.halt = 0             # 0 = faehrt normal, 1 = langsam vor dem Halt, 2 = Halt (ungueltig, der K64 stoppt)
         self.spur = spur.Spur()
+        self.spur.innen_l, self.spur.innen_r = float(self.kamera_werte["INNEN_L"]), float(self.kamera_werte["INNEN_R"])
         self.uhr = 0.0            # ms seit dem Start (Summe der dt)
         self.seq = 0
         self.k64 = None           # letzter $S als dict (protokoll.lies_S)
@@ -126,6 +144,37 @@ class KameraApp:
             return "Werte %d/%d, abgelehnt: %s" % (n_ok, len(self.werte), " ".join(schlecht))
         return "Werte %d/%d" % (n_ok, len(self.werte))
 
+    # ------------------------------------------------------------------ Gas, Halt
+    def gasabzug(self, kr):
+        """Wert fuers Feld kruemmung in $L: wie viel weniger Gas als GAS (0 = keins weg, KRV_VOLL = nur GAS_LANGSAM).
+        kr: Kruemmung der Spur (1/km). In Kurven GASK ab KRV, dazwischen linear, wie es bis beta.2 der K64 rechnete."""
+        spanne = self.gas - self.werte["GASK"]
+        if spanne <= 0:
+            return 0
+        if self.halt:
+            return KRV_VOLL
+        weg = max(0, self.gas - self.gas_kurve) * min(1.0, abs(kr) / self.krv)
+        return min(KRV_VOLL, int(KRV_VOLL * weg / spanne + 0.5))
+
+    def halt_pruefen(self, e):
+        """Testfahrt (HALT im Profil): HALT Meter nach dem Start anhalten, die letzten HALT_LANGSAM_M langsam. Der Weg
+        kommt aus dem Gas-Puls, stimmt also nur ungefaehr. Steht das Auto wieder, zaehlt es von vorn."""
+        if not self.k64_frisch():
+            return                        # Status fehlt gerade: so weitermachen
+        if self.k64["modus"] != 0 or self.k64["zustand"] != P.FAEHRT:
+            self.fahrt_m, self.halt = 0.0, 0
+            return
+        self.fahrt_m += self.spur.ds / 1000.0
+        if not self.halt_m:
+            return
+        halt = 2 if self.fahrt_m >= self.halt_m else 1 if self.fahrt_m >= self.halt_m - E.HALT_LANGSAM_M else 0
+        if halt == 2 and self.halt != 2:
+            self.meldungen.append("Testfahrt zu Ende: Halt nach %.1f m (HALT im Profil)" % self.fahrt_m)
+        self.halt = halt
+        if halt == 2:
+            e.gueltig = False
+            e.grund = 7
+
     # ------------------------------------------------------------------ Bild
     def bild(self, buf, dt_ms):
         """Ein Graubild (320 x 240, bytes) auswerten. -> (bogen.Ergebnis, Zeilen an den K64)."""
@@ -144,11 +193,12 @@ class KameraApp:
         self.k64_war_frisch = frisch
         e = self.spur.bild(buf, dt_ms, servo, esc)
         self.e = e
+        self.halt_pruefen(e)
         L, R = self.spur.links, self.spur.rechts
         beide = sum(1 for i in range(len(L)) if L[i] >= 0 and R[i] >= 0)
         self.qualitaet = beide * 100 // max(1, len(L))
         flags = (P.GUELTIG if e.gueltig else 0) | (P.KREUZUNG if (e.kreuz_gerade or e.knicke) else 0)
-        kr = int(round(e.kruemmung * 1000.0)) if e.gueltig else 0
+        kr = self.gasabzug(e.kruemmung * 1000.0) if e.gueltig else 0
         self.letzte = P.nachricht_L(self.seq, flags, e.werte[0], e.werte[1], e.werte[2], self.qualitaet,
                                     kr if self.k64_neu else None)
         self.seq = (self.seq + 1) & 255

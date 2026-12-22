@@ -6,6 +6,8 @@ Stand: 22.12.2026 · Version 2.1. Gilt für das Kamera-Programm 3.0 (`Kamera/`),
 
 **Neu in Version 2.1 (22.12.2026, K64-Firmware 3.1):** vier Einstellwerte mehr in `$P` (`PP`, `DREH`, `VOR`, `TEMPO`) für den zweiten Lenkregler Pure Pursuit. Das Format der Zeilen bleibt gleich. Firmware 3.0 antwortet auf die neuen Namen mit Status 3 (unbekannt) und fährt mit dem PD-Regler weiter. Neu festgelegt ist auch, in welchem Abstand `nah`, `mitte` und `fern` der Kamera 3.0 gemessen sind, denn Pure Pursuit rechnet damit.
 
+**Kamera ab `3.0.0-beta.3` (22.12.2026), Format und K64 unverändert:** Das Gas in Kurven rechnet jetzt die Kamera aus. Sie schickt dem K64 als `GASK` das kleinste Gas (`GAS_LANGSAM`, 62) und als `KRV` 5000. Im Feld `kruemmung` steht dann nicht mehr die Krümmung der Spur, sondern wie weit der K64 zwischen `GAS` (0) und `GASK` (5000) gehen soll. So kann die Kamera in der Fahrt langsamer machen, auch zum Anhalten (`HALT` im Profil). Schneller als `GAS` geht nie. `GAS`, `GASK` und `KRV` im Profil (`einstellungen.py`) bedeuten dasselbe wie vorher. `nah`, `mitte` und `fern` liegen mit `INNEN_L` / `INNEN_R` in Kurven neben der Spurmitte.
+
 ## Verkabelung
 
 | Kamera (OpenMV Cam RT1062) | K64-Board, Stecker J12 | |
@@ -36,7 +38,7 @@ $L,<seq>,<flags>,<nah>,<mitte>,<fern>,<qualitaet>[,<kruemmung>]*<CS>\n
 | `nah`, `mitte`, `fern` | −2000..2000 | Versatz der **Streckenmitte** in drei Bildzeilen, in **Promille der halben Spurbreite**. **+ = Mitte liegt rechts** vom Auto. 1000 = Fahrzeugmitte steht genau über dem Rand. Bezug ist die Breite, die die Spur in dieser Zeile auf einer **Geraden** hat. Die Kamera lernt sie auf geraden Stücken, vorher nimmt sie die gemessene Breite. |
 | (Kamera 3.0) | | Bei 3.0 sind `nah`, `mitte`, `fern` drei Punkte der Spurmitte im Abstand **260 / 390 / 600 mm von der Hinterachse** (Luftlinie, `ZIEL_MM`), Querlage in Promille von **255 mm** (`HALB_MM`). Dieselben Zahlen stehen im K64 in `car_config.h` (`KAM_ZIEL_MM`, `KAM_HALB_MM`). **Immer nur zusammen ändern.** |
 | `qualitaet` | 0..100 | Anteil der Bildzeilen, in denen beide Ränder gefunden wurden (3.0: Anteil der Suchzeilen mit beiden Kanten) |
-| `kruemmung` | −5000..5000 | **neu (Version 2), darf fehlen.** Krümmung der Spur voraus in **1/km** (= 1000 / Radius in m), **+ = Rechtskurve**, 0 = gerade. 2222 = Radius 0,45 m. Der K64 nimmt danach weniger Gas (siehe `$P`, `GAS`/`GASK`/`KRV`). Fehlt das Feld, gilt 0. |
+| `kruemmung` | −5000..5000 | **neu (Version 2), darf fehlen.** Krümmung der Spur voraus in **1/km** (= 1000 / Radius in m), **+ = Rechtskurve**, 0 = gerade. 2222 = Radius 0,45 m. Der K64 benutzt das Feld nur fürs Gas (siehe `$P`, `GAS`/`GASK`/`KRV`). Kamera ab `3.0.0-beta.3`: 0 = Gas `GAS` … 5000 = Gas `GASK`, von der Kamera ausgerechnet. Fehlt das Feld, gilt 0. |
 
 Kreuzung (Bit 1), **Kamera 3.0** (ab `3.0.0-alpha.4`, 20.12.): Das Bit ist gesetzt, wenn die Kamera in diesem Bild gerade durch eine Kreuzung fährt oder eine Ecke (Knick) in einer Randlinie sieht. Kreuzung heißt: Beide Randlinien haben im gleichen Abstand eine Lücke, so lang wie eine Kreuzung, oder die Kamera hat vor höchstens 1 s eine gesehen und sieht nah keine Kante mehr (mitten drin). Sie fährt dann selbst gerade durch (Gerade durch die Kanten vor und hinter der Lücke, Werte `KREUZUNG_...` in `einstellungen.py`). Der K64 benutzt das Bit nicht. Das Format bleibt gleich.
 

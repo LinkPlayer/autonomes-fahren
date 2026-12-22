@@ -24,7 +24,7 @@ Protokoll: Kamera/Schnittstelle_Kamera_K64.md (Version 2.1).
 """
 import time
 
-VERSION = "3.0.0-beta.2"
+VERSION = "3.0.0-beta.3"
 FEHLER = None
 try:
     import einstellungen as E
@@ -66,18 +66,32 @@ def nachricht_ungueltig(seq):
 
 
 # ---------------------------------------------------------------- Log auf der SD-Karte
-def sd_log(text):
-    """Eine Zeile an kamera_log.txt auf der Karte anhaengen (Zeit seit dem Einschalten) und ausgeben."""
+LOG_WARTET = []        # Zeilen aus Countdown und Fahrt, noch nicht auf der Karte
+
+
+def sd_log(text, sofort=True):
+    """Eine Zeile an kamera_log.txt auf der Karte anhaengen (Zeit seit dem Einschalten) und ausgeben. sofort=False: nur
+    merken. Die Datei zu oeffnen dauert bis 100 ms: im Countdown brach der K64 deshalb einmal ab (22.12., "Kamera
+    fehlt"), und in der Fahrt faehrt das Auto so lange ohne neue Werte. log_schreiben() holt es im Stand nach."""
     zeile = "%8.1f s  %s" % (time.ticks_ms() / 1000.0, text)
     print(zeile)
     if not _e("AUFNAHME_LOG", True):
         return
+    LOG_WARTET.append(zeile)
+    if sofort or len(LOG_WARTET) >= 100:
+        log_schreiben()
+
+
+def log_schreiben():
+    """Gemerkte Zeilen auf die Karte schreiben."""
     try:
         f = open(SD + "/kamera_log.txt", "a")
-        f.write(zeile + "\n")
+        for zeile in LOG_WARTET:
+            f.write(zeile + "\n")
         f.close()
     except Exception:
         pass
+    LOG_WARTET[:] = []
 
 
 def melden(text, fehler=None):
@@ -107,14 +121,17 @@ def aufnahme_noetig(art, k64, gueltig):
 
 
 def _leer_loeschen(ordner):
-    """Ordner einer frueheren Aufnahme ohne Bilder entfernen."""
+    """Ordner einer frueheren Aufnahme ohne Bilder entfernen (mit den vorab angelegten leeren Unterordnern)."""
     import os
     try:
         namen = os.listdir(ordner)
-        if "b00000.jpg" in namen or "t000" in namen:
+        if "b00000.jpg" in namen or ("t000" in namen and os.listdir(ordner + "/t000")):
             return
         for name in namen:
-            os.remove(ordner + "/" + name)
+            if len(name) == 4 and name[0] == "t":
+                os.rmdir(ordner + "/" + name)
+            else:
+                os.remove(ordner + "/" + name)
         os.rmdir(ordner)
     except OSError:
         pass
@@ -156,16 +173,28 @@ class Aufnahme:
         self.max_ms = 0
         self.summe_ms = 0
         self.n_log = 0
+        self.ordner_da = 0        # so viele Unterordner sind angelegt
+        self.vorbereiten()
+
+    def vorbereiten(self):
+        """Unterordner fuer die naechsten Bilder vorab anlegen (im Stand): in der Fahrt kostet jeder ca. 40 ms."""
+        import os
+        soll = self.n // _e("AUFNAHME_ORDNER_BILDER", 250) + _e("AUFNAHME_ORDNER_VORAB", 8)
+        while self.ordner_da < soll:
+            os.mkdir(self.ordner + "/t%03d" % self.ordner_da)
+            self.ordner_da += 1
 
     def bild(self, img, jetzt, bild_nr, app, e, dauer_ms, stufen=(0, 0, 0)):
         t_a = time.ticks_ms()
         if self.t0 is None:
             self.t0 = jetzt
             self.t_sichern = jetzt
-        teil = self.ordner + "/t%03d" % (self.n // _e("AUFNAHME_ORDNER_BILDER", 250))
-        if self.n % _e("AUFNAHME_ORDNER_BILDER", 250) == 0:
+        k = self.n // _e("AUFNAHME_ORDNER_BILDER", 250)
+        teil = self.ordner + "/t%03d" % k
+        if k >= self.ordner_da:           # sehr lange Fahrt: die vorab angelegten Ordner sind voll
             import os
             os.mkdir(teil)
+            self.ordner_da = k + 1
         img.save(teil + "/b%05d.jpg" % self.n, quality=_e("AUFNAHME_QUALITAET", 90))
         z = app.letzte.strip()
         flags = int(z.split(",")[2]) if z.startswith("$L") else 0
@@ -231,6 +260,7 @@ def aufnahme_starten(app):
     if app is not None:
         meta["profil"] = app.profil
         meta["werte"] = app.werte
+        meta["kamera_werte"] = app.kamera_werte
         meta["einstellungen"] = {k: getattr(E, k) for k in dir(E)
                                  if k.isupper() and isinstance(getattr(E, k), (int, float, str))}
     try:
@@ -332,6 +362,10 @@ def run():
                 len(app.spur.zeilen)))
             print("Werte fuer den K64:", ", ".join("%s %d" % (k, app.werte[k]) for k in kamera_app.REIHENFOLGE
                                                    if k in app.werte))
+            print("Werte nur fuer die Kamera:", ", ".join("%s %d" % (k, app.kamera_werte[k])
+                                                          for k in sorted(app.kamera_werte)))
+            if app.halt_m:
+                print("ACHTUNG, nur fuer Testfahrten: haelt %d m nach dem Start von selbst an (HALT im Profil)" % app.halt_m)
         except Exception as e:
             app = None
             _blau_blinken(led_blau, 5)
@@ -409,10 +443,13 @@ def run():
         gueltig = e is not None and e.gueltig
         bilder += 1
         bild_nr += 1
+        steht = app is None or app.k64 is None or app.k64["zustand"] not in (2, 3)    # weder Countdown noch Fahrt
         if app is not None:
             for m in app.meldungen:
-                sd_log(m)
+                sd_log(m, steht)
             app.meldungen = []
+        if steht and LOG_WARTET:
+            log_schreiben()
 
         if led_gruen and led_rot:
             if gueltig:
@@ -440,7 +477,7 @@ def run():
                 aufn_aktiv = False
             try:
                 if aufn_aktiv and not war_aktiv:
-                    sd_log("Aufnahme laeuft (ab Bild %d)" % aufn.n)
+                    sd_log("Aufnahme laeuft (ab Bild %d)" % aufn.n, steht)
                 if aufn_aktiv and bild_nr % _e("AUFNAHME_JEDES", 2) == 0:
                     t_s = time.ticks_ms()
                     aufn.bild(img, jetzt, bild_nr, app, e, dauer_us // 1000, stufen)
@@ -460,9 +497,10 @@ def run():
                             aufn_aktiv = False
                         else:
                             sd_log("Speichern von Bild %d dauerte %d ms (%d. Stau), Aufnahme laeuft weiter"
-                                   % (aufn.n - 1, d, staus))
+                                   % (aufn.n - 1, d, staus), steht)
                 if aufn is not None and war_aktiv and not aufn_aktiv:
                     aufn.sichern(jetzt)
+                    aufn.vorbereiten()
                     sd_log("Aufnahme pausiert, %d Bilder in %s" % (aufn.n, aufn.ordner))
                 if aufn is not None and aufn.mb >= _e("AUFNAHME_MAX_MB", 3000):
                     aufn.sichern(jetzt)
@@ -473,7 +511,7 @@ def run():
                 if aufn is not None and aufn_aktiv and time.ticks_diff(jetzt, t_aufn_log) >= 10000:
                     sd_log("%d Bilder gespeichert, %.1f Bilder/s, Speichern max %d ms, Mittel %d ms" % (
                         aufn.n, bilder_log * 1000 / time.ticks_diff(jetzt, t_aufn_log), aufn.max_ms,
-                        aufn.summe_ms // max(1, aufn.n_log)))
+                        aufn.summe_ms // max(1, aufn.n_log)), steht)
                     aufn.max_ms = aufn.summe_ms = aufn.n_log = 0
                     t_aufn_log = jetzt
                     bilder_log = 0

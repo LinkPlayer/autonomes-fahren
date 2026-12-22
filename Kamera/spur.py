@@ -77,6 +77,9 @@ class Spur:
         self.knicke_vorher = []   # Knicke des letzten Bildes (Hysterese in bogen.knick)
         self.start_zweifel = 0    # so viele Bilder hintereinander wich die Startsuche vom Gedaechtnis ab
         self.start_abgelehnt = False   # in diesem Bild: Startsuche wich ab, Werte aus dem Gedaechtnis
+        self.innen_l = self.innen_r = 0.0   # so weit (mm) in Links- / Rechtskurven innen fahren (Profil, kamera_app)
+        self.innen_mm = 0.0       # gerade so weit neben der Spurmitte zielen (+ = rechts)
+        self.ds = 0.0             # Weg (mm) seit dem letzten Bild, aus dem Gas-Puls
 
     # ------------------------------------------------------------------ Bewegung
     def bewegen(self, ds, kappa):
@@ -162,6 +165,19 @@ class Spur:
                 break             # Ende des Bogens (nahe Abstaende fehlen, wenn das Auto neben der Mitte steht)
         self.pfad = pfad if len(pfad) >= 3 else None
         self.kruemmung = e.kruemmung
+
+    def innen(self, e, ds):
+        """Kurven innen fahren (ab 3.0.0-beta.3, INNEN_L / INNEN_R im Profil): In Kurven zielt das Auto neben die
+        Spurmitte, zur Innenseite. Voll ab der Kruemmung INNEN_KR (1/m), davor anteilig, und nie schneller hinueber als
+        INNEN_JE_M mm je Meter Fahrt, damit die Lenkung nicht zuckt. Das Gedaechtnis behaelt die Spurmitte."""
+        if not (self.innen_l or self.innen_r):
+            return
+        k = max(-1.0, min(1.0, e.kruemmung / E.INNEN_KR))
+        d = k * (self.innen_r if k > 0.0 else self.innen_l) - self.innen_mm
+        g = E.INNEN_JE_M * ds / 1000.0
+        self.innen_mm += max(-g, min(g, d))
+        if self.innen_mm:
+            bogen.ziele_schieben(e, self.innen_mm)
 
     def ziele_aus_pfad(self, e):
         """Zielpunkte aus dem gemerkten Weg (Schnitt mit den Kreisen um die Hinterachse)."""
@@ -252,7 +268,7 @@ class Spur:
         z = self.zeiten
         t0 = _us()
         self.uhr += dt_ms
-        ds = self.tempo_aus_gas(esc_us) * dt_ms / 1000.0
+        ds = self.ds = self.tempo_aus_gas(esc_us) * dt_ms / 1000.0
         self.bewegen(ds, self.kappa_aus_servo(servo_us))
         t1 = _us()
         self.karte = kantenbild.rechnen(buf, W, H, self.band, E.SOBEL_SCHWELLE)
@@ -294,6 +310,7 @@ class Spur:
             self.merken(e)
             self.weg_ohne = 0.0
             self.zeit_ohne = 0.0
+            self.innen(e, ds)
             z[2] += _diff(_us(), t3)
             return e
         # nichts Brauchbares gesehen: aus dem Gedaechtnis, bis NOTHALT_MM bzw. GEDAECHTNIS_MS
@@ -305,6 +322,7 @@ class Spur:
                 e.gedaechtnis = True
                 e.weg_ohne_mm = self.weg_ohne
                 e.kruemmung = self.kruemmung
+                self.innen(e, 0.0)
                 z[2] += _diff(_us(), t3)
                 return e
             self.pfad = None
