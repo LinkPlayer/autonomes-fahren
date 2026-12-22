@@ -1,6 +1,6 @@
 # Regelwerk NXP Cup 2026/27 (kurz)
 
-Quelle: [NXP-CUP-RULEBOOK-2027.pdf](https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027.pdf), Version 1.0, gelesen am 30.11.2026, Kreuzungen am 18.12.2026 noch einmal geprüft. Im Zweifel gilt das Original.
+Quelle: [NXP-CUP-RULEBOOK-2027.pdf](https://www.nxp.com/docs/en/supporting-information/NXP-CUP-RULEBOOK-2027.pdf), Version 1.0, gelesen am 30.11.2026, Kreuzungen am 18.12.2026 und Punkte am 22.12.2026 noch einmal geprüft. Im Zweifel gilt das Original.
 
 ## Anmeldung
 
@@ -27,7 +27,13 @@ NXP Cup EMEA, Rennen 2027. **Anmeldung vom 01.10.2026 bis 31.01.2027.**
 
 - 1 Runde pro Versuch, 3 Versuche. Gewertet wird der **erste** gültige.
 - Losfahren innerhalb von 30 s nach „Ready“ (sonst +2 s), im Ziel innerhalb von 120 s.
-- 2 Minuten Vorbereitung, ohne Computer.
+- 2 Minuten Vorbereitung, auch zwischen den Versuchen, **ohne Computer**. Erlaubt sind Schalter und Drehregler am Auto, der Winkel der Kamera, Akku wechseln und Räder putzen.
+
+## Punkte
+
+- Nach dem Platz im Zeitrennen: 650, 550, 450, 400, 350, 300, 250, 200, 150, 100, ab Platz 11 keine. Bei Gleichstand zählt die schnellere Zeit.
+- Der Würfel bringt 150 Punkte dazu. Platz 2 mit Würfel (700) ist also mehr wert als Platz 1 ohne (650).
+- Weil der **erste** gültige Versuch zählt: zuerst schnell versuchen und, wenn das scheitert, danach sicher. Das Tempo muss man dafür am Auto umstellen können.
 
 ## Ungültig
 

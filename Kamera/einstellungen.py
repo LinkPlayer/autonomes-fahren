@@ -17,7 +17,7 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #         0 = PD-Regler (KP, KD, WN, WM, WF). Mit PP > 0 gelten diese fuenf Werte nicht.
 #   DREH, VOR   nur fuer Pure Pursuit: Drehpunkt (mm vor der Hinterachse), Zeit vom Bild, bis das Auto dreht (ms)
 #   TEMPO nur fuer Pure Pursuit: Tempo bei GAS in mm/s. Nicht angegeben: aus TEMPO_TABELLE (unten)
-PROFIL = "kp_160"      # Testreihe ab 22.12. abends: erst kp_160 (Vergleich), dann pp_250, dann pp_250_gas_80
+PROFIL = "pp_250_gas_100"   # Testreihe ab 3.0.0-beta.2: erst pp_250_gas_100, dann _120, dann _140
 PP_STANDARD = {"PP": 0, "DREH": 100, "VOR": 160}     # gilt, wenn das Profil nichts anderes sagt
 PROFILE = {
     # wie zuletzt mit 1.0 gefahren (08.-18.12.): Kp 1,3 (am ruhigsten), Gas 1070 us, kein Kurventempo
@@ -38,6 +38,13 @@ PROFILE = {
                "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000},
     "pp_250_gas_80": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 80, "GASK": 80, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000},
+    # schneller (3.0.0-beta.2): jede Stufe erst, wenn die davor sauber lief. Mehr als 150 laesst der K64 nicht zu
+    "pp_250_gas_100": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 100, "GASK": 100, "KRV": 2000,
+                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000},
+    "pp_250_gas_120": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 120, "GASK": 120, "KRV": 2000,
+                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000},
+    "pp_250_gas_140": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 140, "GASK": 140, "KRV": 2000,
+                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000},
 }
 
 # --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
@@ -140,13 +147,14 @@ START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Ged
 
 # --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
 # Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis).
-# TEMPO_TABELLE: neu gemessen 22.12. an 22 Runden (Aufnahme auto_017, PC/Pruefstand/streckenplan.py): 1070 us = 0,54 m/s.
-# Bis alpha.7 standen hier 0,2 m/s, das war ein Messfehler vom 19.12. (auch die alten Aufnahmen fahren ca. 0,5 m/s).
-# 1063 und 1103 us: aus den Aufnahmen vom 18.12. im Verhaeltnis zu 1070, ungenau; nach schnelleren Fahrten neu messen.
-# LENK_TABELLE und SERVO_VERZUG_MS (19.12.) hat die Messung vom 22.12. bestaetigt, nur voll links lenkt das Auto schwaecher
-# (1740 us: ca. -2,05 statt -2,50). Damit wird es am PC weder besser noch schlechter, deshalb bleibt die Tabelle vorerst.
+# TEMPO_TABELLE: gemessen 22.12. auf der Acht (PC/Pruefstand/streckenplan.py), im Mittel ueber eine Runde: 1070 us =
+# 0,52 m/s (31 Runden), 1080 us = 0,585 m/s (9 Runden). 1063 us aus den Aufnahmen vom 18.12., ungenau. Der letzte Punkt
+# ist nur verlaengert: nach den schnelleren Fahrten hier das gemessene Tempo eintragen.
+# LENK_TABELLE und SERVO_VERZUG_MS (19.12.) hat die Messung vom 22.12. bestaetigt, nur voll links lenkt das Auto etwas
+# schwaecher (1740 us: ca. -2,28 statt -2,50). Fuer das Gedaechtnis macht das keinen Unterschied, deshalb bleibt es so.
 # Nach Umbauten an Lenkung oder Antrieb neu messen.
-TEMPO_TABELLE = ((1000, 0.0), (1035, 0.0), (1063, 450.0), (1070, 540.0), (1103, 700.0))   # Gas-Puls (us) -> Tempo (mm/s)
+TEMPO_TABELLE = ((1000, 0.0), (1035, 0.0), (1063, 450.0), (1070, 520.0), (1080, 585.0),
+                 (1140, 975.0))           # Gas-Puls (us) -> Tempo (mm/s)
 LENK_TABELLE = ((980, 3.21), (1111, 1.78), (1201, 1.03), (1269, 0.56), (1320, 0.17), (1355, 0.05), (1440, 0.0),
                 (1505, -0.59), (1596, -1.41), (1740, -2.50))           # Servo-Puls (us) -> Kruemmung (1/m, + rechts)
 SERVO_VERZUG_MS = 80  # die Drehung folgt dem Servo-Wert im $S-Status ca. so viel spaeter

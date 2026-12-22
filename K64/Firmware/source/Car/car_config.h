@@ -148,7 +148,8 @@
 #define PP_GAS_STEHT_US        35
 /* Lenkkurve: Servo-Puls (us) -> Kruemmung der Bahn in 1/km (= 1000 / Radius in m), + = rechts.
    Puls steigend, Kruemmung fallend. Gemessen 22.12. bis 1060 us rechts und ca. 1730 us links, das rechte Ende
-   ist verlaengert. Voll links reicht nur fuer ca. 0,49 m Radius. Nach Umbauten an der Lenkung neu messen
+   ist verlaengert. Voll links (1740) am 22.12. abends genauer gemessen: -2280 (0,44 m Radius) statt -2050. Der
+   Unterschied ist klein, beim naechsten Flashen eintragen. Nach Umbauten an der Lenkung neu messen
    (PC/Pruefstand/streckenplan.py). */
 #define LENK_KURVE                                                                             \
     {                                                                                          \
