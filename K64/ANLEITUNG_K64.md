@@ -143,6 +143,7 @@ Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht m
    - Dann beginnt der Schwenk immer links: links – Mitte – rechts – Mitte, je 1,5 s.
    - Die Räder müssen zuerst nach **links** gehen. Sonst `SERVO_LEFT_US` und `SERVO_RIGHT_US` tauschen und neu flashen.
    - An den Enden darf nichts brummen. Danach DIP4 wieder aus. Zum Hinhören müssen die Vorderräder frei hängen: Auf dem Boden reiben die Reifen, dann kann der Servo bei vollem Einschlag auch ohne Anschlag leise surren.
+   - **Geht die Lenkung leicht?** In der Mitte müssen die Räder gleich stehen, egal ob sie von links oder von rechts kommen (Otto am 22.12.: 1–2° Unterschied, das ist normal). Stehen sie deutlich verschieden oder surrt der Servo auch in der Mitte, hängt die Lenkung: Mutter vorne am Lenkschieber zu fest (sie sitzt mit einem Kunststoff-Gleitring zusammen) oder ein Kabel im Weg. Fehlt diese Mutter, hat die Lenkung zu viel Spiel (so bis 22.12.).
    - **Nur mit kalibrierten Werten.** Ungeprüfte Grenzen fahren den Servo gegen den Anschlag, z. B. der alte Stand 1220/1820.
 7. **Spurstangen (22.12.):** Fährt das Auto nicht in der Mitte der Servo-Grenzen geradeaus, fehlt auf einer Seite Einschlag. Bei Otto war die linke Spurstange 2–3 mm länger als die rechte: geradeaus bei ca. 1400 statt 1360 µs, links nur 45 cm Radius, rechts 37 cm.
    - Akku ab. Nur die beiden hinteren Stangen (Achsschenkel zur Lenkung), nicht die kurzen davor (die sind für den Sturz).
