@@ -150,7 +150,7 @@ def weiter_hinter_knick(K, k, P):
 
     An der Einfahrt in die Kreuzung sieht die Kamera nur ein kurzes Stueck Rand (K[:k]), dann die Ecke (K[k]) und
     hinter der Kreuzung den Rand der Spur, die geradeaus weitergeht. Durch eine Kreuzung geht die Spur gerade.
-    Gesucht sind deshalb alle Kanten P ab der Zeile der Ecke, die zusammen mit dem nahen Stueck auf einer Geraden
+    Gesucht sind deshalb alle Kanten P mindestens WEITER_AB_MM hinter der Ecke, die zusammen mit dem nahen Stueck auf einer Geraden
     liegen: Gerade x = a + b*y durch nahes Stueck und Kanten, Kanten weiter als WEITER_TOLERANZ_MM
     (+ WEITER_TOLERANZ_JE_M je m) fliegen raus, bis zu 3 Runden. Das kurze nahe Stueck allein gibt die Richtung
     zu ungenau an, die fernen Kanten bestimmen sie mit. Das nahe Stueck muss auch auf der Geraden liegen.
@@ -158,7 +158,8 @@ def weiter_hinter_knick(K, k, P):
     if k < 2:
         return []
     zeile = K[k][2]
-    kand = [p for p in P if p[2] >= zeile]
+    y_ab = K[k][1] + E.WEITER_AB_MM            # direkt hinter der Ecke liegt der Anfang des Seitenarms (Fahrten 22.12.)
+    kand = [p for p in P if p[2] >= zeile and p[1] >= y_ab]
     if len(kand) < 2:
         return []
     y0 = K[k - 1][1]

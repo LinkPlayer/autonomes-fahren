@@ -89,6 +89,8 @@ NAH_GEWICHT_M = 0.8   # Gewicht eines Mittelpunkts: 1 / (1 + (y / NAH_GEWICHT_M)
 WEITER_HINTER_KNICK = True    # Kreuzung: Kanten ab der Ecke mitnehmen, die mit dem Stueck davor auf einer Geraden liegen ...
 WEITER_TOLERANZ_MM = 40.0     # ... hoechstens so weit (quer, mm) neben der Geraden, plus WEITER_TOLERANZ_JE_M je m weiter
 WEITER_TOLERANZ_JE_M = 60.0   # (20.12.: 30 und 60 gleich gut, 100 nimmt zu viel Falsches mit)
+WEITER_AB_MM = 350.0          # ... und erst so weit hinter der Ecke (Kreuzung 55 cm). Direkt dahinter liegt der Anfang des
+                              # Seitenarms: Der bog den Weg zur Seite (Fahrten 22.12.). 0 = wie bis alpha.6
 LUECKE_ZEILEN = 6     # Randlinie mit Luecke von so vielen Suchzeilen (mitten in der Kreuzung): kurzes nahes Stueck
                       # davor zaehlt nur, wenn es auf der Geraden des fernen liegt (WEITER_TOLERANZ_MM), 0 = aus
 # Kreuzung an der Luecke erkennen (Dylan 20.12.): beide Randlinien haben eine Luecke (mindestens LUECKE_ZEILEN
