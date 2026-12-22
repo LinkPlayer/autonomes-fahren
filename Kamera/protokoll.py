@@ -1,4 +1,4 @@
-"""Protokoll Kamera <-> K64 (Version 2.1, 22.12.2026), Seite der Kamera.
+"""Protokoll Kamera <-> K64 (Version 2.2, 22.12.2026), Seite der Kamera.
 
 Beschreibung: Kamera/Schnittstelle_Kamera_K64.md. Aenderungen nur zusammen mit dieser Datei und dem K64
 (K64/Firmware/source/Car/camproto.c), beide Seiten gleichzeitig. Geprueft mit K64/Firmware/test/kreuztest.py.

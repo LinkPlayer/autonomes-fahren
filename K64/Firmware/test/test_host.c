@@ -436,9 +436,9 @@ static void test_logic(void)
     s.in.steer_cmd = 0.0f;
     sim_run(&s, 10); /* 100 ms Rampe -> Gas ~0.08 */
     CHECK(s.out.thr > 0.05f && s.out.thr < 0.12f);
-    sim_run(&s, 200); /* nach 2 s voll */
-    CHECK(NEAR(s.out.thr, 1.0f, 1e-6));
-    CHECK(s.out.esc_us == ESC_NEUTRAL_US + ESC_FWD_SIGN * ESC_FWD_MAX_US);
+    sim_run(&s, 200); /* nach 2 s voll: Poti 1 ganz rechts = POTI_GAS_MAX_US, nicht ESC_FWD_MAX_US */
+    CHECK(NEAR(s.out.thr, logic_pot_gas(1.0f), 1e-6));
+    CHECK(s.out.esc_us == ESC_NEUTRAL_US + ESC_FWD_SIGN * POTI_GAS_MAX_US);
     CHECK(s.out.leds & 0x08u);
     /* Gas runter wirkt sofort */
     s.in.pot1 = 0.0f;
@@ -471,6 +471,7 @@ static void test_logic(void)
     sim_run(&s, 1);
     CHECK(s.L.stop == STOP_LINE_LOST && s.L.run == RUN_READY);
     s.in.line_ok = true;
+    sim_run(&s, START_SPERRE_MS / 10);
 
     /* DIP1 aus waehrend Countdown */
     s.in.sw1_pressed = true;
@@ -479,6 +480,7 @@ static void test_logic(void)
     s.in.motor_enable = false;
     sim_run(&s, 1);
     CHECK(s.L.stop == STOP_MOTOR_OFF);
+    sim_run(&s, START_SPERRE_MS / 10);
     /* Start mit DIP1 aus wird abgelehnt */
     s.in.sw1_pressed = true;
     s.in.now_ms += 10;
@@ -494,6 +496,27 @@ static void test_logic(void)
     s.in.sw2_pressed = true;
     sim_run(&s, 1);
     CHECK(s.L.stop == STOP_BUTTON);
+
+    /* Nach einem Stopp START_SPERRE_MS lang kein neuer Start (zweimal SW1 zum Anhalten, 22.12.) */
+    sim_run(&s, 10);
+    s.in.sw1_pressed = true;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_READY && s.L.stop == STOP_BUTTON && s.out.refused == STOP_NONE);
+    sim_run(&s, START_SPERRE_MS / 10 - 13);
+    s.in.sw1_pressed = true;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_READY);
+    sim_run(&s, 2);
+    s.in.sw1_pressed = true;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_COUNTDOWN);
+    s.in.sw1_pressed = true;                   /* SW1 stoppt auch im Countdown, gleich danach wieder gesperrt */
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_READY && s.L.stop == STOP_BUTTON);
+    s.in.sw1_pressed = true;
+    sim_run(&s, 1);
+    CHECK(s.L.run == RUN_READY);
+    sim_run(&s, START_SPERRE_MS / 10);
 
     /* Betriebsart wechseln waehrend der Fahrt -> Stopp */
     s.in.sw1_pressed = true;
@@ -553,10 +576,15 @@ static void test_logic(void)
     sim_run(&s, START_DELAY_MS / 10 + 200);
     CHECK(s.L.run == RUN_DRIVING);
     CHECK(s.out.servo_us == SERVO_CENTER_US);
-    CHECK(s.out.esc_us == logic_thr_to_us(logic_pot_deadzone(0.5f)));
+    CHECK(s.out.esc_us == logic_thr_to_us(logic_pot_gas(0.5f)));
+    s.in.pot1 = 1.0f;                          /* ganz rechts: nie mehr als POTI_GAS_MAX_US */
+    sim_run(&s, 200);
+    CHECK(s.out.esc_us == ESC_NEUTRAL_US + ESC_FWD_SIGN * POTI_GAS_MAX_US);
     s.in.motor_enable = false;
     sim_run(&s, 1);
     CHECK(s.L.run == RUN_READY && s.out.esc_us == ESC_NEUTRAL_US);
+    s.in.pot1 = 0.5f;
+    sim_run(&s, START_SPERRE_MS / 10);
     /* MESSFAHRT mit Lenkwert und Zeitgrenze: lenkt schon im Stand, faehrt genau mess_ms lang */
     s.in.motor_enable = true;
     s.in.mess_lenkung = -1.0f;
@@ -584,9 +612,16 @@ static void test_logic(void)
     s.in.sw1_pressed = true;
     sim_run(&s, START_DELAY_MS / 10 + 200);
     CHECK(s.L.run == RUN_DRIVING && s.out.esc_us == logic_thr_to_us(1.0f));
+    CHECK(s.out.esc_us == ESC_NEUTRAL_US + ESC_FWD_SIGN * ESC_FWD_MAX_US);
     s.in.gas_thr = 0.25f;               /* runter sofort */
     sim_run(&s, 1);
     CHECK(s.out.esc_us == logic_thr_to_us(0.25f));
+    {                                   /* hoch hoechstens ESC_RAMP_US_PER_S: 0,4 s nach dem Sprung auf Vollgas */
+        int vorher = s.out.esc_us;
+        s.in.gas_thr = 1.0f;
+        sim_run(&s, 40);
+        CHECK(abs(s.out.esc_us - vorher - (int)(0.4f * ESC_RAMP_US_PER_S)) <= 2);
+    }
     s.in.gas_direkt = false;
 }
 
@@ -904,7 +939,7 @@ static void test_app_poti_lenkung(void)
 
     CHECK(fabsf(logic_kd_factor(0.0f)) < 1e-6f && fabsf(logic_kd_factor(0.5f) - 1.0f) < 1e-6f &&
           fabsf(logic_kd_factor(1.0f) - 2.0f) < 1e-6f);
-    CHECK(logic_thr_to_us(logic_pot_deadzone(logic_gas_fest_pot())) == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
+    CHECK(logic_thr_to_us(logic_pot_gas(logic_gas_fest_pot())) == ESC_NEUTRAL_US + FAHR_GAS_FEST_US);
 
     memset(&io, 0, sizeof io);
     io.vbat = 7.3f;
@@ -1158,6 +1193,41 @@ static void test_kurventempo(void)
 #undef FAHRE_BIS
 }
 
+/* Mit dem Poti (P1 = 4, DIP4 an) nie mehr Gas als POTI_GAS_MAX_US, ausser die Kamera verlangt selbst mehr (3.2) */
+static void test_poti_gas(void)
+{
+    const int gas[3] = {90, 140, 200}, soll[3] = {POTI_GAS_MAX_US, POTI_GAS_MAX_US, 200};
+    int i;
+    for (i = 0; i < 3; i++)
+    {
+        CarApp a;
+        CarInputs io;
+        CarAppOut out;
+        uint32_t t = 0;
+        int seq = 0;
+        char body[60];
+        memset(&io, 0, sizeof io);
+        io.vbat = 7.3f;
+        io.pot1 = 1.0f;                 /* Rechtsanschlag: doppeltes Gas */
+        io.pot2 = 0.5f;
+        io.dip[0] = true;
+        io.dip[3] = true;
+        car_app_init(&a, 0, test_log_fn, NULL);
+        a.poti_lenkung = true;
+        snprintf(body, sizeof body, "P,GAS,%d", gas[i]);
+        app_zeile(&a, t, body);
+        snprintf(body, sizeof body, "P,GASK,%d", gas[i]);
+        app_zeile(&a, t, body);
+        app_zeile(&a, t, "P,P1,4");
+        send_n(&a, &t, &io, &out, &seq, t + 3500);
+        io.sw1 = true;
+        send_n(&a, &t, &io, &out, &seq, t + 50);
+        io.sw1 = false;
+        send_n(&a, &t, &io, &out, &seq, t + 4000);
+        CHECK(a.logic.run == RUN_DRIVING && out.esc_us == ESC_NEUTRAL_US + soll[i]);
+    }
+}
+
 /* ---- 3.0: MESSFAHRT ueber car_app ---------------------------------------- */
 static void test_messfahrt(void)
 {
@@ -1220,10 +1290,13 @@ static void test_lenkkurve(void)
     }
     CHECK(vorher_ok);
     /* ausserhalb: die Enden, auch bei Unsinn */
-    CHECK(NEAR(lenk_kruemmung(500.0f), lenk_kruemmung((float)SERVO_RIGHT_US), 0.1));
-    CHECK(NEAR(lenk_kruemmung(3000.0f), lenk_kruemmung((float)SERVO_LEFT_US), 0.1));
-    CHECK(NEAR(lenk_puls(99999.0f), SERVO_RIGHT_US, 0.1) && NEAR(lenk_puls(-99999.0f), SERVO_LEFT_US, 0.1));
-    CHECK(lenk_puls(NAN) >= (float)SERVO_RIGHT_US && lenk_puls(NAN) <= (float)SERVO_LEFT_US);
+    {
+        const float re = lenk_puls(99999.0f), li = lenk_puls(-99999.0f);
+        CHECK(NEAR(lenk_kruemmung(500.0f), lenk_kruemmung(re), 0.1) && NEAR(lenk_kruemmung(3000.0f), lenk_kruemmung(li), 0.1));
+        /* die Kurve reicht so weit ueber die Servo-Grenzen hinaus, dass LV sie ganz verschieben kann */
+        CHECK(re <= (float)(SERVO_RIGHT_US - LENK_VERSATZ_MAX_US) && li >= (float)(SERVO_LEFT_US + LENK_VERSATZ_MAX_US));
+        CHECK(lenk_puls(NAN) >= re && lenk_puls(NAN) <= li);
+    }
     CHECK(fabsf(lenk_kruemmung(NAN)) < 5000.0f);
 }
 
@@ -1322,6 +1395,31 @@ static void test_pure_pursuit(void)
     (void)pp_lenken(&p, off, &w);
     CHECK(p.kr_soll < -5.0f);
 
+    /* Lenkmitte verschoben (LV): gleiche Kruemmung, Puls um LV daneben; voll links bleibt voll links */
+    {
+        const float lv[3] = {-40.0f, 0.0f, 80.0f};
+        for (i = 0; i < 3; i++)
+        {
+            int k;
+            for (kr = -2000; kr <= 2000; kr += 500)
+            {
+                w.tempo_mm_s = 540.0f;
+                kreis_werte(kr, w.dreh_mm, off);
+                pp_reset(&p, 1355.0f);
+                p.versatz_us = lv[i];
+                for (k = 0; k < PP_SPEICHER; k++) /* faehrt schon die ganze Zeit auf diesem Kreis */
+                    pp_takt(&p, lenk_puls((float)kr) + lv[i]);
+                u = pp_lenken(&p, off, &w);
+                CHECK(NEAR(p.kr_soll, kr, 60.0));
+                if (lenk_puls((float)kr) + lv[i] < (float)SERVO_LEFT_US - 15.0f)
+                    CHECK(NEAR(logic_steer_to_us(u), lenk_puls(p.kr_soll) + lv[i], 1.0));
+            }
+        }
+        off[0] = off[1] = off[2] = -2000;
+        p.versatz_us = -40.0f;
+        CHECK(logic_steer_to_us(pp_lenken(&p, off, &w)) == SERVO_LEFT_US);
+    }
+
     /* Unsinnige Werte: immer eine endliche Lenkung in -1..1 */
     {
         const int16_t v[7] = {-2000, -1021, -999, 0, 999, 1021, 2000};
@@ -1387,6 +1485,27 @@ static void test_app_pp(void)
     CHECK(strstr(out.status, "$Q,DREH,100,0*") && strstr(out.status, "$Q,VOR,160,0*") &&
           strstr(out.status, "$Q,TEMPO,540,0*"));
     CHECK(car_app_par_anzahl_kamera(&a) == 4);
+    /* Lenkmitte (LV, seit 3.2): Grenzen, negative Werte */
+    CHECK(a.par[PAR_LV] == LENK_VERSATZ_US && strcmp(car_app_par_name(PAR_LV), "LV") == 0);
+    app_zeile(&a, t, "P,LV,-81");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,LV,0,1*", 10) == 0);
+    app_zeile(&a, t, "P,LV,-40");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,LV,-40,0*", 12) == 0);
+    io.dip[2] = true;                            /* LENKTEST: Spur gerade -> 40 us kleinerer Puls */
+    {
+        char body[60];
+        snprintf(body, sizeof body, "L,%d,1,0,0,0,90", seq++);
+        app_zeile(&a, t, body);
+        t += 10;
+        car_app_tick(&a, t, &io, &out);
+        CHECK(NEAR(out.servo_us, lenk_puls(0.0f) - 40.0f, 1.0));
+    }
+    io.dip[2] = false;
+    app_zeile(&a, t, "P,LV,0");
+    q = naechste_antwort(&a, &t, &io, &out);
+    CHECK(strncmp(q, "$Q,LV,0,0*", 10) == 0);
 
     /* LENKTEST (Motor aus): Spur gerade -> der Geradeaus-Puls, kein Vorausrechnen */
     io.dip[2] = true;
@@ -1460,6 +1579,7 @@ int main(void)
     test_app_poti_lenkung();
     test_kamera_werte();
     test_kurventempo();
+    test_poti_gas();
     test_messfahrt();
     test_lenkkurve();
     test_pure_pursuit();

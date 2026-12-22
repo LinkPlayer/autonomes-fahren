@@ -93,7 +93,7 @@ Zwei Regeln für eigenen Code:
 1. **Regler-Stecker von J8 abziehen**, Räder in die Luft.
 2. Im Windows-Explorer im Ordner `source` des Projekts den Ordner `Car` und die Datei `car_main.c` durch die neuen ersetzen. In der IDE Rechtsklick auf das Projekt → *Refresh*.
 3. Bauen (Hammer), erwartet: 0 Fehler. Dann *Debug* und *Resume* (F8) wie oben.
-4. Prüfen, ob die neue Version läuft: Im RTT Viewer steht beim Start `==== NXP Cup K64 Firmware 3.1 (2026-12-22) ====`.
+4. Prüfen, ob die neue Version läuft: Im RTT Viewer steht beim Start `==== NXP Cup K64 Firmware 3.2 (2026-12-22) ====`.
 5. Debug-Sitzung beenden, Board aus, Regler-Stecker wieder an J8.
 
 ## 6. Erster Test – nur das Board, nichts angesteckt
@@ -144,6 +144,12 @@ Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht m
    - Die Räder müssen zuerst nach **links** gehen. Sonst `SERVO_LEFT_US` und `SERVO_RIGHT_US` tauschen und neu flashen.
    - An den Enden darf nichts brummen. Danach DIP4 wieder aus.
    - **Nur mit kalibrierten Werten.** Ungeprüfte Grenzen fahren den Servo gegen den Anschlag, z. B. der alte Stand 1220/1820.
+7. **Spurstangen (22.12.):** Fährt das Auto nicht in der Mitte der Servo-Grenzen geradeaus, fehlt auf einer Seite Einschlag. Bei Otto war die linke Spurstange 2–3 mm länger als die rechte: geradeaus bei ca. 1400 statt 1360 µs, links nur 45 cm Radius, rechts 37 cm.
+   - Akku ab. Nur die beiden hinteren Stangen (Achsschenkel zur Lenkung), nicht die kurzen davor (die sind für den Sturz).
+   - Die Mutter in der Mitte drehen. Eine Umdrehung ändert die Länge um ca. 1 mm (M3, Links- und Rechtsgewinde) und verschiebt die Lenkung um ca. 40 µs (ca. 3°). Beide Stangen gleich weit und gegensinnig: links kürzer und rechts länger = die Räder zeigen weiter nach links. So bleibt die Vorspur gleich.
+   - Die Servo-Grenzen (980 / 1740) bleiben, denn der Anschlag sitzt innen an der Lenkung. Danach trotzdem den Schwenk-Test machen: An keinem Ende darf der Servo brummen.
+   - In `Kamera/einstellungen.py` `LENK_VERSATZ_US` eintragen (hier −40), sonst rechnen Kamera und K64 mit der alten Mitte. Genau messen: ein paar Runden aufnehmen, `PC/Pruefstand/streckenplan.py`.
+   - Kein Kabel und kein Stecker darf an die Spurstangen kommen (der Balancer-Stecker des Akkus lag am 22.12. lose darunter).
 
 Ohne RTT Viewer: im Debugger pausieren und `g_car.out.servo_us` ansehen.
 
@@ -156,10 +162,10 @@ Der Regler ist ein Flugregler: 1000 µs = aus, mehr = vorwärts (Abschnitt 1, Pu
    Der Regler meldet sich: ein Piep pro Akkuzelle, dann „Beep – Beep“. Danach ist er still und scharf.
    **Piept er immer weiter** (rhythmisch), sieht er nicht „Gas 0“. Im Log muss `ESC 1000` stehen. Steht dort `ESC 1500`, läuft noch die alte Firmware. Steht dort 1000: Stecker an J8 prüfen (Signal auf Pin 3, Masse auf Pin 1, beide nötig).
 3. **DIP1 an** → **SW1**. LED3 blinkt 1 s, danach leuchtet LED4.
-4. Poti 1 **langsam** aufdrehen. In jeder Log-Zeile steht hinter `Servo 1355` der Wert für den Fahrtregler, z. B. `ESC 1060`. Bis P1 = 0,03 steht dort 1000 (aus), danach 1060 bis 1150:
+4. Poti 1 **langsam** aufdrehen. In jeder Log-Zeile steht hinter `Servo 1355` der Wert für den Fahrtregler, z. B. `ESC 1060`. Bis P1 = 0,03 steht dort 1000 (aus), danach 1060 bis 1150 (`POTI_GAS_MAX_US`):
    - Den Abstand zu 1000, ab dem sich das Rad dreht, als `ESC_FWD_START_US` eintragen. **Ergebnis 04.12.:** Das Rad dreht schon beim kleinsten Wert 1060 (in der Luft) → 60 passt.
    - Dreht das Rad **rückwärts**: Akku ab, dann zwei der drei Motorkabel tauschen. `ESC_FWD_SIGN` bleibt `+1` (kürzere Pulse sind beim Flugregler nur „aus“).
-   - `ESC_FWD_MAX_US` (anfangs 150) begrenzt die Höchstgeschwindigkeit. Erst erhöhen, wenn alles sicher läuft.
+   - `ESC_FWD_MAX_US` (bis Firmware 3.1: 150, seit 3.2: 250) ist das meiste Gas, das die Kamera verlangen darf. Mit einem Poti geht höchstens `POTI_GAS_MAX_US` (150).
 5. **Stopp:** SW1 oder SW2 drücken, oder DIP1 aus. Der Motor geht sofort aus, das Auto rollt aus (keine Bremse).
 6. **Seit 3.0 (19.12.):** Die MESSFAHRT hört nach `MESSFAHRT_MS` (3 s, Kamera-Wert `MESS` bis 10 s) von selbst auf, Stoppgrund „Messfahrt zu Ende“. Zum Weitermachen wieder SW1. Poti 2 lenkt (Mitte = gerade, Linksanschlag = voll links, Rechtsanschlag = voll rechts), auch schon im Stand. Auf dem Boden misst man damit Tempo je Gaswert und Kurvenradius je Lenkwert (Kamera mit `AUFNAHME = 4` nimmt mit auf). Nur mit genug Platz!
 
@@ -216,10 +222,10 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 1. Auto auf die Strecke, Kamera an. K64 auf **FAHREN** (DIP2 aus, DIP3 aus). **Firmware 3.0:** Kp, Kd, Glättung, Gas, Kurventempo, Gewichte und die Poti-Belegung kommen aus dem Profil der Kamera (`Kamera/einstellungen.py`, `PROFIL`). Die Kamera schickt sie, sobald der K64 sich meldet; der K64 übernimmt sie nur im Stand und nur innerhalb seiner Grenzen (`car_config.h`) und schreibt jeden Wert ins Log (`Kamera-Wert KP = 130 …`). Ohne Kamera-Werte gilt `car_config.h`. **DIP4 aus** = genau diese Werte, Potis ohne Wirkung. **DIP4 an** = Poti 1 und 2 verstellen, was im Profil unter `P1`/`P2` steht (Standard: Poti 1 = Kp, Poti 2 = Kd), Mitte = Wert aus dem Profil. Die Räder stehen in FAHREN gerade, bis das Auto fährt (seit 04.12.).
 2. **LED2** muss dauerhaft leuchten (Linie erkannt).
 3. DIP1 an (LED3 leuchtet) → **SW1** → 1 s Countdown → LED4 an.
-4. Das Auto fährt nach dem Countdown von selbst mit dem Gas aus dem Profil los (`GAS` = 70 → `ESC 1070`, so fuhr es am 08.–22.12., ca. 0,5 m/s). **Kurventempo (3.0):** Die Kamera schickt die Krümmung voraus mit; in Kurven nimmt der K64 weniger Gas, bis `GASK` bei der Krümmung `KRV` (dazwischen gleichmäßig). Danach steigt es wieder langsam (`ESC_RAMP_PER_S`). Läuft der Motor auf dem Boden nicht an: SW2, im Profil `GAS` um 5 erhöhen, Kamera neu starten (sie schickt die Werte im Stand). Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz).
-5. **Anhalten:** SW2 drücken, DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach 0,3 s).
+4. Das Auto fährt nach dem Countdown von selbst mit dem Gas aus dem Profil los (`GAS` = 70 → `ESC 1070`, so fuhr es am 08.–22.12., ca. 0,5 m/s). **Kurventempo (3.0):** Die Kamera schickt die Krümmung voraus mit; in Kurven nimmt der K64 weniger Gas, bis `GASK` bei der Krümmung `KRV` (dazwischen gleichmäßig). Danach steigt es wieder langsam (`ESC_RAMP_US_PER_S`, 150 µs pro Sekunde). Seit der Kamera `3.0.0-beta.3` rechnet die Kamera das aus und schickt nur noch, wie viel Gas weg soll; im Log stehen deshalb immer `GASK = 62` und `KRV = 5000`, und `kr` ist der Gasabzug (0 = volles Gas, 5000 = 1062 µs). Läuft der Motor auf dem Boden nicht an: SW2, im Profil `GAS` um 5 erhöhen, Kamera neu starten (sie schickt die Werte im Stand). Nicht lange ganz unten stehen lassen: Läuft der Motor 2 s nicht an, schaltet der Regler ab (Anlaufschutz).
+5. **Anhalten:** **SW2** oder SW1 drücken (seit Firmware 3.2 startet SW1 nach einem Stopp erst nach 1 s wieder), DIP1 aus, oder das Auto hochheben (Linie weg → Stopp nach spätestens 1,3 s: bis zu 1 s Gedächtnis der Kamera, dann 0,3 s). **Von selbst:** Mit `HALT` im Profil (Kamera ab `3.0.0-beta.3`) wird das Auto nach so vielen Metern langsam und hält an; im Log steht dann `STOPP: Kamera sieht keine Linie`. Im Rennen muss `HALT` 0 sein oder fehlen.
 6. **Einstellen (3.0):**
-   - **DIP4 an**, Standard-Belegung: **Poti 1 = Kp** (Linksanschlag 0,5 × · Mitte 1 × = Wert aus dem Profil · Rechtsanschlag 2 ×), **Poti 2 = Kd** (Linksanschlag 0 · Mitte 1 × · Rechtsanschlag 2 ×). Im Profil lässt sich das umstellen (`P1`, `P2`: 1 Kp, 2 Kd, 3 Glättung, 4 Gas, 5 Gas in Kurven, 0 nichts); Gas und Glättung verstellen die Potis genauso.
+   - **DIP4 an**, Standard-Belegung: **Poti 1 = Kp** (Linksanschlag 0,5 × · Mitte 1 × = Wert aus dem Profil · Rechtsanschlag 2 ×), **Poti 2 = Kd** (Linksanschlag 0 · Mitte 1 × · Rechtsanschlag 2 ×). Im Profil lässt sich das umstellen (`P1`, `P2`: 1 Kp, 2 Kd, 3 Glättung, 4 Gas, 5 Gas in Kurven, 0 nichts); Gas und Glättung verstellen die Potis genauso, Gas aber höchstens bis 150 oder so weit, wie im Profil steht.
    - Die gerade geltenden Werte stehen im Log (`Kp=… Kd=… Glaett=… Gas=… kr=…`) und in jeder Aufnahme der Kamera: In `bilder.csv` endet die `$S`-Zeile mit Kp × 100, Kd in ms, Glättung in ms und der Zahl der Kamera-Werte (z. B. `…,130,80,0,12*4E`).
    - **Gute Werte ins Profil übernehmen** (`Kamera/einstellungen.py`), nicht mehr in `car_config.h`. Dann muss der K64 nicht neu geflasht werden. Mehrere Profile nebeneinander sind möglich, oben steht, welches gilt.
    - Pendelt das Auto: Kp etwas zurück, oder Kd etwas auf. Kd nicht zu hoch: Der D-Anteil reagiert auf jeden Sprung der Kamera-Werte und macht die Lenkung dann ruckig (Simulation 04.12.: Kd 0,32 mit Flackern 2× so ruckig wie Kd 0,08). Zuckt es ohne zu pendeln: Kd etwas zurück. Am 08.12. war Kp ≈ 1,3 am ruhigsten.
@@ -231,6 +237,7 @@ Beide Seiten arbeiten mit 3,3 V. **Masse muss verbunden sein.** J12 liefert kein
 7. **Pure Pursuit (Firmware 3.1):** ein zweiter Lenkregler. Er gilt, wenn im Profil der Kamera `PP` größer als 0 ist (z. B. Profil `pp_250`); im Log steht dann `PP=250mm` statt `Kp=… Kd=…`. Er zielt auf einen Punkt der Spurmitte, `PP` mm vor dem Auto, und stellt die Lenkung auf den Kreis dorthin. Ohne Kamera-Werte oder mit `PP` = 0 lenkt wie immer der PD-Regler.
    - Kleineres `PP` = genauer in der Mitte, aber unruhiger; größeres `PP` = ruhiger, schneidet Kurven eher. Getestet am PC: 200 bis 300. Erlaubt sind 150 bis 600.
    - `KP`, `KD` und die Gewichte haben mit Pure Pursuit keine Wirkung. Stimmt etwas nicht, liegt es an den gemessenen Werten: Lenkkurve (`LENK_KURVE` in `car_config.h`), `DREH`, `VOR`, Tempo. Nach einem Umbau an Lenkung, Reifen oder Antrieb neu messen (`PC/Pruefstand/streckenplan.py`).
+   - **Lenkmitte (`LV`, Firmware 3.2):** Verschiebt die ganze Lenkkurve um so viele µs, z. B. −40 nach dem Verstellen der Spurstangen (Abschnitt 7, Punkt 7). Der Wert steht in `Kamera/einstellungen.py` (`LENK_VERSATZ_US`).
 
 Simulation mit dieser Firmware (`test/sim_regelkreis.c`): Auf dem Oval mit Kurvenradius 0,5–0,8 m bleibt das Auto bei 1–2 m/s mit den Startwerten innerhalb von ±6 cm.
 
@@ -306,6 +313,8 @@ Farben laut Dylan (04.12.). Bleibt LED2 nach dem Einschalten lange aus (am 04.12
 | `Car/car_time.c` | 1-ms-Takt (SysTick), Watchdog | – |
 | `RTT/` | SEGGER RTT (Log über J-Link) | – |
 | `Interfaces/`, `Modules/`, `Utils/` | HE-ARC-Treiber (Takt, Pins, ADC, DIP, LEDs), unverändert bis auf `def.h` | – |
+
+**Geprüft am 22.12. (3.2):** alles übersetzt ohne Warnungen in unseren Dateien und linkt (24 KB Flash, 4 KB RAM); 511 PC-Tests bestanden; mit der alten Gas-Rampe fährt die Simulation in allen 12 Läufen genauso wie mit 3.1. Neu: mehr Gas (bis 250), Lenkmitte verschieben (`LV`), schnellere Gas-Rampe, 1 s Startsperre nach einem Stopp.
 
 **Geprüft am 22.12. (3.1):** alles übersetzt ohne Warnungen und linkt (24 KB Flash, 4 KB RAM); 442 PC-Tests bestanden; mit dem PD-Regler fährt die Simulation genauso wie mit 3.0 (alle 12 Läufe gleich).
 

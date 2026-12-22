@@ -172,6 +172,7 @@ void pp_reset(PpCtrl *p, float servo_us)
     {
         p->kr[i] = kr;
     }
+    p->versatz_us = 0.0f;
     p->pos = 0;
     p->ziel_x = 0.0f;
     p->ziel_r = 0.0f;
@@ -181,7 +182,7 @@ void pp_reset(PpCtrl *p, float servo_us)
 
 void pp_takt(PpCtrl *p, float servo_us)
 {
-    p->kr[p->pos] = lenk_kruemmung(servo_us);
+    p->kr[p->pos] = lenk_kruemmung(servo_us - p->versatz_us);
     p->pos = (p->pos + 1) % PP_SPEICHER;
 }
 
@@ -269,6 +270,6 @@ float pp_lenken(PpCtrl *p, const int16_t off[3], const PpWerte *w)
     p->ziel_r = ziel;
     /* 4. Kreis vom Drehpunkt durch diesen Punkt: Kruemmung = 2 x / r^2 (hier in 1/km), dann der Puls dazu */
     p->kr_soll = 2.0e6f * p->ziel_x / (ziel * ziel);
-    p->u = puls_zu_lenkung(lenk_puls(p->kr_soll));
+    p->u = puls_zu_lenkung(lenk_puls(p->kr_soll) + p->versatz_us); /* begrenzt auf die Servo-Grenzen */
     return p->u;
 }

@@ -11,11 +11,14 @@
 #if (ESC_FWD_MAX_US > 500)
 #error "ESC_FWD_MAX_US groesser als 500 us ist nicht erlaubt"
 #endif
+#if (POTI_GAS_MAX_US <= ESC_FWD_START_US) || (POTI_GAS_MAX_US > ESC_FWD_MAX_US)
+#error "POTI_GAS_MAX_US muss groesser als ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US sein"
+#endif
 #if (ESC_FWD_SIGN != 1) && (ESC_FWD_SIGN != -1)
 #error "ESC_FWD_SIGN muss +1 oder -1 sein"
 #endif
-#if POTI_LENKUNG && ((FAHR_GAS_FEST_US <= ESC_FWD_START_US) || (FAHR_GAS_FEST_US > ESC_FWD_MAX_US))
-#error "FAHR_GAS_FEST_US muss groesser als ESC_FWD_START_US und hoechstens ESC_FWD_MAX_US sein"
+#if POTI_LENKUNG && ((FAHR_GAS_FEST_US <= ESC_FWD_START_US) || (FAHR_GAS_FEST_US > POTI_GAS_MAX_US))
+#error "FAHR_GAS_FEST_US muss groesser als ESC_FWD_START_US und hoechstens POTI_GAS_MAX_US sein"
 #endif
 #if (SERVO_LEFT_US < SERVO_ABS_MIN_US) || (SERVO_LEFT_US > SERVO_ABS_MAX_US) || \
     (SERVO_RIGHT_US < SERVO_ABS_MIN_US) || (SERVO_RIGHT_US > SERVO_ABS_MAX_US) ||  \
@@ -161,9 +164,9 @@ float logic_kd_factor(float pot)
 
 float logic_gas_fest_pot(void)
 {
-    /* Poti-1-Stellung, die nach logic_pot_deadzone() und logic_thr_to_us() genau
+    /* Poti-1-Stellung, die nach logic_pot_gas() und logic_thr_to_us() genau
        ESC_NEUTRAL_US + FAHR_GAS_FEST_US ergibt */
-    float thr = (float)(FAHR_GAS_FEST_US - ESC_FWD_START_US) / (float)(ESC_FWD_MAX_US - ESC_FWD_START_US);
+    float thr = (float)(FAHR_GAS_FEST_US - ESC_FWD_START_US) / (float)(POTI_GAS_MAX_US - ESC_FWD_START_US);
     thr = clampf(thr, 0.0f, 1.0f);
     return POT_DEADZONE + thr * (1.0f - POT_DEADZONE);
 }
@@ -176,6 +179,12 @@ float logic_pot_deadzone(float pot)
         return 0.0f;
     }
     return (pot - POT_DEADZONE) / (1.0f - POT_DEADZONE);
+}
+
+float logic_pot_gas(float pot)
+{
+    return logic_pot_deadzone(pot) * (float)(POTI_GAS_MAX_US - ESC_FWD_START_US) /
+           (float)(ESC_FWD_MAX_US - ESC_FWD_START_US);
 }
 
 CarMode logic_mode_from_dip(bool dip2, bool dip3)
@@ -363,7 +372,8 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
     {
         if (L->run == RUN_READY)
         {
-            if (in->sw1_pressed)
+            bool gesperrt = L->stop != STOP_NONE && (uint32_t)(now - L->t_state) < START_SPERRE_MS;
+            if (in->sw1_pressed && !gesperrt)
             {
                 if (!in->motor_enable)
                 {
@@ -423,10 +433,10 @@ void logic_step(Logic *L, const LogicIn *in, LogicOut *out)
     /* --- Gas mit Rampe (nur hochwaerts begrenzt, runter sofort) ----------- */
     if (L->run == RUN_DRIVING)
     {
-        float target = in->gas_direkt ? clampf(in->gas_thr, 0.0f, 1.0f) : logic_pot_deadzone(in->pot1);
+        float target = in->gas_direkt ? clampf(in->gas_thr, 0.0f, 1.0f) : logic_pot_gas(in->pot1);
         if (target > L->thr)
         {
-            L->thr += ESC_RAMP_PER_S * dt;
+            L->thr += dt * (float)ESC_RAMP_US_PER_S / (float)(ESC_FWD_MAX_US - ESC_FWD_START_US);
             if (L->thr > target)
             {
                 L->thr = target;

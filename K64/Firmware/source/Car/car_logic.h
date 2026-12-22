@@ -81,7 +81,7 @@ typedef struct
     float steer_cmd;   /* Ausgang des Lenkreglers -1..1 */
     float glaett_s;    /* Lenk-Glaettung: Zeit von gerade bis voll eingeschlagen, 0 = aus */
     bool gas_direkt;   /* true: Gas = gas_thr (0..1), sonst aus pot1 (mit Totzone) */
-    float gas_thr;
+    float gas_thr;     /* 0..1 = ESC_FWD_START_US .. ESC_FWD_MAX_US */
     float mess_lenkung; /* MESSFAHRT: Lenkung -1..1 (+ = rechts) */
     uint32_t mess_ms;   /* MESSFAHRT: so lange fahren, 0 = ohne Grenze */
 } LogicIn;
@@ -119,6 +119,7 @@ float logic_cam_error(const CamMsg *m);
 float logic_tune_factor(float pot);   /* 0..1 -> 0.5..2.0, Mitte = 1.0 */
 float logic_glaett_from_pot(float pot); /* 0..1 -> 0 (aus) .. LENK_GLAETT_MAX_S */
 float logic_pot_deadzone(float pot);  /* kleine Werte -> 0 */
+float logic_pot_gas(float pot);       /* Poti 1 -> Gas 0..1, ganz rechts = POTI_GAS_MAX_US */
 float logic_kd_factor(float pot);     /* 0..1 -> 0 (Linksanschlag) .. 2.0, Mitte = 1.0 */
 float logic_gas_fest_pot(void);       /* Poti-1-Wert fuer FAHR_GAS_FEST_US (POTI_LENKUNG) */
 CarMode logic_mode_from_dip(bool dip2, bool dip3);

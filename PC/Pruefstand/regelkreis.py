@@ -39,14 +39,18 @@ RAND_MM = 170.0
 
 # Das Auto (gemessen 22.12. an auto_017, streckenplan.py)
 AUTO = dict(
-    lenkkurve=((980, 2.90), (1060, 2.31), (1100, 2.04), (1150, 1.50), (1200, 1.08), (1250, 0.72), (1300, 0.30),
+    lenkkurve=((900, 3.45), (980, 2.90), (1060, 2.31), (1100, 2.04), (1150, 1.50), (1200, 1.08), (1250, 0.72), (1300, 0.30),
                (1355, 0.13), (1400, 0.0), (1440, -0.28), (1500, -0.58), (1560, -1.05), (1620, -1.60), (1680, -1.93),
-               (1740, -2.28)),       # Servo-Puls (us) -> Kruemmung der Bahn (1/m, + = rechts). 1740: auto_019/020
+               (1740, -2.28), (1820, -2.60)),    # Servo-Puls (us) -> Kruemmung der Bahn (1/m, + = rechts). 1740: auto_019/020.
+                                     # 900 und 1820 verlaengert (nur mit LENK_VERSATZ_US gebraucht, siehe LV)
     drehpunkt_mm=100.0,              # das Auto dreht sich um einen Punkt so weit vor der Hinterachse (Schraeglauf)
     schraege_grad=4.5,               # die Kamera schaut so weit nach links neben die Fahrtrichtung
     totzeit_ms=80, traegheit_ms=45.0,    # Puls -> Drehung (dazu im Mittel 10 ms PWM)
     tempo_mm_s=550.0, tempo_rechts=20.0, tempo_links=20.0,   # bei 1070 us geradeaus, langsamer je 1/m Kruemmung;
                                      # bei anderem Gas im Verhaeltnis von E.TEMPO_TABELLE
+    versatz_us=0.0,                  # die ganze Lenkung steht so viel us weiter rechts, ohne dass Kamera und K64 es wissen
+                                     # (22.12.: 5 von 17 Fahrten ca. 20-28). Bekannt ist LENK_VERSATZ_US (LV), gilt auch hier
+    untersteuern=0.05,               # bei mehr Tempo lenkt es schwaecher: Kruemmung / (1 + 0,05 v^2), v in m/s (22.12. bis 1 m/s)
 )
 KAMERA_MS = 27.0                     # vom Bild bis die $L-Zeile beim K64 ist
 TEMPO_ALPHA7 = ((1000, 0.0), (1030, 0.0), (1063, 170.0), (1103, 360.0))   # so stand es bis 3.0.0-alpha.7
@@ -77,11 +81,11 @@ def _strecke():
 
 
 def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.0, fps=40.0, start_d=0.0, auto=None,
-           werte=None, alpha7=False, bilder=None):
+           werte=None, kamera=None, alpha7=False, bilder=None):
     """Eine Fahrt auf der Acht zu Hause. profil: Name aus einstellungen.PROFILE.
     faktor_tempo: das Auto faehrt so viel schneller als gemessen, Kamera und K64 wissen davon (TEMPO_TABELLE, TEMPO).
     wissen: das Auto faehrt noch einmal so viel schneller, ohne dass sie es wissen.
-    auto: andere Werte fuer AUTO. werte: andere $P-Werte als im Profil.
+    auto: andere Werte fuer AUTO. werte: andere $P-Werte als im Profil. kamera: andere INNEN_L, INNEN_R, HALT.
     alpha7: Kamera wie bis 3.0.0-alpha.7 (Schraege nicht herausgerechnet, alte TEMPO_TABELLE).
     bilder: Liste, in die je Bild (Zeit, Pose, Ergebnis) kommt.
     -> dict mit P = Zeilen (Zeit ms, s, d hinten, Winkel, Servo-Puls, d vorn, Kruemmung, Tempo)"""
@@ -99,6 +103,10 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
     try:
         app = kamera_app.KameraApp(profil)
         app.werte.update(werte or {})
+        lv = float(app.werte["LV"])                  # Spurstangen verstellt: Auto, Kamera und K64 gleich
+        app.spur.versatz_us = lv
+        kw = dict(app.kamera_werte, **(kamera or {}))
+        app.spur.innen_l, app.spur.innen_r, app.halt_m = float(kw["INNEN_L"]), float(kw["INNEN_R"]), kw["HALT"]
         k = K64(0)
         k.set_poti_lenkung(True)
         bed = Bedienung(dip=[True, False, False, False])
@@ -131,7 +139,7 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
                     import protokoll
                     e.werte = [int(round(w + rng.gauss(0.0, rauschen))) for w in e.werte]
                     senden = [protokoll.nachricht_L(app.seq - 1, 1 | (2 if e.kreuzung else 0), *e.werte, app.qualitaet,
-                                                    int(e.kruemmung * 1000.0) if app.k64_neu else None)
+                                                    app.gasabzug(e.kruemmung * 1000.0) if app.k64_neu else None)
                               if z.startswith("$L") else z for z in senden]
                 if faehrt:
                     n_bild += 1
@@ -164,7 +172,7 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
             dq.append(puls)
             lage += (dq.popleft() - lage) / A["traegheit_ms"]
             if faehrt:
-                kap = _tabelle(A["lenkkurve"], lage)
+                kap = _tabelle(A["lenkkurve"], lage - lv - A["versatz_us"]) / (1.0 + A["untersteuern"] * (v / 1000.0) ** 2)
                 gas = _tabelle(alt, esc, True) / _tabelle(alt, 1070)
                 soll = (A["tempo_mm_s"] - (A["tempo_rechts"] * kap if kap > 0 else -A["tempo_links"] * kap)) * gas
                 v += (soll * faktor_tempo * wissen - v) / 250.0

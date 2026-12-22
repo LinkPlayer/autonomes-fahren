@@ -3,16 +3,19 @@ dem echten K64 (Firmware-Logik aus der Simulation, PC/Simulation/k64lib, so eing
 
 Geprueft wird der ganze Ablauf zwischen Kamera und K64:
   - der K64 meldet sich ($S mit dem Feld "werte") -> die Kamera schickt ihr Profil ($P) -> der K64 uebernimmt es
-    ($Q, Log "Kamera-Wert ...") -> die Kamera zeigt "Werte 16/16"
+    ($Q, Log "Kamera-Wert ...") -> die Kamera zeigt "Werte 17/17"
   - $L mit Kruemmung kommt beim K64 ohne Formatfehler an
   - FAHREN: Start mit SW1, Gas aus dem Profil mit Kurventempo; Not-Stopp, wenn die Kamera verstummt
   - Zeichnen fuer die IDE: alle Positionen als Tupel (Firmware 5), keine Ausnahme
+  - mit --halt M: das Auto haelt M Meter nach dem Start von selbst an (HALT im Profil), vorher wird es langsam
+  - mit --ablehnen: der K64 nimmt GAS nicht an (zu viel fuer seine Firmware) -> das Auto faehrt nicht los
 
 Bilder: aus der Simulation gerendert (Fahrt ueber die Acht, Kamera wie am Auto) oder mit --fahrt aus einer Aufnahme.
 
     python PC/Pruefstand/test_main.py
     python PC/Pruefstand/test_main.py --fahrt ..\\Fahrten\\auto_1812_004 --profil schneller --sekunden 20
     python PC/Pruefstand/test_main.py --aufnahme     ohne IDE, Aufnahme auf eine Ersatz-SD-Karte, bilder.csv pruefen
+    python PC/Pruefstand/test_main.py --halt 3 --aufnahme
 """
 import argparse
 import math
@@ -97,6 +100,7 @@ class Welt:
         self.sw1_ab = sw1_ab_ms
         self.verstummen_ab = verstummen_ab_ms
         self.verlauf = []             # (ms, run, esc_us, servo_us) des K64
+        self.letzte_S = ""
         self.log = []
 
     def _k64_bis(self, t):
@@ -105,7 +109,11 @@ class Welt:
             self.bed.sw1 = self.sw1_ab <= self.t_k64 < self.sw1_ab + 60
             o = self.k64.tick(self.t_k64, self.bed)
             self.verlauf.append((self.t_k64, o["run"], o["esc_us"], o["servo_us"], o["n_bad_fmt"], o["n_ok"]))
-            self.rx += self.k64.take_tx()
+            tx = self.k64.take_tx()
+            self.rx += tx
+            for z in tx.decode().splitlines():
+                if z.startswith("$S"):
+                    self.letzte_S = z
             self.log += self.k64.take_log()
 
     def schnappschuss(self, time=None):
@@ -217,6 +225,17 @@ def bilder_aufnahme(ordner, sekunden):
     return [a.bild(i) for i in range(n)]
 
 
+def k64_letzte(welt):
+    """Letzte $S-Zeile, die der K64 geschickt hat."""
+    return welt.letzte_S
+
+
+def letzte_L(ausgabe):
+    """Letzter Ueberblick im Terminal; UNGUELTIG, wenn dort die Linie fehlt."""
+    z = [z for z in ausgabe if "Bilder/s | ok" in z]
+    return z[-1] if z and " | ok 0 von" not in z[-1] else "UNGUELTIG"
+
+
 def main():
     ap = argparse.ArgumentParser(description="Kamera/main.py mit dem echten K64 am PC testen")
     ap.add_argument("--fahrt", help="Aufnahme statt gerenderter Bilder")
@@ -224,11 +243,16 @@ def main():
     ap.add_argument("--sekunden", type=float, default=12.0)
     ap.add_argument("--aufnahme", action="store_true",
                     help="ohne IDE laufen lassen und auf eine Ersatz-SD-Karte aufnehmen (bilder.csv pruefen)")
+    ap.add_argument("--halt", type=float, default=0.0, help="HALT (m) im Profil: von selbst anhalten")
+    ap.add_argument("--ablehnen", action="store_true", help="mehr Gas im Profil, als der K64 erlaubt: faehrt nicht los")
     a = ap.parse_args()
 
     from nxpsim.k64 import K64, Bedienung
     import einstellungen as E
     E.PROFIL = a.profil
+    E.PROFILE[a.profil] = dict(E.PROFILE[a.profil], HALT=a.halt)      # ohne --halt nie von selbst anhalten
+    if a.ablehnen:
+        E.PROFILE[a.profil]["GAS"] = 501
     E.MELDEN = True
     print("Bilder %s ..." % ("aus " + a.fahrt if a.fahrt else "aus der Simulation (Acht)"))
     bilder = bilder_aufnahme(a.fahrt, a.sekunden) if a.fahrt else bilder_simulation(a.sekunden)
@@ -265,6 +289,14 @@ def main():
 
     print()
     print("%d Bilder in %.1f s am PC, %d Zeichnungen" % (welt.n, dauer, ErsatzBild.zeichnungen))
+    if a.ablehnen:
+        pruefe(any("Kamera-Wert GAS = 501: abgelehnt" in z for z in welt.log), "K64 lehnt GAS = 501 ab")
+        pruefe(any("K64 lehnt GAS = 501 ab" in z for z in ausgabe), "das steht im Terminal der Kamera")
+        pruefe(any("K64 nimmt Werte nicht an" in z for z in ausgabe), "Grund 8 in der Zaehlung im Terminal")
+        pruefe(all(v[1] != 3 and v[2] == 1000 for v in welt.verlauf), "das Auto faehrt nicht los, Motor bleibt aus")
+        n_fehler = sum(1 for b, _ in ok if not b)
+        print("\n%d Pruefungen ok, %d Fehler" % (len(ok) - n_fehler, n_fehler))
+        return 1 if n_fehler else 0
     uebernommen = [z for z in welt.log if "Kamera-Wert" in z and "abgelehnt" not in z and "nicht" not in z]
     pruefe(any("Kamera-Wert KP = %d" % werte["KP"] in z for z in welt.log) or werte["KP"] == 200,
            "K64 hat KP aus dem Profil uebernommen")
@@ -279,10 +311,28 @@ def main():
         esc = sorted(set(v[2] for v in faehrt))
         print("       Gas beim Fahren (us): %d .. %d" % (esc[0], esc[-1]))
         pruefe(esc[-1] <= 1000 + werte["GAS"], "Gas nie ueber GAS = %d" % werte["GAS"])
-        if werte["GASK"] < werte["GAS"] and not a.fahrt:
-            pruefe(esc[0] < 1000 + werte["GAS"], "Kurventempo: in Kurven weniger Gas")
-    stopp = [v for v in welt.verlauf if v[0] > verstummen and v[1] != 3]
-    pruefe(len(stopp) > 0 and stopp[0][0] - verstummen <= 200, "Not-Stopp, nachdem die Kamera verstummt ist")
+        voll = [v[2] for v in faehrt if v[0] > faehrt[0][0] + 1500]        # nach der Rampe
+        if werte["GASK"] < werte["GAS"] and not a.fahrt and not a.halt:
+            pruefe(min(voll) < 1000 + werte["GAS"] and min(voll) >= 1000 + werte["GASK"],
+                   "Kurventempo: in Kurven weniger Gas, hoechstens bis GASK (%d .. %d)" % (min(voll), max(voll)))
+        elif not a.halt:
+            pruefe(min(voll) == max(voll) == 1000 + werte["GAS"], "ohne Kurventempo immer GAS (%d)" % min(voll))
+    if a.halt:
+        langsam = [v for v in faehrt if v[2] == 1000 + E.GAS_LANGSAM and v[0] > faehrt[0][0] + 1000]
+        ende = faehrt[-1][0]
+        danach = [v for v in welt.verlauf if v[0] > ende]
+        pruefe(ende < verstummen - 500, "haelt von selbst an, bevor die Kamera verstummt (%.1f s nach dem Start)"
+               % ((ende - faehrt[0][0]) / 1000.0))
+        pruefe(len(langsam) > 50 and langsam[-1][0] == ende, "davor langsam: %.1f s mit Gas %d"
+               % (len(langsam) / 100.0, E.GAS_LANGSAM))
+        pruefe(danach and all(v[2] == 1000 for v in danach), "danach Motor aus (1000 us)")
+        pruefe(any("STOPP" in z and "keine Linie" in z for z in welt.log), "Stoppgrund im K64: keine Linie")
+        pruefe(any("Testfahrt zu Ende" in z for z in ausgabe), "Meldung im Terminal: Testfahrt zu Ende")
+        pruefe(kamera_main.P.lies_S(k64_letzte(welt)) is not None and "UNGUELTIG" not in letzte_L(ausgabe),
+               "danach meldet die Kamera die Linie wieder (neuer Start moeglich)")
+    else:
+        stopp = [v for v in welt.verlauf if v[0] > verstummen and v[1] != 3]
+        pruefe(len(stopp) > 0 and stopp[0][0] - verstummen <= 200, "Not-Stopp, nachdem die Kamera verstummt ist")
     zeit = [z for z in ausgabe if z.startswith("Rechenzeit pro Bild")]
     pruefe(zeit and all("Kantenbild" in z and "Gedaechtnis" in z and "Rest" in z for z in zeit),
            "Rechenzeit mit Stufen im Terminal (%d Zeilen)" % len(zeit))
@@ -300,6 +350,12 @@ def main():
             spalten = ("us_kantenbild", "us_suche_bogen", "us_gedaechtnis")
             pruefe(all(all(z.get(s, "").isdigit() for s in spalten) for z in zeilen) and
                    all(None not in z for z in zeilen), "Zeit je Stufe in jeder Zeile, Spalten passen")
+            if a.halt:
+                n7 = sum(1 for z in zeilen if z["grund"] == "7")
+                pruefe(5 <= n7 <= 30, "Grund 7 (Testfahrt zu Ende) in bilder.csv (%d Bilder)" % n7)
+        log = open(os.path.join(sd, "kamera_log.txt"), encoding="utf-8").read().splitlines()
+        pruefe(any("Aufnahme laeuft" in z for z in log) and not kamera_main.LOG_WARTET,
+               "kamera_log.txt vollstaendig (%d Zeilen)" % len(log))
     else:
         pruefe(ErsatzBild.zeichnungen > 0, "fuer die IDE gezeichnet")
     for f in Fehler.liste[:5]:

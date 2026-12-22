@@ -39,6 +39,8 @@ GRUENDE = {
     4: "Zielpunkt nicht erreichbar",
     5: "Not-Halt: zu lange keine passenden Kanten",
     6: "Startsuche weicht vom Gedaechtnis ab",
+    7: "Testfahrt zu Ende (HALT im Profil)",
+    8: "K64 nimmt Werte nicht an (Firmware 3.2 drauf?)",
 }
 
 
@@ -618,6 +620,24 @@ class Weg:
         if not self.vorne_da:
             self.vorne, self.vorne_da = _anker(self.z, self.reich), True
         return _gerade_weiter(self.vorne, L_mm)
+
+
+def schieben(z, v_mm):
+    """Bogen (oder Gerade) parallel verschoben, v_mm nach rechts (-: nach links): Kreis mit demselben Mittelpunkt."""
+    A, C, D = z
+    v = v_mm / 1000.0
+    q = 1.0 + C * C - 4.0 * A * D
+    return (A, C, D - v * math.sqrt(q) - A * v * v) if q > 0.0 else z
+
+
+def ziele_schieben(e, v_mm):
+    """Zielpunkte auf dem um v_mm nach rechts verschobenen Weg (spur.Spur.innen). Bogen, Mittelpunkte und das
+    Gedaechtnis bleiben bei der Spurmitte."""
+    z = None if e.gedaechtnis or e.bogen is None else schieben(e.bogen, v_mm)
+    for j, L in enumerate(E.ZIEL_MM):
+        p = weg_punkt(z, e.naehe, e.reichweite, L) if z is not None else None
+        e.ziele[j] = p if p is not None else (e.ziele[j][0] + v_mm, e.ziele[j][1])
+        e.werte[j] = max(-2000, min(2000, int(round(e.ziele[j][0] / E.HALB_MM * 1000.0))))
 
 
 def zielpunkt(z, L_mm):
