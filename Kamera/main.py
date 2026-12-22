@@ -2,7 +2,7 @@
 
 Pro Bild: Graubild holen -> kamera_app.KameraApp (Kantenbild, Kanten, Bogen, Gedaechtnis, Not-Halt) -> $L an den K64
 (UART1, P4), dazu am Anfang die Werte des Profils ($P) -> LEDs -> wahlweise Aufnahme auf die SD-Karte -> mit IDE:
-Kanten, Mittelpunkte, Weg und Zielpunkte ins Bild malen, oben eine Statuszeile. Vom K64 kommt 10-mal pro Sekunde der
+Kanten, Mittelpunkte, Weg und Zielpunkte ins Bild malen, oben zwei Statuszeilen. Vom K64 kommt 10-mal pro Sekunde der
 $S-Status (Gas und Lenkung fuer das Gedaechtnis, wann aufgenommen wird) und die Antworten $Q auf die Werte.
 
 Dateien auf die Kamera (alle in denselben Ordner; steckt eine SD-Karte, auf die Karte):
@@ -24,7 +24,7 @@ Protokoll: Kamera/Schnittstelle_Kamera_K64.md (Version 2).
 """
 import time
 
-VERSION = "3.0.0-alpha.4"
+VERSION = "3.0.0-alpha.5"
 FEHLER = None
 try:
     import einstellungen as E
@@ -355,6 +355,7 @@ def run():
     t_start = t_alt
     aufn_bis = 0
     aufn_aktiv = False
+    staus = 0                   # langsame Speichervorgaenge (ueber AUFNAHME_STAU_MS) in dieser Aufnahme
     t_aufn_log = t_start
     bilder_log = 0
     zeit_n, zeit_us, zeichnen_us = 0, 0, 0
@@ -381,8 +382,9 @@ def run():
                         app.zeile_vom_k64(zeile.decode())
                     except Exception:
                         pass        # kaputte Zeile (Stoerung): ignorieren
-            if len(rx) > 300:
-                rx = b""
+            if len(rx) > 300:            # so lang ohne Zeilenende: Stoerung. Nur bis zum letzten '$' verwerfen,
+                i = rx.rfind(b"$")       # dort kann schon die naechste gueltige Zeile beginnen
+                rx = rx[i:] if 0 < i < len(rx) - 1 else b""
 
         t_us = time.ticks_us()
         e = None
@@ -425,6 +427,7 @@ def run():
                 and (AUFNAHME in (2, 3) or (app is not None and app.k64 is not None))):
             aufn = aufnahme_starten(app)
             aufn_moeglich = aufn is not None
+            staus = 0
             t_aufn_log = jetzt
             bilder_log = 0
         if aufn is not None and e is not None:
@@ -447,12 +450,17 @@ def run():
                     if d > aufn.max_ms:
                         aufn.max_ms = d
                     if d > _e("AUFNAHME_STAU_MS", 120):
-                        aufn.sichern(jetzt)
-                        sd_log("Aufnahme aus: Speichern von Bild %d dauerte %d ms (Karte zu langsam?), %d Bilder"
-                               % (aufn.n - 1, d, aufn.n))
-                        aufn = None
-                        aufn_moeglich = False
-                        aufn_aktiv = False
+                        staus += 1
+                        if staus >= _e("AUFNAHME_STAU_ANZAHL", 2) or d > _e("AUFNAHME_STAU_HART_MS", 140):
+                            aufn.sichern(jetzt)
+                            sd_log("Aufnahme aus: Speichern von Bild %d dauerte %d ms (%d. Stau, Karte zu langsam?), "
+                                   "%d Bilder" % (aufn.n - 1, d, staus, aufn.n))
+                            aufn = None
+                            aufn_moeglich = False
+                            aufn_aktiv = False
+                        else:
+                            sd_log("Speichern von Bild %d dauerte %d ms (%d. Stau), Aufnahme laeuft weiter"
+                                   % (aufn.n - 1, d, staus))
                 if aufn is not None and war_aktiv and not aufn_aktiv:
                     aufn.sichern(jetzt)
                     sd_log("Aufnahme pausiert, %d Bilder in %s" % (aufn.n, aufn.ordner))
@@ -508,9 +516,11 @@ def run():
                 z = app.zaehler_abholen()
                 n = sum(z.values())
                 gruende = ", ".join("%s %d" % (g, z[g]) for g in z if g != "ok")
-                print("%4.1f Bilder/s | ok %d von %d%s | %s | K64: %s%s" % (
+                kn, st = app.diag
+                print("%4.1f Bilder/s | ok %d von %d%s | %s | K64: %s%s%s" % (
                     fps, z.get("ok", 0), n, (" | " + gruende) if gruende else "", app.letzte.strip(),
-                    app.werte_text(), " | AUFNAHME %d" % aufn.n if (aufn is not None and aufn_aktiv) else ""))
+                    app.werte_text(), " | AUFNAHME %d" % aufn.n if (aufn is not None and aufn_aktiv) else "",
+                    (" | Knick %d, Startsuche %d" % (kn, st)) if (kn or st) else ""))
             else:
                 print("%4.1f Bilder/s | 3.0 aus (Fehler beim Start oder waehrend der Fahrt), sende ungueltig" % fps)
 

@@ -38,6 +38,7 @@ GRUENDE = {
     3: "Kurve zu eng",
     4: "Zielpunkt nicht erreichbar",
     5: "Not-Halt: zu lange keine passenden Kanten",
+    6: "Startsuche weicht vom Gedaechtnis ab",
 }
 
 
@@ -58,7 +59,8 @@ class Ergebnis:
         self.rest_mm = 0.0       # mittlerer Abstand der benutzten Mittelpunkte zum Bogen
         self.naehe = 0.0         # ab diesem Abstand (mm) ist der Bogen gesehen, davor geht es gerade weiter
         self.reichweite = 0.0    # bis zu diesem Abstand (mm) ist der Bogen gesehen, dahinter geht es gerade weiter
-        self.knicke = []         # (seite, x, y): Knick einer Randlinie (Kreuzung)
+        self.knicke = []         # (seite, x, y): Knick einer Randlinie (Kreuzung), hier abgeschnitten
+        self.knick_kandidaten = []   # (seite, x, y): alle Knicke dieses Bildes (auch an der Kreuzung), fuers naechste Bild
         self.kreuzung = False    # in diesem Bild: beide Randlinien haben eine Luecke wie eine Kreuzung
         self.kreuz_gerade = False  # mindestens eine Randlinie geht als Gerade durch die Kreuzung
         self.kreuz_punkte = []   # (x, y): letzte Kante vor und erste hinter der Luecke (zum Zeichnen)
@@ -109,14 +111,21 @@ def kette(P):
     return K
 
 
-def knick(K):
+def knick(K, halten=None):
     """Erster Knick der Kette (Kreuzung): Index des Eckpunkts oder -1.
 
     Knick = die Richtung aendert sich an einem Punkt um mehr als KNICK_GRAD, und zwar schneller als KNICK_JE_M pro
-    Meter. Eine enge Kurve (Innenlinie der Schleife, ca. 5 pro Meter) zaehlt so nicht als Knick."""
+    Meter. Eine enge Kurve (Innenlinie der Schleife, ca. 5 pro Meter) zaehlt so nicht als Knick.
+    halten: y (mm) der Knicke dieser Seite im letzten Bild. Dort reicht KNICK_HALTEN mal die Grenze (Hysterese gegen
+    Flackern: ein Knick knapp an der Grenze geht nicht von Bild zu Bild an und aus)."""
     grenze = math.radians(E.KNICK_GRAD)
+    je_m = E.KNICK_JE_M
+    if halten:
+        grenze *= E.KNICK_HALTEN
+        je_m *= E.KNICK_HALTEN
     sicher_kleiner = math.cos(grenze) + 1e-9   # cos darueber: Winkel sicher unter der Grenze, acos sparen
-    for k in range(1, len(K) - 1):
+    voll = math.radians(E.KNICK_GRAD)
+    for k in range(max(1, E.KNICK_MIN_VOR), len(K) - 1):   # vor der Ecke mindestens KNICK_MIN_VOR Punkte
         ax, ay = K[k][0] - K[k - 1][0], K[k][1] - K[k - 1][1]
         bx, by = K[k + 1][0] - K[k][0], K[k + 1][1] - K[k][1]
         la, lb = math.sqrt(ax * ax + ay * ay), math.sqrt(bx * bx + by * by)
@@ -126,8 +135,13 @@ def knick(K):
         if cosw > sicher_kleiner:
             continue
         w = math.acos(max(-1.0, min(1.0, cosw)))
-        if w > grenze and w / ((la + lb) / 2000.0) > E.KNICK_JE_M:
+        rate = w / ((la + lb) / 2000.0)
+        if w > voll and rate > E.KNICK_JE_M:
             return k
+        if halten and w > grenze and rate > je_m:
+            for y in halten:
+                if abs(K[k][1] - y) <= E.KNICK_HALTEN_MM:
+                    return k
     return -1
 
 
@@ -611,8 +625,9 @@ def zielpunkt(z, L_mm):
     return ((k - C * y) * 1000.0, y * 1000.0)
 
 
-def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False):
-    """Kanten (Spalten je Suchzeile) -> Ergebnis. kreuzung: vor kurzem eine Kreuzung gesehen (Spur, KREUZUNG_HALTEN_MS)."""
+def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=None):
+    """Kanten (Spalten je Suchzeile) -> Ergebnis. kreuzung: vor kurzem eine Kreuzung gesehen (Spur, KREUZUNG_HALTEN_MS).
+    knicke_vorher: Knicke des letzten Bildes (Spur), fuer die Hysterese KNICK_HALTEN."""
     e = Ergebnis()
     P_links = bodenpunkte(tab, links_spalten)
     P_rechts = bodenpunkte(tab, rechts_spalten)
@@ -655,8 +670,12 @@ def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False):
                 e.kreuz_gerade = True
                 gerade = True
                 continue
-        k = knick(K)
+        halten = None
+        if E.KNICK_HALTEN < 1.0 and knicke_vorher:
+            halten = [kk[2] for kk in knicke_vorher if kk[0] == seite]
+        k = knick(K, halten)
         if k >= 0:
+            e.knick_kandidaten.append((seite, K[k][0], K[k][1]))
             e.knicke.append((seite, K[k][0], K[k][1]))
             weiter = weiter_hinter_knick(K, k, P) if E.WEITER_HINTER_KNICK else []
             if weiter:

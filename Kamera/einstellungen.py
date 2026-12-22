@@ -42,7 +42,9 @@ AUFNAHME_MIT_IDE = False      # mit USB/IDE nicht aufnehmen: dann haengt die Kar
 AUFNAHME_MAX_MB = 3000
 AUFNAHME_NACHLAUF_MS = 2000
 AUFNAHME_START_MS = 2000
-AUFNAHME_STAU_MS = 120        # Speichern dauert laenger: Aufnahme aus (der K64 haelt nach 150 ms ohne Nachricht an)
+AUFNAHME_STAU_MS = 120        # Speichern dauert laenger: Stau (der K64 haelt nach 150 ms ohne Nachricht an) ...
+AUFNAHME_STAU_ANZAHL = 2      # ... beim so vielten Stau Aufnahme aus (ein einzelner Ausreisser zaehlt nur ins Log) ...
+AUFNAHME_STAU_HART_MS = 140   # ... oder sofort, wenn ein Speichern so lange dauert (dann hat der K64 sicher angehalten)
 AUFNAHME_LOG = True           # kamera_log.txt auf der Karte
 
 # --- Viper (Maschinencode) -----------------------------------------------------------------------------------------
@@ -103,6 +105,12 @@ ZIEL_MM = (260.0, 390.0, 600.0)   # Zielpunkte nah / mitte / fern: Abstand von d
 R_MIN_M = 0.30        # engere Kurve (Radius der Spurmitte) ist nicht moeglich: ungueltig (offiziell ca. 0,47 m)
 KNICK_GRAD = 30.0     # Knick in einer Randlinie (Kreuzung): Richtung aendert sich um mehr als so viel ...
 KNICK_JE_M = 12.0     # ... und schneller als so viel pro Meter (1/m). Engste offizielle Linie: ca. 5 pro Meter.
+KNICK_MIN_VOR = 1     # Knick erst, wenn so viele Punkte der Randlinie davor liegen (22.12.: 2 machte mehr ungueltig)
+KNICK_HALTEN = 0.7    # Hysterese gegen Flackern: war im letzten Bild auf derselben Seite hoechstens KNICK_HALTEN_MM
+KNICK_HALTEN_MM = 150.0   # daneben ein Knick, reicht so viel mal KNICK_GRAD und KNICK_JE_M (1 = aus, wie bis alpha.4)
+START_PRUEFEN = True         # Fenstersuche leer, Startsuche weicht stark vom Gedaechtnis ab: erst glauben, wenn ...
+START_ABWEICHUNG_MM = 120.0  # ... der nahe Zielpunkt mehr als so weit daneben liegt ...
+START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Gedaechtnis)
 
 # --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
 # Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis). Gemessen aus der Bewegung des Bodens in den

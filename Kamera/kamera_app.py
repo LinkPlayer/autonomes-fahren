@@ -40,10 +40,15 @@ class KameraApp:
         self.offen = []           # Namen, die noch geschickt werden muessen
         self.gesendet = {}        # name -> uhr beim Schicken
         self.meldungen = []       # Texte fuers Terminal (z. B. abgelehnte Werte), main.py holt sie ab
+        self.k64_war_frisch = False   # fuer die Meldung, wenn der $S-Status ausbleibt oder wiederkommt
+        self.k64_fehlte = False
         self.e = None
         self.letzte = ""          # letzte $L-Zeile
         self.qualitaet = 0
         self.zaehler = {}         # Grund -> Anzahl (seit dem letzten Abholen)
+        self.n_knick = 0          # Bilder mit Knick / mit Startsuche seit dem letzten Abholen (Diagnose)
+        self.n_start = 0
+        self.diag = (0, 0)        # (Knick, Startsuche) in der letzten Sekunde, fuer die zweite Statuszeile
         self.n_bilder = 0
 
     # ------------------------------------------------------------------ K64
@@ -118,9 +123,18 @@ class KameraApp:
     def bild(self, buf, dt_ms):
         """Ein Graubild (320 x 240, bytes) auswerten. -> (bogen.Ergebnis, Zeilen an den K64)."""
         self.uhr += dt_ms
-        servo = esc = 0
-        if self.k64_frisch():
+        servo = esc = 0                   # 0 = unbekannt: das Gedaechtnis bewegt sich dann nicht
+        frisch = self.k64_frisch()        # letzter $S hoechstens STATUS_ALT_MS alt (der K64 sendet alle 100 ms)
+        if frisch:
             servo, esc = self.k64["servo_us"], self.k64["esc_us"]
+        if frisch != self.k64_war_frisch and self.k64 is not None:
+            if not frisch:
+                self.meldungen.append("K64-Status fehlt seit %d ms: Gas und Lenkung unbekannt, Gedaechtnis steht"
+                                      % E.STATUS_ALT_MS)
+                self.k64_fehlte = True
+            elif self.k64_fehlte:
+                self.meldungen.append("K64-Status wieder da")
+        self.k64_war_frisch = frisch
         e = self.spur.bild(buf, dt_ms, servo, esc)
         self.e = e
         L, R = self.spur.links, self.spur.rechts
@@ -132,16 +146,39 @@ class KameraApp:
                                     kr if self.k64_neu else None)
         self.seq = (self.seq + 1) & 255
         self.n_bilder += 1
-        g = "ok" if e.gueltig and not e.gedaechtnis else ("Gedaechtnis" if e.gueltig else
-                                                           bogen.GRUENDE.get(e.grund, "?"))
+        if e.gueltig and not e.gedaechtnis:
+            g = "ok"
+        elif e.gueltig:
+            g = "Gedaechtnis (Startsuche weicht ab)" if self.spur.start_abgelehnt else "Gedaechtnis"
+        else:
+            g = bogen.GRUENDE.get(e.grund, "?")
         self.zaehler[g] = self.zaehler.get(g, 0) + 1
+        if e.knicke:
+            self.n_knick += 1
+        if self.spur.art == "start" and e.gueltig and not e.gedaechtnis:
+            self.n_start += 1
         return e, [self.letzte] + self._p_zeilen()
 
     def zaehler_abholen(self):
-        """Wie oft seit dem letzten Abholen ok / Gedaechtnis / welcher Grund. Setzt zurueck."""
+        """Wie oft seit dem letzten Abholen ok / Gedaechtnis / welcher Grund. Setzt zurueck. Merkt auch, in wie vielen
+        Bildern ein Knick war und die Startsuche (ohne Gedaechtnis) galt (self.diag, Terminal und zweite Statuszeile)."""
         z = self.zaehler
         self.zaehler = {}
+        self.diag = (self.n_knick, self.n_start)
+        self.n_knick = self.n_start = 0
         return z
+
+    def diagnosezeile(self):
+        """Zweite Zeile fuer die IDE: wie gesucht wurde, ob der K64-Status frisch ist, Knick/Startsuche je Sekunde."""
+        e, s = self.e, self.spur
+        if e is None:
+            art = "-"
+        elif e.gedaechtnis:
+            art = "Start abgel." if s.start_abgelehnt else "Gedaechtnis"
+        else:
+            art = "Fenster" if s.art == "fenster" else "Start"
+        k = "-" if self.k64 is None else ("frisch" if self.k64_frisch() else "alt")
+        return "%s | K64 %s | Knick %d/s | Start %d/s" % (art, k, self.diag[0], self.diag[1])
 
     def statuszeile(self):
         """Eine kurze Zeile fuer die IDE: Ergebnis, K64, Werte."""
@@ -211,3 +248,5 @@ class KameraApp:
                 img.draw_rectangle((int(q[0]) - 5, int(q[1]) - 5, 11, 11), color=255, thickness=2)
         img.draw_rectangle((0, 0, W, 11), color=0, fill=True)
         img.draw_string((2, 1), self.statuszeile()[:52], color=255)
+        img.draw_rectangle((0, 11, W, 11), color=0, fill=True)     # zweite Zeile, noch ueber der obersten Suchzeile
+        img.draw_string((2, 12), self.diagnosezeile()[:52], color=255)
