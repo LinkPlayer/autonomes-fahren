@@ -16,7 +16,8 @@ Von selbst anhalten (HALT im Profil, nur Testfahrten): so viele Meter nach dem S
 
 Werte fuer den K64 ($P): aus dem Profil in einstellungen.py. Geschickt wird, sobald der K64 einen $S mit dem Feld
 "werte" schickt (Firmware ab 3.0), noch einmal nach einem Neustart des K64 (werte faellt auf 0), nie waehrend der
-Fahrt. Antwortet der K64 mit "nicht im Stand", schickt die Kamera den Wert spaeter noch einmal.
+Fahrt. Antwortet der K64 mit "nicht im Stand", schickt die Kamera den Wert spaeter noch einmal. Lehnt er einen Wert ab,
+meldet sie nur noch "ungueltig" (Grund 8), damit das Auto nicht mit falschen Werten losfaehrt.
 """
 import bogen
 import boden
@@ -25,8 +26,8 @@ import protokoll as P
 import spur
 
 REIHENFOLGE = ("KP", "KD", "GL", "GAS", "GASK", "KRV", "WN", "WM", "WF", "P1", "P2", "MESS",
-               "PP", "TEMPO", "DREH", "VOR")
-NEU_3_1 = ("PP", "TEMPO", "DREH", "VOR")   # kennt der K64 erst ab Firmware 3.1 (Pure Pursuit)
+               "PP", "TEMPO", "DREH", "VOR", "LV")
+NUR_PP = ("PP", "TEMPO", "DREH", "VOR", "LV")   # nur fuer Pure Pursuit; kennt der K64 erst ab Firmware 3.1 (LV: ab 3.2)
 KRV_VOLL = 5000       # Feld kruemmung in $L: ab diesem Wert nimmt der K64 das kleinste Gas (hoechster erlaubter Wert)
 P_JE_BILD = 2         # so viele $P-Zeilen hoechstens pro Bild (UART nicht verstopfen)
 P_NOCHMAL_MS = 1000   # keine Antwort: so lange warten, dann noch einmal schicken
@@ -37,6 +38,7 @@ class KameraApp:
     def __init__(self, profil=None):
         self.profil = profil or E.PROFIL
         self.werte = dict(E.PP_STANDARD)  # immer mitschicken, sonst behielte der K64 Pure Pursuit vom vorigen Profil
+        self.werte["LV"] = E.LENK_VERSATZ_US
         self.werte.update(E.PROFILE[self.profil])
         self.kamera_werte = dict(E.KAMERA_STANDARD)       # was nur die Kamera braucht, geht nicht an den K64
         for name in self.kamera_werte:
@@ -52,6 +54,7 @@ class KameraApp:
         self.halt = 0             # 0 = faehrt normal, 1 = langsam vor dem Halt, 2 = Halt (ungueltig, der K64 stoppt)
         self.spur = spur.Spur()
         self.spur.innen_l, self.spur.innen_r = float(self.kamera_werte["INNEN_L"]), float(self.kamera_werte["INNEN_R"])
+        self.spur.versatz_us = float(self.werte["LV"])
         self.uhr = 0.0            # ms seit dem Start (Summe der dt)
         self.seq = 0
         self.k64 = None           # letzter $S als dict (protokoll.lies_S)
@@ -60,6 +63,7 @@ class KameraApp:
         self.k64_neu = False      # K64 versteht Version 2 (Kruemmung in $L, $P)
         self.k64_werte_max = 0
         self.antwort = {}         # name -> (wert, status) aus $Q
+        self.abgelehnt = []       # Namen, die der K64 nicht annimmt: dann nur "ungueltig", das Auto startet nicht
         self.offen = []           # Namen, die noch geschickt werden muessen
         self.gesendet = {}        # name -> uhr beim Schicken
         self.meldungen = []       # Texte fuers Terminal (z. B. abgelehnte Werte), main.py holt sie ab
@@ -77,6 +81,7 @@ class KameraApp:
     # ------------------------------------------------------------------ K64
     def _alle_schicken(self):
         self.offen = [n for n in REIHENFOLGE if n in self.werte]
+        self.abgelehnt = []
         self.antwort = {}
         self.gesendet = {}
 
@@ -109,10 +114,12 @@ class KameraApp:
             self.gesendet.pop(name, None)
             if status == 2 and name not in self.offen:
                 self.offen.append(name)       # nach der Fahrt noch einmal
-            elif status == 3 and name in NEU_3_1 and not self.werte["PP"]:
-                self.antwort[name] = (0, 0)   # Firmware 3.0 kennt Pure Pursuit nicht, dieses Profil braucht es auch nicht
+            elif status == 3 and name in NUR_PP and (not self.werte["PP"] or not self.werte[name]):
+                self.antwort[name] = (0, 0)   # aeltere Firmware kennt den Wert nicht, dieses Profil braucht ihn auch nicht
             elif status in (1, 3):
-                self.meldungen.append("K64 lehnt %s = %s ab: %s (gilt: %d)" % (
+                if name in self.werte and name not in self.abgelehnt:
+                    self.abgelehnt.append(name)
+                self.meldungen.append("K64 lehnt %s = %s ab: %s (gilt: %d). So faehrt das Auto nicht los." % (
                     name, self.werte.get(name), P.Q_STATUS.get(status, "?"), wert))
 
     def k64_frisch(self):
@@ -175,6 +182,13 @@ class KameraApp:
             e.gueltig = False
             e.grund = 7
 
+    def werte_pruefen(self, e):
+        """Nimmt der K64 einen Wert nicht an (z. B. GAS ueber 150 mit Firmware 3.1), wuerde er mit einem alten Wert
+        fahren, waehrend Kamera und Regler mit dem neuen rechnen. Dann lieber gar nicht losfahren."""
+        if self.abgelehnt and self.k64_neu and self.k64["zustand"] != P.FAEHRT:
+            e.gueltig = False
+            e.grund = 8
+
     # ------------------------------------------------------------------ Bild
     def bild(self, buf, dt_ms):
         """Ein Graubild (320 x 240, bytes) auswerten. -> (bogen.Ergebnis, Zeilen an den K64)."""
@@ -194,6 +208,7 @@ class KameraApp:
         e = self.spur.bild(buf, dt_ms, servo, esc)
         self.e = e
         self.halt_pruefen(e)
+        self.werte_pruefen(e)
         L, R = self.spur.links, self.spur.rechts
         beide = sum(1 for i in range(len(L)) if L[i] >= 0 and R[i] >= 0)
         self.qualitaet = beide * 100 // max(1, len(L))

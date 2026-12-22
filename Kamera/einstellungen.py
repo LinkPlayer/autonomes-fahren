@@ -13,6 +13,7 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   WN, WM, WF   Gewichte nah / mitte / fern x 100
 #   P1, P2  was Poti 1 / 2 mit DIP4 an verstellt: 0 nichts, 1 KP, 2 KD, 3 GL, 4 GAS, 5 GASK (Mitte = Wert hier)
 #   MESS  Dauer der MESSFAHRT in ms (DIP2 + DIP3)
+#   GAS ueber 150 geht erst mit der K64-Firmware 3.2 (bis 250). Mit aelterer Firmware faehrt das Auto dann nicht los.
 #   PP    Pure Pursuit (K64-Firmware ab 3.1): Zielpunkt so viele mm vor dem Drehpunkt des Autos, 150 ... 600.
 #         0 = PD-Regler (KP, KD, WN, WM, WF). Mit PP > 0 gelten diese fuenf Werte nicht.
 #   DREH, VOR   nur fuer Pure Pursuit: Drehpunkt (mm vor der Hinterachse), Zeit vom Bild, bis das Auto dreht (ms)
@@ -21,7 +22,11 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   INNEN_L, INNEN_R   in Links- / Rechtskurven so viele mm neben der Spurmitte fahren, zur Innenseite (0 = Mitte)
 #   HALT  so viele Meter nach dem Start von selbst anhalten (nur Testfahrten, 1 Runde zu Hause = 6 m), 0 = aus.
 #         IM RENNEN MUSS DAS 0 SEIN (oder fehlen).
-PROFIL = "gas_140_mitte"     # Testreihe ab 3.0.0-beta.3: erst gas_140_mitte, dann gas_140_innen, dann gas_150_innen
+PROFIL = "gas_150_innen"     # Testreihe ab 3.0.0-beta.4: erst gas_150_innen (Vergleich), dann gas_170_innen, gas_190_innen
+# Lenkmitte (K64-Firmware ab 3.2, Wert LV): Um so viele us hat sich die Lenkung verschoben, seit die Lenkkurve gemessen
+# wurde (22.12.: geradeaus bei ca. 1400 us). -40 = Spurstangen verstellt: links 1 Umdrehung kuerzer, rechts 1 laenger,
+# geradeaus jetzt bei ca. 1360 us, links mehr Einschlag. 0 = Spurstangen wie bis 22.12. Erlaubt -80 ... 80.
+LENK_VERSATZ_US = -40
 PP_STANDARD = {"PP": 0, "DREH": 100, "VOR": 160}     # gilt, wenn das Profil nichts anderes sagt
 KAMERA_STANDARD = {"INNEN_L": 0, "INNEN_R": 0, "HALT": 0}
 GAS_LANGSAM = 62      # kleinstes Gas (us ueber 1000), so langsam rollt das Auto kurz vor dem Halt
@@ -59,6 +64,11 @@ PROFILE = {
     "gas_140_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 140, "GASK": 140, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
     "gas_150_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 150, "GASK": 150, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    # 3.0.0-beta.4, nur mit K64-Firmware 3.2 (Gas ueber 150): jede Stufe erst, wenn die davor sauber lief
+    "gas_170_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 170, "GASK": 170, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    "gas_190_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 190, "GASK": 190, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
 }
 
@@ -166,13 +176,14 @@ START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Ged
 # --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
 # Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis).
 # TEMPO_TABELLE: gemessen 22.12. auf der Acht (PC/Pruefstand/streckenplan.py), im Mittel ueber eine Runde: 1070 us =
-# 0,52 m/s (31 Runden), 1080 us = 0,585, 1100 us = 0,725, 1120 us = 0,87, 1140 us = 1,015 m/s (je 9 Runden).
-# 1063 us aus den Aufnahmen vom 18.12., ungenau.
+# 0,52 m/s (31 Runden), 1080 us = 0,585, 1100 us = 0,725, 1120 us = 0,87, 1140 us = 1,015, 1150 us = 1,085 m/s (je 9
+# bis 27 Runden). 1063 us aus den Aufnahmen vom 18.12., ungenau. Ueber 1150 us rechnet das Programm geradlinig weiter.
 # LENK_TABELLE und SERVO_VERZUG_MS (19.12.) hat die Messung vom 22.12. bestaetigt, nur voll links lenkt das Auto etwas
 # schwaecher (1740 us: ca. -2,28 statt -2,50). Fuer das Gedaechtnis macht das keinen Unterschied, deshalb bleibt es so.
 # Nach Umbauten an Lenkung oder Antrieb neu messen.
 TEMPO_TABELLE = ((1000, 0.0), (1035, 0.0), (1063, 450.0), (1070, 520.0), (1080, 585.0), (1100, 725.0), (1120, 870.0),
-                 (1140, 1015.0))          # Gas-Puls (us) -> Tempo (mm/s)
+                 (1140, 1015.0), (1150, 1085.0))          # Gas-Puls (us) -> Tempo (mm/s)
+# Beide gelten fuer die Spurstangen wie bis 22.12.; danach verschiebt LENK_VERSATZ_US (oben) die LENK_TABELLE.
 LENK_TABELLE = ((980, 3.21), (1111, 1.78), (1201, 1.03), (1269, 0.56), (1320, 0.17), (1355, 0.05), (1440, 0.0),
                 (1505, -0.59), (1596, -1.41), (1740, -2.50))           # Servo-Puls (us) -> Kruemmung (1/m, + rechts)
 SERVO_VERZUG_MS = 80  # die Drehung folgt dem Servo-Wert im $S-Status ca. so viel spaeter

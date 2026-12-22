@@ -80,6 +80,7 @@ class Spur:
         self.innen_l = self.innen_r = 0.0   # so weit (mm) in Links- / Rechtskurven innen fahren (Profil, kamera_app)
         self.innen_mm = 0.0       # gerade so weit neben der Spurmitte zielen (+ = rechts)
         self.ds = 0.0             # Weg (mm) seit dem letzten Bild, aus dem Gas-Puls
+        self.versatz_us = 0.0     # Lenkmitte verschoben: LENK_TABELLE liegt so viele us hoeher (kamera_app, LV)
 
     # ------------------------------------------------------------------ Bewegung
     def bewegen(self, ds, kappa):
@@ -129,7 +130,7 @@ class Spur:
         s = self.servo_verlauf[0][1]
         if not s:
             return 0.0
-        return self.tabelle(E.LENK_TABELLE, s, weiter=False) / 1000.0
+        return self.tabelle(E.LENK_TABELLE, s - self.versatz_us, weiter=False) / 1000.0
 
 
     def start_weicht_ab(self, e2):

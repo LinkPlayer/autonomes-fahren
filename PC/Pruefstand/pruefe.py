@@ -83,6 +83,15 @@ class Aufnahme:
         self.esc = np.zeros(self.n, int)
         self.alt_gueltig = np.zeros(self.n, bool)
         self.alt_werte = np.zeros((self.n, 3), int)
+        # Einstellungen der Kamera bei der Aufnahme, die das Ergebnis aendern: Lenkmitte (LV), Kurven innen fahren
+        self.lv, self.innen = 0.0, (0.0, 0.0)
+        meta = os.path.join(ordner, "meta.json")
+        if os.path.exists(meta):
+            with open(meta, encoding="utf-8", errors="replace") as f:
+                m = json.load(f)
+            self.lv = float((m.get("werte") or {}).get("LV", 0))
+            k = m.get("kamera_werte") or {}
+            self.innen = (float(k.get("INNEN_L", 0)), float(k.get("INNEN_R", 0)))
         self.mit_alt = bool(zeilen) and "nah" in zeilen[0]
         for i, r in enumerate(zeilen[:self.n]):
             self.t_ms[i] = float(r.get("t_ms") or 0)
@@ -131,6 +140,7 @@ def laengste_luecke(gueltig, t_ms):
 def pruefe_aufnahme(ordner, gedaechtnis=True):
     a = Aufnahme(ordner)
     s = spur.Spur(gedaechtnis=gedaechtnis)
+    s.versatz_us, (s.innen_l, s.innen_r) = a.lv, a.innen
     n = a.n
     gueltig = np.zeros(n, bool)
     ged = np.zeros(n, bool)

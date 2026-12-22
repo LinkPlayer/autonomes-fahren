@@ -3,11 +3,12 @@ dem echten K64 (Firmware-Logik aus der Simulation, PC/Simulation/k64lib, so eing
 
 Geprueft wird der ganze Ablauf zwischen Kamera und K64:
   - der K64 meldet sich ($S mit dem Feld "werte") -> die Kamera schickt ihr Profil ($P) -> der K64 uebernimmt es
-    ($Q, Log "Kamera-Wert ...") -> die Kamera zeigt "Werte 16/16"
+    ($Q, Log "Kamera-Wert ...") -> die Kamera zeigt "Werte 17/17"
   - $L mit Kruemmung kommt beim K64 ohne Formatfehler an
   - FAHREN: Start mit SW1, Gas aus dem Profil mit Kurventempo; Not-Stopp, wenn die Kamera verstummt
   - Zeichnen fuer die IDE: alle Positionen als Tupel (Firmware 5), keine Ausnahme
   - mit --halt M: das Auto haelt M Meter nach dem Start von selbst an (HALT im Profil), vorher wird es langsam
+  - mit --ablehnen: der K64 nimmt GAS nicht an (zu viel fuer seine Firmware) -> das Auto faehrt nicht los
 
 Bilder: aus der Simulation gerendert (Fahrt ueber die Acht, Kamera wie am Auto) oder mit --fahrt aus einer Aufnahme.
 
@@ -243,12 +244,15 @@ def main():
     ap.add_argument("--aufnahme", action="store_true",
                     help="ohne IDE laufen lassen und auf eine Ersatz-SD-Karte aufnehmen (bilder.csv pruefen)")
     ap.add_argument("--halt", type=float, default=0.0, help="HALT (m) im Profil: von selbst anhalten")
+    ap.add_argument("--ablehnen", action="store_true", help="mehr Gas im Profil, als der K64 erlaubt: faehrt nicht los")
     a = ap.parse_args()
 
     from nxpsim.k64 import K64, Bedienung
     import einstellungen as E
     E.PROFIL = a.profil
     E.PROFILE[a.profil] = dict(E.PROFILE[a.profil], HALT=a.halt)      # ohne --halt nie von selbst anhalten
+    if a.ablehnen:
+        E.PROFILE[a.profil]["GAS"] = 501
     E.MELDEN = True
     print("Bilder %s ..." % ("aus " + a.fahrt if a.fahrt else "aus der Simulation (Acht)"))
     bilder = bilder_aufnahme(a.fahrt, a.sekunden) if a.fahrt else bilder_simulation(a.sekunden)
@@ -285,6 +289,14 @@ def main():
 
     print()
     print("%d Bilder in %.1f s am PC, %d Zeichnungen" % (welt.n, dauer, ErsatzBild.zeichnungen))
+    if a.ablehnen:
+        pruefe(any("Kamera-Wert GAS = 501: abgelehnt" in z for z in welt.log), "K64 lehnt GAS = 501 ab")
+        pruefe(any("K64 lehnt GAS = 501 ab" in z for z in ausgabe), "das steht im Terminal der Kamera")
+        pruefe(any("K64 nimmt Werte nicht an" in z for z in ausgabe), "Grund 8 in der Zaehlung im Terminal")
+        pruefe(all(v[1] != 3 and v[2] == 1000 for v in welt.verlauf), "das Auto faehrt nicht los, Motor bleibt aus")
+        n_fehler = sum(1 for b, _ in ok if not b)
+        print("\n%d Pruefungen ok, %d Fehler" % (len(ok) - n_fehler, n_fehler))
+        return 1 if n_fehler else 0
     uebernommen = [z for z in welt.log if "Kamera-Wert" in z and "abgelehnt" not in z and "nicht" not in z]
     pruefe(any("Kamera-Wert KP = %d" % werte["KP"] in z for z in welt.log) or werte["KP"] == 200,
            "K64 hat KP aus dem Profil uebernommen")

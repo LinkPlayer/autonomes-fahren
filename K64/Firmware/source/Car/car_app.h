@@ -47,6 +47,7 @@ typedef enum
     PAR_DREH,   /* Pure Pursuit: Drehpunkt so viele mm vor der Hinterachse */
     PAR_VOR,    /* Pure Pursuit: Zeit vom Bild, bis das Auto dreht (ms) */
     PAR_TEMPO,  /* Pure Pursuit: Tempo bei GAS (mm/s) */
+    PAR_LV,     /* Pure Pursuit: Lenkmitte so viele us bei groesseren Pulsen als in LENK_KURVE (seit 3.2) */
     PAR_ANZAHL
 } ParNr;
 

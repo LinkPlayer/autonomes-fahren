@@ -54,6 +54,7 @@ typedef struct
 
 typedef struct
 {
+    float versatz_us;      /* Lenkmitte verschoben (LV, LENK_VERSATZ_US): die ganze LENK_KURVE liegt so viel hoeher */
     float kr[PP_SPEICHER]; /* Kruemmung (1/km, + = rechts) des Servo-Pulses je Takt, Ringspeicher */
     int32_t pos;           /* naechster Platz im Ringspeicher */
     /* zum Anzeigen */
@@ -62,11 +63,11 @@ typedef struct
     float u;               /* Lenkbefehl -1..1 */
 } PpCtrl;
 
-/* LENK_KURVE (car_config.h): Servo-Puls (us) -> Kruemmung der Bahn (1/km, + = rechts) und umgekehrt */
+/* LENK_KURVE (car_config.h): Servo-Puls (us) -> Kruemmung der Bahn (1/km, + = rechts) und umgekehrt, ohne Versatz */
 float lenk_kruemmung(float servo_us);
 float lenk_puls(float kr);
 
-/* Speicher so fuellen, als haette das Auto die ganze Zeit mit diesem Puls gelenkt */
+/* Speicher so fuellen, als haette das Auto die ganze Zeit mit diesem Puls gelenkt (versatz_us danach = 0) */
 void pp_reset(PpCtrl *p, float servo_us);
 /* alle LOOP_PERIOD_MS: Servo-Puls merken, der gerade ausgegeben wird */
 void pp_takt(PpCtrl *p, float servo_us);

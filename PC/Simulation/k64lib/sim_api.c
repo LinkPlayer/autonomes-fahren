@@ -353,7 +353,7 @@ SIM_API void sim_get_config(SimConfig *c)
     c->esc_fwd_start = ESC_FWD_START_US;
     c->esc_fwd_max = ESC_FWD_MAX_US;
     c->esc_arm_ms = ESC_ARM_MS;
-    c->esc_ramp_per_s = ESC_RAMP_PER_S;
+    c->esc_ramp_per_s = (float)ESC_RAMP_US_PER_S / (float)(ESC_FWD_MAX_US - ESC_FWD_START_US);
     c->pwm_freq_hz = PWM_FREQ_HZ;
     c->cam_baud = CAM_BAUD;
     c->cam_timeout_ms = CAM_TIMEOUT_MS;

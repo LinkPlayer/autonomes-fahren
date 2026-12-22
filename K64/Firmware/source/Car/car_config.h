@@ -45,10 +45,13 @@
 #define ESC_FWD_SIGN          (+1) /* +1 lassen: beim Flugregler sind kuerzere Pulse nur "aus".
                                       Dreht der Motor falsch herum: zwei Motorkabel tauschen. */
 #define ESC_FWD_START_US       60  /* Abstand zu NEUTRAL, ab dem das Auto faehrt (Teamtest: 60-70) */
-#define ESC_FWD_MAX_US        150  /* hoechster Abstand zu NEUTRAL = Vollgas fuer uns.
-                                      Fuer die ersten Tests klein lassen! (max. 500) */
+#define ESC_FWD_MAX_US        250  /* hoechster Abstand zu NEUTRAL = Vollgas fuer uns, mehr kann auch die Kamera nicht
+                                      verlangen. Bis 3.1: 150 (ca. 1,1 m/s). 250 waeren ca. 1,8 m/s (hochgerechnet aus
+                                      den Fahrten vom 22.12. bis 150). (max. 500) */
+#define POTI_GAS_MAX_US       150  /* so viel Gas hoechstens mit einem Poti: MESSFAHRT (Poti 1 ganz rechts) und FAHREN mit
+                                      DIP4 an (dort auch mehr, wenn die Kamera selbst schon mehr verlangt) */
 #define ESC_ARM_MS           3000  /* nach dem Einschalten so lange nur NEUTRAL senden */
-#define ESC_RAMP_PER_S       0.8f  /* Gas steigt hoechstens um 0.8 pro Sekunde (0..1)  */
+#define ESC_RAMP_US_PER_S     150  /* Gas steigt hoechstens um so viele us pro Sekunde (bis 3.1: 72). Weniger Gas gilt sofort. */
 
 /* PWM-Frequenz fuer Servo UND Fahrtregler (beide haengen an FTM2), 40..400 Hz */
 #define PWM_FREQ_HZ            50
@@ -147,16 +150,20 @@
 #define PP_TEMPO_MAX_MM_S    3000
 #define PP_GAS_STEHT_US        35
 /* Lenkkurve: Servo-Puls (us) -> Kruemmung der Bahn in 1/km (= 1000 / Radius in m), + = rechts.
-   Puls steigend, Kruemmung fallend. Gemessen 22.12. bis 1060 us rechts und ca. 1730 us links, das rechte Ende
-   ist verlaengert. Voll links (1740) am 22.12. abends genauer gemessen: -2280 (0,44 m Radius) statt -2050. Der
-   Unterschied ist klein, beim naechsten Flashen eintragen. Nach Umbauten an der Lenkung neu messen
-   (PC/Pruefstand/streckenplan.py). */
+   Puls steigend, Kruemmung fallend. Gemessen 22.12. zwischen 980 und 1740 us (17 Fahrten). Die Punkte ganz aussen
+   (900, 1820) sind verlaengert: Der Servo kommt dort nicht hin, sie werden nur mit LENK_VERSATZ_US gebraucht.
+   Nach Umbauten an der Lenkung neu messen (PC/Pruefstand/streckenplan.py). */
 #define LENK_KURVE                                                                             \
     {                                                                                          \
-        {980, 2900}, {1060, 2310}, {1100, 2040}, {1150, 1500}, {1200, 1080}, {1250, 720},      \
-        {1300, 300}, {1355, 130}, {1400, 0}, {1440, -280}, {1500, -580}, {1560, -1050},        \
-        {1620, -1600}, {1680, -1930}, {1740, -2050}                                            \
+        {900, 3400}, {980, 2850}, {1060, 2310}, {1100, 2040}, {1150, 1500}, {1200, 1080},      \
+        {1250, 720}, {1300, 300}, {1355, 130}, {1400, 0}, {1440, -280}, {1500, -580},          \
+        {1560, -1050}, {1620, -1600}, {1680, -1930}, {1740, -2230}, {1820, -2600}              \
     }
+/* Lenkmitte verschoben (Kamera-Wert LV, seit 3.2): Um so viele us liegt die ganze Lenkkurve bei groesseren Pulsen als
+   oben gemessen. 0 = wie gemessen (geradeaus bei 1400). Werden die Spurstangen verstellt, sodass das Auto z. B. bei
+   1360 us geradeaus faehrt: -40. Die Servo-Grenzen (SERVO_LEFT_US, SERVO_RIGHT_US) bleiben gleich. */
+#define LENK_VERSATZ_US         0
+#define LENK_VERSATZ_MAX_US    80  /* Grenze fuer LV, nach beiden Seiten */
 /* Was die Kamera 3.0 mit nah / mitte / fern meint (muss zu Kamera/einstellungen.py passen:
    HALB_MM und ZIEL_MM): Promille von KAM_HALB_MM, gemessen im Abstand KAM_ZIEL_MM von der Hinterachse */
 #define KAM_HALB_MM        255.0f
@@ -202,6 +209,8 @@
 /* Start / Sicherheit / Sonstiges                                      */
 /* ================================================================== */
 #define START_DELAY_MS       1000  /* Wartezeit nach Druck auf SW1, bevor das Auto losfaehrt */
+#define START_SPERRE_MS      1000  /* nach einem Stopp so lange kein neuer Start: Wer beim Anhalten zweimal auf SW1
+                                      drueckt, startet das Auto sonst gleich wieder (so am 22.12.) */
 #define LOOP_PERIOD_MS         10  /* Hauptschleife 100 Hz */
 #define STATUS_PERIOD_MS      100  /* Status an die Kamera senden (10 Hz) */
 #define LOG_PERIOD_MS         200  /* Statuszeile im RTT-Log (5 Hz) */

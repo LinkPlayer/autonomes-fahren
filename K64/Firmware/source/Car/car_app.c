@@ -19,6 +19,9 @@
 #if (MESSFAHRT_MS < PAR_MESS_MS_MIN) || (MESSFAHRT_MS > PAR_MESS_MS_MAX)
 #error "MESSFAHRT_MS muss zwischen PAR_MESS_MS_MIN und PAR_MESS_MS_MAX liegen"
 #endif
+#if (LENK_VERSATZ_US < -LENK_VERSATZ_MAX_US) || (LENK_VERSATZ_US > LENK_VERSATZ_MAX_US)
+#error "LENK_VERSATZ_US muss zwischen -LENK_VERSATZ_MAX_US und LENK_VERSATZ_MAX_US liegen"
+#endif
 #if (POTI1_STANDARD < 0) || (POTI1_STANDARD > 5) || (POTI2_STANDARD < 0) || (POTI2_STANDARD > 5)
 #error "POTI1_STANDARD und POTI2_STANDARD: 0..5"
 #endif
@@ -73,7 +76,7 @@ static void log_event(CarApp *a, uint32_t now, const char *s1, const char *s2)
 /* Einstellwerte (seit 3.0)                                                 */
 static const char *const PAR_NAMEN[PAR_ANZAHL] = {"KP", "KD", "GL", "GAS", "GASK", "KRV",
                                                   "WN", "WM", "WF", "P1", "P2", "MESS",
-                                                  "PP", "DREH", "VOR", "TEMPO"};
+                                                  "PP", "DREH", "VOR", "TEMPO", "LV"};
 
 const char *car_app_par_name(int nr)
 {
@@ -139,6 +142,10 @@ void car_app_par_grenzen(int nr, int32_t *lo, int32_t *hi)
         *lo = 0;
         *hi = PP_TEMPO_MAX_MM_S;
         break;
+    case PAR_LV:
+        *lo = -LENK_VERSATZ_MAX_US;
+        *hi = LENK_VERSATZ_MAX_US;
+        break;
     default:
         *lo = 0;
         *hi = -1;
@@ -164,6 +171,7 @@ static void par_standard(CarApp *a)
     a->par[PAR_DREH] = PP_DREH_MM;
     a->par[PAR_VOR] = PP_VORAUS_MS;
     a->par[PAR_TEMPO] = PP_TEMPO_MM_S;
+    a->par[PAR_LV] = LENK_VERSATZ_US;
 }
 
 int car_app_par_anzahl_kamera(const CarApp *a)
@@ -549,8 +557,13 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
         float k, anteil;
         if (io->dip[3] && (a->mode == MODE_FAHREN || a->mode == MODE_LENKTEST))
         {
+            float gas_max = (gas > (float)POTI_GAS_MAX_US) ? gas : (float)POTI_GAS_MAX_US;
             poti_anwenden(a->par[PAR_P1], io->pot1, &kp, &kd, &gl, &gas, &gask);
             poti_anwenden(a->par[PAR_P2], io->pot2, &kp, &kd, &gl, &gas, &gask);
+            if (gas > gas_max) /* mit dem Poti hoechstens POTI_GAS_MAX_US oder das, was die Kamera verlangt */
+            {
+                gas = gas_max;
+            }
         }
         if (gl > LENK_GLAETT_MAX_S)
         {
@@ -658,6 +671,7 @@ void car_app_tick(CarApp *a, uint32_t now, const CarInputs *io, CarAppOut *out)
     out->servo_us = servo_us;
     out->esc_us = esc_us;
     out->leds = a->out.leds;
+    a->pp.versatz_us = (float)a->par[PAR_LV];
     pp_takt(&a->pp, (float)servo_us); /* Pure Pursuit merkt sich, wie gelenkt wurde */
 
     /* Ereignisse ins Log */

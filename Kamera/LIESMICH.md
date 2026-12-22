@@ -1,8 +1,14 @@
 # Kamera-Programm 3.0
 
-Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2.1: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
+Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2.2: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 22.12.2026 (`3.0.0-beta.3`):** Mit `3.0.0-beta.2` fuhr das Auto die Acht mit Gas 140 in 6,1 s pro Runde (1,0 m/s), ohne ein ungültiges Bild. Neu in `beta.3` (der K64 bleibt auf **Firmware 3.1**):
+**Stand 22.12.2026 (`3.0.0-beta.4`):** Mit `3.0.0-beta.3` fuhr das Auto die Acht mit Gas 150 und Rechtskurven innen in 5,5 s pro Runde und hielt jedes Mal von selbst an. Neu in `beta.4` (braucht die **K64-Firmware 3.2**):
+
+- **Mehr Gas:** Profile `gas_170_innen` und `gas_190_innen`. Der K64 erlaubt jetzt bis 250 statt 150.
+- **Neue Lenkmitte** (`LENK_VERSATZ_US`): Nach dem Verstellen der Spurstangen fährt das Auto bei ca. 1360 statt 1400 µs geradeaus. Kamera und K64 rechnen mit demselben Wert. Sind die Spurstangen noch wie vorher, muss dort 0 stehen.
+- **Fährt nicht mit falschen Werten los:** Lehnt der K64 einen Wert ab (z. B. weil noch die alte Firmware drauf ist), meldet die Kamera „ungültig“ mit Grund 8 „K64 nimmt Werte nicht an“.
+
+Neu war in `beta.3`:
 
 - **Hält von selbst an** (`HALT` im Profil): so viele Meter nach dem Start, vorher wird es langsam. Siehe [Von selbst anhalten](#von-selbst-anhalten-halt-im-profil).
 - **Kurven innen fahren** (`INNEN_L`, `INNEN_R` im Profil): kürzerer Weg, also schnellere Runde. Siehe [Kurven innen](#kurven-innen-innen_l-innen_r-im-profil).
@@ -19,9 +25,9 @@ Neu war in `beta.1`:
 ## So kommt es auf die Kamera
 
 1. Alle `.py`-Dateien aus `Kamera/` (ohne `werkzeuge/`) und `sobel.mpy` (nicht im Repo) in denselben Ordner auf die Kamera kopieren. Steckt eine SD-Karte, auf die Karte.
-2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`). Die Testreihe ab `3.0.0-beta.3`: erst `gas_140_mitte` (wie zuletzt, zum Vergleich), dann `gas_140_innen` (Rechtskurven 8 cm innen), dann `gas_150_innen`; alle drei halten nach ca. 5 Runden von selbst an. `AUFNAHME = 4` nimmt jede Fahrt auf (nicht mit IDE).
+2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`). Die Testreihe ab `3.0.0-beta.4`: erst `gas_150_innen` (wie zuletzt, zum Vergleich mit den neuen Spurstangen), dann `gas_170_innen`, dann `gas_190_innen`; alle drei halten nach ca. 5 Runden von selbst an. `AUFNAHME = 4` nimmt jede Fahrt auf (nicht mit IDE).
 3. Erst ohne Auto in der OpenMV IDE starten: Im Terminal stehen Version, Profil, der Weg fürs Kantenbild (`sobel.mpy` oder `viper`) und für den Kreisbogen (ulab oder Python), jede Sekunde Bilder/s, wie viele Bilder ok waren und die Gründe der anderen, alle 50 Bilder die Rechenzeit, aufgeteilt in Kantenbild, Suche+Bogen, Gedächtnis und Rest (Zeichnen extra). Holt die IDE das Bild ab, rechnet die Kamera langsamer; für die echte Zeit in der IDE oben rechts „Disable“ anhaken oder mit Aufnahme ohne USB fahren (`bilder.csv`: Spalten `dauer_ms` und `us_kantenbild`, `us_suche_bogen`, `us_gedaechtnis`). Im Bild: weiße Kreuze auf den Kanten, schwarze Kreise = Mittelpunkte, schwarze Linie = Weg der Spurmitte (grau = Gedächtnis), große Kreuze = Zielpunkte, weißer Kreis = Ecke (Knick), weiße Quadrate = Anfang und Ende der Lücke an einer Kreuzung, oben zwei Statuszeilen. Die erste zeigt das Ergebnis („Kreuz“ = fährt gerade durch eine Kreuzung). Die zweite (ab alpha.5) zeigt, wie gesucht wurde (`Fenster` = mit Gedächtnis, `Start` = Startsuche, `Gedaechtnis` = Werte aus dem Gedächtnis, `Start abgel.` = Startsuche gefunden, aber noch nicht geglaubt), ob der `$S`-Status des K64 frisch ist (`frisch`, `alt` = seit 0,5 s keiner, `-` = noch nie einer) und wie viele Bilder in der letzten Sekunde einen Knick hatten oder die Startsuche brauchten. Die zwei Zahlen stehen auch im Terminal hinten an der Sekundenzeile (`Knick 3, Startsuche 1`), wenn sie nicht 0 sind.
-4. Dann mit dem K64 (Firmware 3.1) in LENKTEST schieben: Die Statuszeile zeigt `LENKTEST bereit | Werte 16/16`, sobald der K64 die Werte übernommen hat. Im RTT-Log des K64 steht jeder Wert (`Kamera-Wert KP = 130 …`).
+4. Dann mit dem K64 (Firmware 3.2) in LENKTEST schieben: Die Statuszeile zeigt `LENKTEST bereit | Werte 17/17`, sobald der K64 die Werte übernommen hat. Im RTT-Log des K64 steht jeder Wert (`Kamera-Wert KP = 130 …`).
 5. Läuft das, als `main.py` auf der Karte lassen; die Kamera startet dann ohne PC.
 
 ## Ablauf pro Bild (Dylans Weg)
@@ -105,7 +111,7 @@ Die Zielpunkte rutschen in Kurven so viele mm neben die Spurmitte, zur Innenseit
 | `main.py` | Kamera starten, Schleife, UART, LEDs, Aufnahme auf die SD-Karte, Zeichnen in der IDE |
 | `kamera_app.py` | alles ohne Hardware: ein Bild auswerten, mit dem K64 reden (`$S`, `$P`, `$Q`), Statuszeile, Zeichnung. Benutzen auch die PC-Tests |
 | `einstellungen.py` | alle Einstellwerte: Profile für den K64, Aufnahme, Anzeige, Auswertung |
-| `protokoll.py` | Nachrichten an den K64 bauen und seine lesen (`Schnittstelle_Kamera_K64.md`, Version 2.1) |
+| `protokoll.py` | Nachrichten an den K64 bauen und seine lesen (`Schnittstelle_Kamera_K64.md`, Version 2.2) |
 | `spur.py` | ein Bild auswerten: Kantenbild → Kanten → Bogen, Gedächtnis mit Bewegung, Not-Halt |
 | `kantenbild.py` | Kantenbild (Sobel) in den Suchzeilen: `sobel.mpy` oder unser Viper-Nachbau, Bit für Bit gleich |
 | `kanten.py` | Kanten suchen: Startsuche wie 1.0, mit Gedächtnis in Fenstern (Viper mit Probe) |

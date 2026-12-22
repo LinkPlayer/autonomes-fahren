@@ -24,7 +24,7 @@
 #include "Car/car_fmt.h"
 #include "RTT/SEGGER_RTT.h"
 
-#define FW_VERSION "3.1 (2026-12-22)"
+#define FW_VERSION "3.2 (2026-12-22)"
 
 /* Alles, was man im Debugger beobachten moechte, liegt in g_car
    (MCUXpresso: Expressions-Ansicht -> g_car eintragen, Programm pausieren),

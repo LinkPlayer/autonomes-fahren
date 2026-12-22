@@ -40,6 +40,7 @@ GRUENDE = {
     5: "Not-Halt: zu lange keine passenden Kanten",
     6: "Startsuche weicht vom Gedaechtnis ab",
     7: "Testfahrt zu Ende (HALT im Profil)",
+    8: "K64 nimmt Werte nicht an (Firmware 3.2 drauf?)",
 }
 
 
