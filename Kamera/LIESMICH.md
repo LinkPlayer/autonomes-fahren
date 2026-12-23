@@ -81,7 +81,7 @@ Dazu zwei Sicherungen:
 
 **Heller Boden:** Ist der Boden neben der Strecke heller als die Spur (zum Beispiel weißer Hallenboden), würde die Regel `JENSEITS_HELLER` jede Linie verwerfen. Sieht die Kamera im Stand 10 Bilder lang beide Linien nur ohne die Regel, schaltet sie sie selbst ab. Im Terminal steht dann „Boden ist heller als die Spur: Regel JENSEITS_HELLER aus“. Von Hand geht es mit `JENSEITS_PIXEL = 0`.
 
-**Umriss des Autos:** Die grauen Striche in der IDE müssen links und rechts außen an den Rädern und am Stoßfänger liegen, auch bei vollem Einschlag. Wird die Kamera verstellt oder vorne etwas angebaut, `AUTO_UMRISS` anpassen (Bildzeile, ab der es gilt, Spalte links, Spalte rechts).
+**Umriss des Autos:** Die grauen Striche in der IDE müssen links und rechts außen an den Rädern und am Stoßfänger liegen, auch bei vollem Einschlag. Der Schatten des Autos darf darüber hinausragen: Seine Kante ist andersherum hell und dunkel als die Randlinie auf dieser Seite und zählt nicht (geprüft 23.12.). Wird die Kamera verstellt oder vorne etwas angebaut, `AUTO_UMRISS` anpassen (Bildzeile, ab der es gilt, Spalte links, Spalte rechts).
 
 Geprüft wird das mit [`../PC/Pruefstand/randtest.py`](../PC/Pruefstand/LIESMICH.md): Das Auto fährt absichtlich bis 25 cm neben der Mitte.
 
