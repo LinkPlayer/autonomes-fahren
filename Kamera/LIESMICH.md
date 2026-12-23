@@ -2,7 +2,7 @@
 
 Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2.2: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 23.12.2026 (`3.0.0-beta.8`):** Mit `beta.7` (`VOR` 200, früher einlenken) pendelte das Auto: Zwischen den Schleifen lenkte es hin und her, und schneller war es auch nicht (4,6 bis 4,8 s pro Runde, mit `gas_210_innen` aus `beta.6` 4,57 s). `VOR` steht wieder auf 160. Neu in `beta.8`, am K64 (Firmware **3.2**) ändert sich nichts. **Gefahren am 23.12.:** `gas_250_aussen` ist mit 4,46 bis 4,48 s pro Runde das bisher schnellste Profil, das Pendeln ist weg.
+**Stand 23.12.2026 (`3.0.0-beta.8`):** Mit `beta.7` (`VOR` 200, früher einlenken) pendelte das Auto: Zwischen den Schleifen lenkte es hin und her, und schneller war es auch nicht (4,6 bis 4,8 s pro Runde, mit `gas_210_innen` aus `beta.6` 4,57 s). `VOR` steht wieder auf 160. Neu in `beta.8`, am K64 (Firmware **3.2**) ändert sich nichts. **Gefahren am 23.12.:** Das Pendeln ist weg. `gas_250_aussen` ist mit 4,46 bis 4,48 s pro Runde knapp das bisher schnellste Profil und bleibt näher an der Mitte als `gas_250_kurve_200`.
 
 - **Links und rechts innen:** `gas_210_beide` (`INNEN_L` und `INNEN_R` 80).
 - **Von außen anfahren (Dylans Idee):** `gas_210_aussen`. Nach einer Schleife bleibt das Auto auf der Seite, auf der es herauskommt. Auf der Acht ist das die Außenseite der nächsten Schleife. Siehe [Auf der Seite bleiben](#auf-der-seite-bleiben-seite-im-profil-ab-300-beta8).
