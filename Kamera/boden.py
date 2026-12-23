@@ -119,15 +119,24 @@ class Zeilen:
         for i, v in enumerate(self.zeilen):
             self.index[v] = i
             xs, ys = alle[2 * i], alle[2 * i + 1]
-            von, bis = W, -1
             for u in range(W):
                 p = boden(u, v)
                 if p is not None:
                     xs[u] = p[0]
                     ys[u] = p[1]
-                    if u < von:
-                        von = u
-                    bis = u
+            # Zusammenhaengendes Stueck um die Bildmitte, in dem x nach rechts zunimmt. In der Ecke unten rechts ist das
+            # Fischauge-Modell nicht mehr umkehrbar und lieferte dort Unsinn (bis 23.12. mitbenutzt)
+            von = bis = E.X_AUTO
+            if xs[von] < KEIN:
+                while bis + 1 < W and xs[bis] < xs[bis + 1] < KEIN:
+                    bis += 1
+                while von > 0 and xs[von - 1] < xs[von]:
+                    von -= 1
+                for u in range(W):
+                    if u < von or u > bis:
+                        xs[u] = ys[u] = KEIN
+            else:
+                von, bis = W, -1
             self.x.append(xs)
             self.y.append(ys)
             self.von.append(von)

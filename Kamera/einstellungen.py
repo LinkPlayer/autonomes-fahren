@@ -22,7 +22,7 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   INNEN_L, INNEN_R   in Links- / Rechtskurven so viele mm neben der Spurmitte fahren, zur Innenseite (0 = Mitte)
 #   HALT  so viele Meter nach dem Start von selbst anhalten (nur Testfahrten, 1 Runde zu Hause = 6 m), 0 = aus.
 #         IM RENNEN MUSS DAS 0 SEIN (oder fehlen).
-PROFIL = "gas_210_innen"     # Testreihe ab 3.0.0-beta.5: erst gas_210_innen, dann gas_230_innen, gas_250_innen
+PROFIL = "gas_210_innen"     # Testreihe ab 3.0.0-beta.6: gas_210_innen, dann gas_250_kurve_190, dann gas_250_kurve_200
 # Lenkmitte (K64-Firmware ab 3.2, Wert LV): Um so viele us hat sich die Lenkung verschoben, seit die Lenkkurve gemessen
 # wurde (22.12.: geradeaus bei ca. 1400 us). -40 = Spurstangen verstellt: links 1 Umdrehung kuerzer, rechts 1 laenger,
 # geradeaus jetzt bei ca. 1360 us, links mehr Einschlag. 0 = Spurstangen wie bis 22.12. Erlaubt -80 ... 80.
@@ -70,13 +70,18 @@ PROFILE = {
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
     "gas_190_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 190, "GASK": 190, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
-    # 3.0.0-beta.5: gas_190_innen fuhr am 23.12. sauber mit 4,8 s pro Runde. Mehr als 250 laesst der K64 nicht zu
+    # 3.0.0-beta.5: gas_190_innen fuhr am 23.12. sauber mit 4,8 s pro Runde, gas_210_innen mit 4,5 s. Mit gas_230_innen rutschte
+    # Otto in der linken Schleife hinaus: Mehr als ca. 4 m/s^2 quer halten die Reifen nicht. Schneller war er damit auch nicht
     "gas_210_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
     "gas_230_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 230, "GASK": 230, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
-    "gas_250_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 250, "KRV": 2000,
-                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    # 3.0.0-beta.6: viel Gas auf den Geraden, in den Schleifen nur so viel, wie die Reifen halten (GASK). Mehr als 250 laesst
+    # der K64 nicht zu
+    "gas_250_kurve_190": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 190, "KRV": 2000,
+                          "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    "gas_250_kurve_200": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 200, "KRV": 2000,
+                          "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
 }
 
 # --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
@@ -126,8 +131,17 @@ ZEILEN_ANZAHL = 30    # so viele Suchzeilen, gleichmaessig verteilt (Doku/Notize
 X_AUTO = 148          # Bildspalte der Fahrzeugmitte unten im Bild (von 1.0: Mitte von Stossstange und Vorderraedern)
 AUTO_OBEN = 165       # ab dieser Bildzeile ist unten das eigene Auto im Bild ...
 AUTO_L, AUTO_R = 95, 212   # ... zwischen diesen Spalten (dort nicht suchen, wie 1.0)
+# Umriss des eigenen Autos (gemessen 23.12. an 1297 Bildern, mit eingeschlagenen Raedern, ein paar Pixel Rand dazu): ab
+# Bildzeile ... von Spalte ... bis Spalte. Faehrt das Auto auf der Randlinie, liegt sie dort unter dem Auto.
+AUTO_UMRISS = ((168, 116, 178), (184, 102, 191), (214, 114, 197))
 KANTE_HELLER = 40     # Spurseite muss heller sein als die Linienseite (Summe von je 2 Pixeln, also im Mittel 20 Graustufen)
-FENSTER_MM = 70       # mit Gedaechtnis: so weit (quer, mm) links und rechts der Vorhersage suchen
+JENSEITS_PIXEL = 40   # Hinter der Linie (so viele Pixel weit) darf es hoechstens so viel heller sein als auf der Spurseite ...
+JENSEITS_HELLER = 60  # ... (Summe von je 2 Pixeln, also im Mittel 30 Graustufen). Sonst liegt die Spur hinter der Linie
+                      # und "Spurseite" ist der Boden daneben (23.12., rausgefahren mit Gas 230). JENSEITS_PIXEL = 0: aus
+HELL_BILDER = 10      # Ist der Boden heller als die Spur (weisser Hallenboden), geht das so nicht. Sieht die Kamera im Stand so
+                      # viele Bilder hintereinander beide Linien nur ohne die Regel, schaltet sie die Regel selbst ab
+FENSTER_MM = 70       # mit Gedaechtnis: so weit (quer, mm) links und rechts der Vorhersage suchen ...
+FENSTER_WACHS = 0.25  # ... und je mm Fahrt ohne Sicht so viel mm weiter (die Vorhersage wird ungenauer)
 
 # --- Einbau der Kamera -------------------------------------------------------------------------------------------------
 # Geradeaus faehrt das Auto so viel Grad rechts neben der Kamera-Achse (die Kamera schaut etwas nach links). Gemessen
@@ -150,8 +164,9 @@ WEITER_AB_MM = 350.0          # ... und erst so weit hinter der Ecke (Kreuzung 5
                               # Seitenarms: Der bog den Weg zur Seite (Fahrten 22.12.). 0 = wie bis alpha.6
 LUECKE_ZEILEN = 6     # Randlinie mit Luecke von so vielen Suchzeilen (mitten in der Kreuzung): kurzes nahes Stueck
                       # davor zaehlt nur, wenn es auf der Geraden des fernen liegt (WEITER_TOLERANZ_MM), 0 = aus
-FERN_MIN_PUNKTE = 2   # hinter so einer Luecke zaehlen weniger Kanten nicht: Ein einzelner ferner Punkt (Rand der Querspur)
-                      # bog sonst den ganzen Weg (22.12.; 2 bis 5 praktisch gleich gut). 0 = aus, wie bis alpha.7
+FERN_LUECKE_ZEILEN = 3   # Stuecke einer Randlinie hinter so einer Luecke (Suchzeilen ohne Kante) zaehlen nur mit mindestens ...
+FERN_MIN_PUNKTE = 3   # ... so vielen Kanten. Ein einzelner ferner Punkt (Rand der Querspur, Boden daneben) biegt sonst den
+                      # ganzen Weg (22.12. und 23.12.; bis beta.5: Luecke 6, 2 Kanten). 0 = aus
 # Kreuzung an der Luecke erkennen (Dylan 20.12.): beide Randlinien haben eine Luecke (mindestens LUECKE_ZEILEN
 # Suchzeilen) wie eine Kreuzung, links und rechts im gleichen Abstand. Dann geht jede Randlinie als Gerade durch die
 # Kanten kurz vor und kurz hinter der Luecke. Mitten in der Kreuzung (nah keine Kante) zaehlt hinten nur das
@@ -173,11 +188,18 @@ ZIEL_MM = (260.0, 390.0, 600.0)   # Zielpunkte nah / mitte / fern: Abstand von d
 R_MIN_M = 0.30        # engere Kurve (Radius der Spurmitte) ist nicht moeglich: ungueltig (offiziell ca. 0,47 m)
 KNICK_GRAD = 30.0     # Knick in einer Randlinie (Kreuzung): Richtung aendert sich um mehr als so viel ...
 KNICK_JE_M = 12.0     # ... und schneller als so viel pro Meter (1/m). Engste offizielle Linie: ca. 5 pro Meter.
+KNICK_PRUEFEN_MM = 250.0  # Knick nur, wenn die Linie auch einen Punkt weiter (hoechstens so weit weg) abbiegt. Sonst ist es ein
+                      # einzelner falscher Punkt oder ein Absatz (Fuge zwischen zwei Teilen): Punkt weg, Linie weiter (23.12.)
+KNICK_FENSTER = 5     # Fenstersuche: vor dem Knick hoechstens 3 Punkte, dahinter noch mindestens so viele: keine Ecke, sondern
+                      # eine Stoerung direkt vor dem Auto (hinter echten Ecken am 22. und 23.12.: hoechstens 3)
 KNICK_MIN_VOR = 1     # Knick erst, wenn so viele Punkte der Randlinie davor liegen (22.12.: 2 machte mehr ungueltig)
 KNICK_HALTEN = 0.7    # Hysterese gegen Flackern: war im letzten Bild auf derselben Seite hoechstens KNICK_HALTEN_MM
 KNICK_HALTEN_MM = 150.0   # daneben ein Knick, reicht so viel mal KNICK_GRAD und KNICK_JE_M (1 = aus, wie bis alpha.4)
+SPRUNG_ZIEL_MM = 100.0       # Fenstersuche: Der mittlere Zielpunkt darf hoechstens so weit neben dem aus dem Gedaechtnis
+                             # liegen (gemessen beim Fahren: hoechstens 84), sonst neu suchen (23.12.)
 START_PRUEFEN = True         # Fenstersuche leer, Startsuche weicht stark vom Gedaechtnis ab: erst glauben, wenn ...
 START_ABWEICHUNG_MM = 120.0  # ... der nahe Zielpunkt mehr als so weit daneben liegt ...
+START_ABWEICHUNG_MITTE_MM = 150.0   # ... oder der mittlere mehr als so weit (23.12.) ...
 START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Gedaechtnis)
 
 # --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
@@ -185,16 +207,21 @@ START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Ged
 # TEMPO_TABELLE: gemessen 22.12. auf der Acht (PC/Pruefstand/streckenplan.py), im Mittel ueber eine Runde: 1070 us =
 # 0,52 m/s (31 Runden), 1080 us = 0,585, 1100 us = 0,725, 1120 us = 0,87, 1140 us = 1,015 m/s (je 9 bis 27 Runden).
 # 23.12.: 1150 us = 1,06 (am 22.12. 1,10), 1170 us = 1,16, 1190 us = 1,26 m/s (je 9 Runden). Das Gas wirkt je nach Ladung des
-# Akkus ein paar Prozent staerker oder schwaecher, deshalb stehen hier Werte dazwischen. 1063 us aus den Aufnahmen vom
-# 18.12., ungenau. Ueber 1190 us rechnet das Programm geradlinig weiter.
+# Akkus ein paar Prozent staerker oder schwaecher, deshalb stehen hier Werte dazwischen. 23.12. abends: 1210 us = 1,40 m/s
+# (9 Runden), 1230 us = 1,47 m/s (2 Runden). 1063 us aus den Aufnahmen vom 18.12., ungenau. Ueber 1230 us rechnet das
+# Programm geradlinig weiter.
 # LENK_TABELLE und SERVO_VERZUG_MS (19.12.) hat die Messung vom 22.12. bestaetigt, nur voll links lenkt das Auto etwas
 # schwaecher (1740 us: ca. -2,28 statt -2,50). Fuer das Gedaechtnis macht das keinen Unterschied, deshalb bleibt es so.
 # Nach Umbauten an Lenkung oder Antrieb neu messen.
 TEMPO_TABELLE = ((1000, 0.0), (1035, 0.0), (1063, 450.0), (1070, 520.0), (1080, 585.0), (1100, 725.0), (1120, 870.0),
-                 (1140, 1015.0), (1150, 1075.0), (1170, 1175.0), (1190, 1270.0))   # Gas-Puls (us) -> Tempo (mm/s)
+                 (1140, 1015.0), (1150, 1075.0), (1170, 1175.0), (1190, 1270.0),
+                 (1210, 1390.0), (1230, 1480.0))                                   # Gas-Puls (us) -> Tempo (mm/s)
 # Beide gelten fuer die Spurstangen wie bis 22.12.; danach verschiebt LENK_VERSATZ_US (oben) die LENK_TABELLE.
 LENK_TABELLE = ((980, 3.21), (1111, 1.78), (1201, 1.03), (1269, 0.56), (1320, 0.17), (1355, 0.05), (1440, 0.0),
                 (1505, -0.59), (1596, -1.41), (1740, -2.50))           # Servo-Puls (us) -> Kruemmung (1/m, + rechts)
+HAFT_QUER = 4.2       # mehr Querbeschleunigung (m/s^2, gerechnet mit dem Tempo aus der TEMPO_TABELLE) halten die Reifen
+                      # nicht: Mit Gas 210 und 230 wird die Kurve trotz vollem Einschlag weiter (gemessen 23.12., links 4,2
+                      # bis 4,4, rechts 4,2). Ohne diese Grenze dreht sich der gemerkte Weg zu schnell. Reifen neu: neu messen
 SERVO_VERZUG_MS = 80  # die Drehung folgt dem Servo-Wert im $S-Status ca. so viel spaeter
 GEDAECHTNIS_MS = 1000 # Gedaechtnis gilt hoechstens so lange ohne passende Kanten (auch im Stand)
 NOTHALT_MM = 450.0    # so weit ohne passende Kanten (nur Gedaechtnis) -> ungueltig, der K64 haelt nach 300 ms

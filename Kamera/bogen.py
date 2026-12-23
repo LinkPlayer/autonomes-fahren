@@ -41,6 +41,7 @@ GRUENDE = {
     6: "Startsuche weicht vom Gedaechtnis ab",
     7: "Testfahrt zu Ende (HALT im Profil)",
     8: "K64 nimmt Werte nicht an (Firmware 3.2 drauf?)",
+    9: "Spur passt nicht zum letzten Bild",
 }
 
 
@@ -127,7 +128,10 @@ def knick(K, halten=None):
         je_m *= E.KNICK_HALTEN
     sicher_kleiner = math.cos(grenze) + 1e-9   # cos darueber: Winkel sicher unter der Grenze, acos sparen
     voll = math.radians(E.KNICK_GRAD)
-    for k in range(max(1, E.KNICK_MIN_VOR), len(K) - 1):   # vor der Ecke mindestens KNICK_MIN_VOR Punkte
+    cos_voll = math.cos(voll)
+    k = max(1, E.KNICK_MIN_VOR) - 1            # vor der Ecke mindestens KNICK_MIN_VOR Punkte
+    while k + 2 < len(K):
+        k += 1
         ax, ay = K[k][0] - K[k - 1][0], K[k][1] - K[k - 1][1]
         bx, by = K[k + 1][0] - K[k][0], K[k + 1][1] - K[k][1]
         la, lb = math.sqrt(ax * ax + ay * ay), math.sqrt(bx * bx + by * by)
@@ -138,12 +142,20 @@ def knick(K, halten=None):
             continue
         w = math.acos(max(-1.0, min(1.0, cosw)))
         rate = w / ((la + lb) / 2000.0)
-        if w > voll and rate > E.KNICK_JE_M:
-            return k
-        if halten and w > grenze and rate > je_m:
+        ecke = w > voll and rate > E.KNICK_JE_M
+        if not ecke and halten and w > grenze and rate > je_m:
             for y in halten:
                 if abs(K[k][1] - y) <= E.KNICK_HALTEN_MM:
-                    return k
+                    ecke = True
+        if ecke:
+            if E.KNICK_PRUEFEN_MM and k + 2 < len(K):
+                bx, by = K[k + 2][0] - K[k][0], K[k + 2][1] - K[k][1]
+                lb = math.sqrt(bx * bx + by * by)
+                if 1e-6 < lb <= E.KNICK_PRUEFEN_MM and (ax * bx + ay * by) / (la * lb) > cos_voll:
+                    del K[k + 1]               # einen Punkt weiter geht die Linie wie vorher weiter: keine Ecke
+                    k -= 1
+                    continue
+            return k
     return -1
 
 
@@ -237,22 +249,44 @@ def nah_an_fern(K):
     K[:j] = [p for p in K[:j] if abs(p[0] - a - b * (p[1] - y0)) * f <= E.WEITER_TOLERANZ_MM]
 
 
-def luecke(P):
+def luecke(P, auto=0):
     """Erste grosse Luecke einer Randlinie (Rohkanten oder Kette): mindestens LUECKE_ZEILEN Suchzeilen ohne Kante, davor
-    und dahinter Kanten. -> Index der ersten Kante dahinter oder -1."""
+    und dahinter Kanten. auto: bis zu dieser Zeile liegt die Linie unter dem eigenen Auto, dort fehlende Kanten zaehlen
+    nicht. -> Index der ersten Kante dahinter oder -1."""
     for j in range(1, len(P)):
-        if P[j][2] - P[j - 1][2] >= E.LUECKE_ZEILEN:
+        a = P[j - 1][2]
+        if P[j][2] - (a if a > auto else auto) >= E.LUECKE_ZEILEN:
             return j
     return -1
 
 
-def ferne_einzelne_weg(K):
-    """Weniger als FERN_MIN_PUNKTE Kanten hinter einer grossen Luecke der Kette zaehlen nicht (22.12.). Fall: Kurz vor
-    der Kreuzung endet die Randlinie an der Ecke, und das Suchfenster trifft weit vorne einmal den Rand der Querspur.
-    Dieser eine Punkt bestimmt sonst fast allein die Kruemmung, und die Fenster folgen dann dem krummen Weg."""
-    j = luecke(K)
-    if j > 0 and len(K) - j < E.FERN_MIN_PUNKTE:
-        del K[j:]
+def verdeckte_luecke(P, auto):
+    """Randlinie unter dem eigenen Auto (bis Suchzeile auto) und davor mindestens LUECKE_ZEILEN Suchzeilen leer: Die Linie
+    endet unter dem Auto, davor ist wohl die Kreuzung. -> Index der ersten Kante hinter der Luecke oder -1."""
+    if auto:
+        for k in range(len(P)):
+            if P[k][2] > auto:
+                return k if P[k][2] - auto >= E.LUECKE_ZEILEN else -1
+    return -1
+
+
+def ferne_einzelne_weg(K, auto=0):
+    """Hinter einer Luecke der Kette (FERN_LUECKE_ZEILEN Suchzeilen ohne Kante) muessen insgesamt noch mindestens
+    FERN_MIN_PUNKTE Kanten kommen, sonst zaehlen sie nicht. Fall 1 (22.12.): Kurz vor der Kreuzung endet die Randlinie an der
+    Ecke, und das Suchfenster trifft weit vorne den Rand der Querspur. Fall 2 (23.12.): In der Kurve sucht das Fenster
+    hinter dem sichtbaren Ende der Linie auf dem Boden neben der Strecke und findet dort irgendeine Kante. So ein ferner
+    Punkt bestimmt sonst fast allein die Kruemmung, und die Fenster folgen dann dem krummen Weg.
+    auto: bis zu dieser Zeile liegt die Linie unter dem eigenen Auto, dort fehlende Kanten zaehlen nicht."""
+    n = len(K)
+    vor = auto if auto else -1
+    grenze = E.LUECKE_ZEILEN          # vor der ersten Kante (nah nichts zu sehen)
+    for i in range(n):
+        z = K[i][2]
+        if z - vor >= grenze and n - i < E.FERN_MIN_PUNKTE:
+            del K[i:]
+            return
+        vor = z if z > auto else auto
+        grenze = E.FERN_LUECKE_ZEILEN
 
 
 def gerade_fit(Q, y0, start=None):
@@ -655,26 +689,37 @@ def zielpunkt(z, L_mm):
     return ((k - C * y) * 1000.0, y * 1000.0)
 
 
-def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=None):
+def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=None, verdeckt=None):
     """Kanten (Spalten je Suchzeile) -> Ergebnis. kreuzung: vor kurzem eine Kreuzung gesehen (Spur, KREUZUNG_HALTEN_MS).
-    knicke_vorher: Knicke des letzten Bildes (Spur), fuer die Hysterese KNICK_HALTEN."""
+    knicke_vorher: Knicke des letzten Bildes (Spur), fuer die Hysterese KNICK_HALTEN. verdeckt: None bei der Startsuche;
+    bei der Fenstersuche (links, rechts): bis zu dieser Suchzeile liegt die Randlinie unter dem eigenen Auto
+    (kanten.Kanten.verdeckt), 0 = frei."""
+    fenster = verdeckt is not None
+    vl, vr = verdeckt if fenster else (0, 0)
     e = Ergebnis()
     P_links = bodenpunkte(tab, links_spalten)
     P_rechts = bodenpunkte(tab, rechts_spalten)
     e.links = kette(P_links)
     e.rechts = kette(P_rechts)
     jl = jr = -1
+    ul = ur = -1                         # Luecke, die unter dem eigenen Auto beginnt
     beide = False
     if E.KREUZUNG_LUECKE:
-        jl, jr = luecke(P_links), luecke(P_rechts)
-        e.nah_frei = (jl < 0 and jr < 0 and len(P_links) > 0 and len(P_rechts) > 0 and
-                      P_links[0][1] < E.NAH_FEHLT_MM and P_rechts[0][1] < E.NAH_FEHLT_MM)
+        jl, jr = luecke(P_links, vl), luecke(P_rechts, vr)
+        ul, ur = verdeckte_luecke(P_links, vl), verdeckte_luecke(P_rechts, vr)
+        e.nah_frei = (jl < 0 and jr < 0 and ul < 0 and ur < 0 and len(P_links) > 0 and len(P_rechts) > 0 and
+                      (vl > 0 or P_links[0][1] < E.NAH_FEHLT_MM) and (vr > 0 or P_rechts[0][1] < E.NAH_FEHLT_MM))
         if jl > 0 and not E.KREUZUNG_MIN_MM <= P_links[jl][1] - P_links[jl - 1][1] <= E.KREUZUNG_MAX_MM:
             jl = -1                      # Luecke passt nicht zu einer Kreuzung
         if jr > 0 and not E.KREUZUNG_MIN_MM <= P_rechts[jr][1] - P_rechts[jr - 1][1] <= E.KREUZUNG_MAX_MM:
             jr = -1
-        beide = (jl > 0 and jr > 0 and
-                 abs(P_links[jl - 1][1] - P_rechts[jr - 1][1]) <= E.KREUZUNG_VERSATZ_MM)
+        if ul >= 0:
+            jl = -1
+        if ur >= 0:
+            jr = -1
+        beide = ((jl > 0 and jr > 0 and
+                  abs(P_links[jl - 1][1] - P_rechts[jr - 1][1]) <= E.KREUZUNG_VERSATZ_MM) or
+                 (jl > 0 and ur >= 0) or (jr > 0 and ul >= 0))
     gl = gr = None
     if (beide or kreuzung) and (jl > 0 or jr > 0):
         gl = kreuzung_gerade(P_links, jl) if jl > 0 else None
@@ -685,7 +730,7 @@ def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=
             e.kreuzung = True
             kreuzung = True
     gerade = False                       # Weg als Gerade: Kreuzung nah (KREUZUNG_GERADE_MM) oder Auto mitten drin
-    for seite, K, P, j, g in ((-1, e.links, P_links, jl, gl), (1, e.rechts, P_rechts, jr, gr)):
+    for seite, K, P, j, g, auto, u in ((-1, e.links, P_links, jl, gl, vl, ul), (1, e.rechts, P_rechts, jr, gr, vr, ur)):
         if kreuzung:                     # Kreuzung: die Spur geht gerade durch (Gerade vor und hinter der Luecke)
             if g is not None:
                 y_vor = P[j - 1][1]
@@ -696,7 +741,8 @@ def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=
                 if y_vor < E.KREUZUNG_GERADE_MM:
                     gerade = True
                 continue
-            if P and P[0][1] > E.NAH_FEHLT_MM and kreuzung_innen(K, P):
+            if (kreuzung_innen(K, P[u:]) if u >= 0 else
+                    not auto and P and P[0][1] > E.NAH_FEHLT_MM and kreuzung_innen(K, P)):
                 e.kreuz_gerade = True
                 gerade = True
                 continue
@@ -705,6 +751,11 @@ def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=
             halten = [kk[2] for kk in knicke_vorher if kk[0] == seite]
         k = knick(K, halten)
         weiter = []
+        if fenster and 0 <= k <= 2 and len(K) - 1 - k >= E.KNICK_FENSTER:
+            # Davor nur 1 bis 3 Punkte, dahinter geht die Linie im Fenster noch lange weiter: keine Ecke (deren Seitenarm
+            # liegt nach 1 bis 3 Zeilen ausserhalb des Fensters), sondern eine Stoerung ganz vorne (Hand, eigenes Auto)
+            del K[:k + 1]
+            k = -1
         if k >= 0:
             e.knick_kandidaten.append((seite, K[k][0], K[k][1]))
             e.knicke.append((seite, K[k][0], K[k][1]))
@@ -716,8 +767,9 @@ def auswerten(tab, links_spalten, rechts_spalten, kreuzung=False, knicke_vorher=
                 del K[k + 1:]            # hinter dem Knick gehoert die Linie zum Seitenarm der Kreuzung
         if E.LUECKE_ZEILEN > 0:
             if not weiter:
-                ferne_einzelne_weg(K)
-            nah_an_fern(K)
+                ferne_einzelne_weg(K, auto)
+            if not auto:
+                nah_an_fern(K)
     e.mitten = mittelpunkte(e.links, -1) + mittelpunkte(e.rechts, 1)
     if len(e.mitten) < E.MIN_PUNKTE:
         e.grund = 1

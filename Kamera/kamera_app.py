@@ -279,6 +279,10 @@ class KameraApp:
             for u in (s.links[i], s.rechts[i]):
                 if u >= 0:
                     img.draw_cross((u, v), color=255, size=2)
+        for i, a in enumerate(s.kanten.umriss):       # Umriss des eigenen Autos (AUTO_UMRISS): graue Striche
+            if a is not None:
+                img.draw_line((a[0], s.zeilen[i] - 2, a[0], s.zeilen[i] + 2), color=128)
+                img.draw_line((a[1], s.zeilen[i] - 2, a[1], s.zeilen[i] + 2), color=128)
         for m in e.mitten[::2]:                       # Mittelpunkte (jeder zweite): schwarze Kreise
             q = boden.bild(m[0], m[1])
             if q is not None and 0 <= q[0] < W and 0 <= q[1] < H:

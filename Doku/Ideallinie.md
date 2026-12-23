@@ -71,7 +71,7 @@ Zwei Dinge ziehen in verschiedene Richtungen: Der **kurze Weg** will nach innen,
 
 ## 5. Reihenfolge
 
-1. **`3.0.0-beta.5` auf der Acht fahren** (Dylan, Gas 210, 230, 250). Das zeigt nebenbei, wo die Haftung aufhört: Gas 230 braucht in den Schleifen ca. 4,7 m/s² quer, Gas 250 ca. 5,4. Gemessen sind bisher höchstens 4,3 m/s².
+1. **`3.0.0-beta.5` auf der Acht fahren** (Dylan, 23.12., erledigt): Gas 210 sauber mit 4,5 s pro Runde, mit Gas 230 rutschte Otto in der linken Schleife hinaus. Damit kennen wir die Haftung: ca. 3,5 m/s² links, 4 m/s² rechts. Ab `3.0.0-beta.6` gibt er deshalb auf den Geraden mehr Gas als in den Schleifen, das ist der erste einfache Schritt zu Punkt 6.
 2. Kamera am PC: Weg aus Punkten, Ziel 1 m Sicht. Geprüft an den Aufnahmen von der Acht, dort ist die Lage des Autos genau bekannt.
 3. Gummiband in der Simulation: Acht, S-Strecke, Beispielstrecke, viele ausgewürfelte Strecken. Erst weiter, wenn das Auto nie hinausfährt und überall schneller ist als heute.
 4. Am Auto auf der Acht: Schlauch ±4, dann ±8, dann ±12 cm, zuerst immer mit bekanntem Gas.
@@ -84,8 +84,8 @@ Zwei Dinge ziehen in verschiedene Richtungen: Der **kurze Weg** will nach innen,
 
 ## 6. Womit gerechnet wurde, und was unsicher ist
 
-- **Auto:** engste Bahn 0,42 bis 0,45 m Radius je nach Tempo (gemessen). Haftung 4,3 m/s² quer: so viel hatte Otto am 23.12. ohne zu rutschen, **die echte Grenze kennen wir nicht**. Mit 6 m/s² wären alle Tempi in der Tabelle 15 bis 20 % höher. Beschleunigen 2, Bremsen 2,5 m/s².
-- **S-Kurven (Abschnitt 1 und 5):** ganze Kette simuliert, mit dem echten Kamera- und K64-Programm und dem vermessenen Auto. Dieses nachgebaute Auto ist nur auf der Acht geprüft, noch nie an einer echten S-Kurve. Am ähnlichsten ist dort der Wechsel von einer Schleife in die andere: Bei Gas 190 liegt das gerechnete Auto dabei typisch 3 bis 4 cm neben dem echten, an der schlechtesten Stelle 8 cm. Die Zahlen für S-Kurven sind also nur ungefähr.
+- **Auto:** engste Bahn 0,42 bis 0,45 m Radius je nach Tempo (gemessen). Haftung 4,3 m/s² quer. **Gemessen am 23.12. abends sind es weniger: ca. 3,5 links und 4 rechts.** Die Tempi in der Tabelle sind also für unsere Reifen ca. 5 bis 10 % zu hoch, der Vergleich der Linien bleibt richtig. Mit 6 m/s² wären sie 15 bis 20 % höher. Beschleunigen 2, Bremsen 2,5 m/s².
+- **S-Kurven (Abschnitt 1 und 5):** ganze Kette simuliert, mit dem echten Kamera- und K64-Programm und dem vermessenen Auto. Dieses nachgebaute Auto ist nur auf der Acht geprüft, noch nie an einer echten S-Kurve, und es kannte die Haftgrenze noch nicht: In echt treibt es ab Gas 210 eher weiter hinaus. Am ähnlichsten ist dort der Wechsel von einer Schleife in die andere: Bei Gas 190 liegt das gerechnete Auto dabei typisch 3 bis 4 cm neben dem echten, an der schlechtesten Stelle 8 cm. Die Zahlen für S-Kurven sind also nur ungefähr.
 - **Mit vorgegebener Linie** (±12 cm) bleibt dasselbe simulierte Auto in der S-Kurve bei Gas 230 bei 13 cm statt 25 cm neben der Mitte und fährt die Runde in 14,9 statt 15,6 s. Der heutige Lenkregler kann der Linie also folgen, aber nicht genau: An manchen Stellen liegt er 5 bis 7 cm daneben. Deshalb der schmale Schlauch am Anfang.
 - **Gummiband:** Ein erster grober Versuch am PC holt bei heutigem Tempo gut die Hälfte des möglichen Gewinns (3 von 6 %). Da ist noch Arbeit nötig.
 - **Beispielstrecke:** aus dem Bild im Regelwerk ausgemessen. Sie hat nur 90°-Kurven, das ist für die Linie günstig. Auf ausgewürfelten Strecken mit vielen langen Kurven holt 1 m Sicht bei 2 m/s nur etwa ein Drittel des möglichen Gewinns.

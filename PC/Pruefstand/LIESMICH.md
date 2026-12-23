@@ -2,7 +2,7 @@
 
 Rechnet das Kamera-Programm 3.0 am PC nach, mit demselben Code wie auf der Kamera. So sehen wir vor jeder Fahrt, ob eine Änderung besser oder schlechter ist.
 
-## Da (22.12.2026)
+## Da (23.12.2026)
 
 - **`pruefe.py`:** rechnet das ganze Kamera-Programm (`Kamera/spur.py`) nach.
   1. Alle Aufnahmen im Ordner `Fahrten` neben dem Repo (oder `--fahrten ORDNER`, oder nur einzelne Namen). Je Aufnahme: ungültige Bilder mit Grund, Anteil aus dem Gedächtnis, Not-Halte, längste Lücke, Sprünge von `mitte` über 300 / 600 ‰, Rechenzeit am PC. Daneben dieselben Zahlen der Version, die damals gefahren ist (aus `bilder.csv`).
@@ -29,12 +29,21 @@ Rechnet das Kamera-Programm 3.0 am PC nach, mit demselben Code wie auf der Kamer
   python PC/Pruefstand/streckenplan.py ../Fahrten/2026-12-22/auto_017 --tabelle --json ergebnis.json
   ```
   Nach einem Umbau an Kamera, Lenkung oder Antrieb: ein paar Runden auf der Acht aufnehmen, damit messen und die Werte eintragen (`KAMERA_SCHRAEG_GRAD`, `TEMPO_TABELLE`, `LENK_TABELLE` in `Kamera/einstellungen.py`, `LENK_KURVE`, `PP_…` in `K64/Firmware/source/Car/car_config.h`).
-- **`regelkreis.py`** (22.12., Auto neu vermessen 23.12.): lässt ein nachgebautes Auto auf dieser Acht fahren, mit dem **echten Kamera-Programm und der echten K64-Firmware-Logik**. Das Auto verhält sich wie Otto am 23.12. (`auto_027` … `auto_029`: Lenkkurve mit den neuen Spurstangen, Hängen der Lenkung, Rutschen, Verzögerung, Tempo, schräge Kamera). Gegen die Fahrten geprüft: Rundenzeit mit Gas 150 / 170 / 190 auf 1–4 % gleich, Lage neben der Mitte auf ca. 3–4 cm. So sieht man vor dem Testen auf der Strecke, was eine Änderung am Lenken bringt, auch bei mehr Tempo und mit absichtlich falschen Annahmen.
+- **`regelkreis.py`** (22.12., Auto zuletzt vermessen 23.12. abends): lässt ein nachgebautes Auto auf dieser Acht fahren, mit dem **echten Kamera-Programm und der echten K64-Firmware-Logik**. Das Auto verhält sich wie Otto am 23.12. (`auto_027` … `auto_031`, 74 gemessene Schleifen): Lenkkurve mit den neuen Spurstangen, Hängen der Lenkung, Verzögerung, Tempo, schräge Kamera und seit beta.6 die **Haftung der Reifen**. Im gerechneten Bild ist auch das eigene Auto zu sehen. So sieht man vor dem Testen auf der Strecke, was eine Änderung am Lenken bringt, auch bei mehr Tempo und mit absichtlich falschen Annahmen.
   ```
-  python PC/Pruefstand/regelkreis.py --profil gas_190_innen gas_210_innen --starts 4
-  python PC/Pruefstand/regelkreis.py --profil gas_210_innen --stress
+  python PC/Pruefstand/regelkreis.py --profil gas_210_innen gas_250_kurve_190 --starts 4
+  python PC/Pruefstand/regelkreis.py --profil gas_250_kurve_190 --stress
+  python PC/Pruefstand/regelkreis.py --profil gas_250_kurve_190 --dinge 5     mit Schuhen, Papier usw. neben der Strecke
   ```
-  Grenzen: Die Bilder sind sauberer als echte (keine Bewegungsunschärfe), und gemessen ist das Auto nur bis Gas 190 (1,4 m/s). Darüber treibt das echte Auto wahrscheinlich weiter nach außen als gerechnet.
+  Gegen die Fahrten geprüft (mit dem Kamera-Programm von beta.5): Gas 210 treibt gerechnet bis 13–14 cm nach außen (gefahren 13), Gas 230 fährt in 4 von 4 Fahrten hinaus (gefahren 2 von 2). Rundenzeit mit Gas 150 / 170 / 190 / 210 gerechnet 5,5 / 5,1 / 4,8 / 4,8 s, gefahren 5,7 / 5,2 / 4,8 / 4,5 s: Wo die Reifen rutschen, rechnet es ca. 6 % zu langsam.
+
+  Grenzen: Die Bilder sind sauberer als echte (keine Bewegungsunschärfe), und gemessen ist das Auto nur bis Gas 230 und nur auf der Acht.
+- **`randtest.py`** (23.12.): Hält die Kamera die Spur auch, wenn das Auto halb neben der Strecke fährt? Das Auto treibt auf einen festen Abstand neben die Mitte (bis 25 cm), bleibt dort und kommt zurück, mit und ohne Dinge auf dem Boden daneben. Je Abstand steht da, wie viele Bilder richtig, falsch (mittlerer Zielpunkt mehr als 6 cm daneben) oder ungültig waren. Dauert ca. 3 Minuten. Nach jeder Änderung an `kanten.py`, `bogen.py` oder `spur.py` vorher/nachher vergleichen.
+  ```
+  python PC/Pruefstand/randtest.py
+  python PC/Pruefstand/randtest.py --d 200 -200 --dinge 5
+  ```
+  Stand beta.6: bis 22 cm neben der Mitte höchstens 1,2 % falsche Bilder (beta.5 bis 10,6 %), bei 25 cm 4–5 % falsch und 10–29 % ungültig.
 - **`sobel_bauen.sh`:** baut `sobel.mpy` aus dem Quelltext des anderen Teams, für die Kamera (`armv7emsp`) und für die PC-Tests (`x64`). Der Quelltext und `build_sobel/` kommen nicht ins Repo.
 
 Werkzeuge für die Tests (einmal, unter Linux oder WSL):
