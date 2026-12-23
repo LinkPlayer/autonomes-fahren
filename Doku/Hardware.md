@@ -22,13 +22,14 @@ Gemessene und geklärte Werte. Wie man das Board flasht, kalibriert und bedient:
 
 - **Rutschen:** In den Schleifen steht das Auto ca. 10° schräg zur Fahrtrichtung, die Räder rutschen seitlich. Es dreht sich deshalb nicht um die Hinterachse, sondern um einen Punkt ca. 10 cm davor. Von 0,5 bis 1,07 m/s wird es nur wenig mehr (10–12° → 12–16°, dort 2,1–2,7 m/s² quer), die Grenze der Haftung ist also noch nicht erreicht.
 - **Verzögerung:** Vom Bild, bis das Auto wirklich dreht, vergehen ca. **0,16 s** (Kamera rechnet, UART, Servo, Reifen). Bei 0,5 m/s fährt es in der Zeit ca. 8 cm.
+- **Bremsen durch weniger Gas** (23.12., 6 Fahrten): Fällt das Gas von 1150–1190 auf 1062 µs, wird es in 0,3 s von 1,2 auf 0,5 m/s langsamer, das sind 2,5–3 m/s². Der Regler hat keine eigene Bremse, vermutlich bremst der Motor mit. Anfahren mit bis zu 2,4 m/s², begrenzt durch die Gas-Rampe der Firmware.
 - Gemessen aus den Aufnahmen `auto_017` bis `auto_026` mit `PC/Pruefstand/streckenplan.py`. Nach Umbauten an Lenkung, Antrieb oder Reifen neu messen.
 
 ## Kamera am Auto
 
 - **Einbaulage (15.12., Lineal):** vorderer Mittelpunkt der Linse ca. **39 cm über dem Boden**, ca. **15 cm vor der Hinterachse**. Aus den Aufnahmen: Neigung 42,8°, Roll −0,2°. Datei: [`../PC/Kalibrierung/kamera_auto.json`](../PC/Kalibrierung/kamera_auto.json).
 - **Die Kamera schaut etwas nach links** (gemessen 22.12. auf der Acht): Geradeaus fährt das Auto ca. **4,5° rechts** neben der Blickrichtung der Kamera. Das Kamera-Programm rechnet es heraus (`KAMERA_SCHRAEG_GRAD`). **Kamera nicht drehen;** wird sie neu befestigt, den Winkel neu messen (`PC/Pruefstand/streckenplan.py`).
-- Die Kamera sieht ca. 0,3 bis 1,5 m vor sich.
+- Die Kamera sieht ca. 0,3 bis 1,5 m vor sich. **In engen Kurven weniger** (gemessen 23.12., entlang der Spur): links ca. 0,9 m, rechts ca. 1,3 m. Das Programm nutzt davon ca. 0,7 m ([`Ideallinie.md`](Ideallinie.md)).
 - **Belichtung ca. 20 ms** (22.12. abends bei Zimmerlicht, aus der Unschärfe der Kanten geschätzt; die Kamera stellt sie selbst ein).
 - **Scharf gestellt auf ca. 50 cm.** Danach nicht mehr am Objektiv drehen, sonst stimmt die Linse nicht mehr. Unsere RT1062 hat keine Madenschraube: Objektiv mit Konterring M12 × 0,5 oder einem Tropfen Nagellack sichern.
 - **Reihenfolge beim Einschalten:** erst die Kamera (USB), dann den K64. Ausschalten umgekehrt. Sonst versorgt der K64 die Kamera über die Datenleitung mit.

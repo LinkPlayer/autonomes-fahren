@@ -53,6 +53,7 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 ├── Doku/
 │   ├── Notizen.md            Gedächtnis: Entscheidungen, Befunde, offene Punkte, Verlauf
 │   ├── Hardware.md           Teile und gemessene Werte
+│   ├── Ideallinie.md         Konzept: beste Fahrlinie und Vorausschauen (noch nicht umgesetzt)
 │   ├── Regelwerk.md          Regeln 2026/27 kurz
 │   └── Teststrecke/          gerade Strecke zum Ausdrucken (A4)
 ├── CAD/                    Kamerahalter (FreeCAD-Makro, Toleranzringe)
