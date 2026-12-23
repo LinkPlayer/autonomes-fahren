@@ -44,6 +44,9 @@ Rechnet das Kamera-Programm 3.0 am PC nach, mit demselben Code wie auf der Kamer
   | `gas_210_frueh` | 4,68 / 4,78 s | 91 / 82 mm | 153 / 140 mm | 817 / 1100 µs/s |
   | `gas_210_frueh_innen` | 4,61 / 4,62 s | 56 / 75 mm | 108 / 114 mm | 857 / 938 µs/s |
   | `gas_250_frueh_innen` | 4,55 / 4,71 s | 37 / 48 mm | 183 / 175 mm | 1229 / 1278 µs/s |
+  | `gas_210_beide` (beta.8, vor der Fahrt gerechnet) | 4,61 / 4,60 s | 55 / 55 mm | 80 / 102 mm | 589 / 635 µs/s |
+  | `gas_210_aussen` (ebenso) | 4,56 / 4,59 s | 37 / 50 mm | 50 / 94 mm | 471 / 608 µs/s |
+  | `gas_250_aussen` (ebenso) | 4,43 / 4,47 s | 49 / 71 mm | 72 / 110 mm | 500 / 533 µs/s |
 
   **Grenzen:** Das echte Auto treibt weiter hinaus als das gerechnete, mit Gas 250 um 6 bis 15 cm. Die Runde liegt bis 0,16 s daneben, mal zu schnell, mal zu langsam: Welches von zwei Profilen schneller ist, sagt die Rechnung erst ab ca. 0,3 s Unterschied sicher. Die Bilder sind sauberer als echte (keine Bewegungsunschärfe), und gemessen ist das Auto nur auf der Acht.
 
