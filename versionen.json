@@ -324,6 +324,15 @@
    "titel": "3.0.0-beta.6: Spur halten am Rand, weniger Gas in den Schleifen (23.12.2026)",
    "art": "vorab",
    "text": "Mit beta.5 fuhr Otto die Acht mit Gas 210 sauber in 4,5 s pro Runde (1,40 m/s). Mit Gas 230 kam er in beiden Richtungen in der Schleife links herum von der Strecke ab: Die Reifen rutschten, und als er 20 cm neben der Mitte war, verlor die Kamera die Spur und lenkte falsch weiter. Die Kamera nimmt jetzt das eigene Auto und den Boden neben der Strecke nicht mehr für eine Randlinie; 19 bis 22 cm rechts neben der Mitte (dort treibt er in der Schleife links herum hinaus) sinken die falschen Bilder am PC von 10 % auf unter 1 %, normales Fahren bleibt gleich. Neu sind die Profile gas_250_kurve_190 und gas_250_kurve_200: viel Gas auf den Geraden, in den Schleifen nur so viel, wie die Reifen halten. Das nachgebaute Auto in der Simulation hat jetzt dieselbe Haftgrenze wie Otto. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
+  },
+  {
+   "version": "v3.0.0-beta.7",
+   "commit": "b2c82241d2c34fffa573047a09ac8be87fe55197",
+   "datum": "2026-12-23",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.7: Früher einlenken, auch links innen (23.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.6 fuhr Otto die Acht sechsmal sauber, mit Gas 210 in 4,56 s pro Runde. Mehr Gas auf den Geraden (250) war nicht schneller. In Linkskurven trieb er bis 22 cm nach außen, in Rechtskurven bis 11 cm. An der Lenkung liegt das nicht: Bei vollem Einschlag fährt er links und rechts gleich enge Kreise, links lenkte er nur später ein. Neu sind deshalb drei Profile: gas_210_frueh (früher einlenken), gas_210_frueh_innen (dazu auch in Linkskurven 8 cm innen) und gas_250_frueh_innen (dazu mehr Gas auf den Geraden). Gerechnet bringt das zusammen ca. 0,3 s pro Runde, und er bleibt näher an der Mitte. Das nachgebaute Auto in der Simulation hat jetzt Reifen und die richtige Verzögerung. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
   }
  ]
 }
