@@ -69,27 +69,27 @@ Zwei Dinge ziehen in verschiedene Richtungen: Der **kurze Weg** will nach innen,
 | Welle (±4,5 cm) | gerade durch |
 | Ziel und Würfel | Schlauch auf 0: zurück in die Mitte, dann halten |
 
-## 5. Vorschlag für die Reihenfolge
+## 5. Reihenfolge
 
-1. `3.0.0-beta.5` fahren wie geplant (Gas 210, 230, 250 auf der Acht).
-2. **S-Kurven ausprobieren, ohne neue Software.** Aus den 12 Kurventeilen lässt sich eine Strecke mit S-Kurven legen (Bild unten, ca. 1,5 × 2,1 m, 4,2 m pro Runde). Vorhersage, größte Abweichung von der Mitte: Gas 140 4 bis 11 cm, Gas 170 8 bis 15 cm, Gas 190 14 bis 19 cm (je nach Richtung; ab 17 cm steht ein Rad auf der Linie). Mit Gas 230 fliegt das simulierte Auto rechts herum in einer von drei Fahrten hinaus. Stimmt das ungefähr, sind S-Kurven wirklich die Schwachstelle. Also Gas 140, 170, 190 und dort aufhören.
-3. Kamera am PC: Weg aus Punkten, Ziel 1 m Sicht. Geprüft an den alten Aufnahmen.
-4. Gummiband in der Simulation: Acht, S-Strecke, Beispielstrecke, viele ausgewürfelte Strecken. Erst weiter, wenn das Auto nie hinausfährt und überall schneller ist als heute.
-5. Am Auto: Schlauch ±4, dann ±8, dann ±12 cm, zuerst immer mit bekanntem Gas.
+1. **`3.0.0-beta.5` auf der Acht fahren** (Dylan, Gas 210, 230, 250). Das zeigt nebenbei, wo die Haftung aufhört: Gas 230 braucht in den Schleifen ca. 4,7 m/s² quer, Gas 250 ca. 5,4. Gemessen sind bisher höchstens 4,3 m/s².
+2. Kamera am PC: Weg aus Punkten, Ziel 1 m Sicht. Geprüft an den Aufnahmen von der Acht, dort ist die Lage des Autos genau bekannt.
+3. Gummiband in der Simulation: Acht, S-Strecke, Beispielstrecke, viele ausgewürfelte Strecken. Erst weiter, wenn das Auto nie hinausfährt und überall schneller ist als heute.
+4. Am Auto auf der Acht: Schlauch ±4, dann ±8, dann ±12 cm, zuerst immer mit bekanntem Gas.
+5. **S-Kurven auf einer echten Strecke, erst nächstes Jahr** (siehe unten). Vorher geht das nur in der Simulation.
 6. Gas nach Plan. Dafür braucht der K64 eine schnellere Gas-Rampe (heute 150 µs pro Sekunde, das sind nur ca. 0,75 m/s mehr pro Sekunde).
+
+**S-Strecke:** Dylans Kurventeile lassen sich nicht andersherum anstecken, für S-Kurven müssen sie getauscht werden. Das geht erst nächstes Jahr (Dylan 23.12.). Gebraucht werden dann zehn Kurventeile in die eine und zwei in die andere Richtung. Das gibt eine geschlossene Strecke ohne weitere Teile: ca. 1,5 × 2,1 m, 4,2 m pro Runde. Vorhersage mit dem heutigen Programm, größte Abweichung von der Mitte: Gas 140 4 bis 11 cm, Gas 170 8 bis 15 cm, Gas 190 14 bis 19 cm (je nach Richtung; ab 17 cm steht ein Rad auf der Linie). Mit Gas 230 fliegt das simulierte Auto rechts herum in einer von drei Fahrten hinaus.
 
 ![Teststrecke mit S-Kurven aus 12 Kurventeilen](bilder/teststrecke_s_kurven.png)
 
 ## 6. Womit gerechnet wurde, und was unsicher ist
 
 - **Auto:** engste Bahn 0,42 bis 0,45 m Radius je nach Tempo (gemessen). Haftung 4,3 m/s² quer: so viel hatte Otto am 23.12. ohne zu rutschen, **die echte Grenze kennen wir nicht**. Mit 6 m/s² wären alle Tempi in der Tabelle 15 bis 20 % höher. Beschleunigen 2, Bremsen 2,5 m/s².
-- **S-Kurven (Abschnitt 1 und 5):** ganze Kette simuliert, mit dem echten Kamera- und K64-Programm und dem vermessenen Auto. Dieses nachgebaute Auto ist nur auf der Acht geprüft, noch nie an einer echten S-Kurve.
+- **S-Kurven (Abschnitt 1 und 5):** ganze Kette simuliert, mit dem echten Kamera- und K64-Programm und dem vermessenen Auto. Dieses nachgebaute Auto ist nur auf der Acht geprüft, noch nie an einer echten S-Kurve. Am ähnlichsten ist dort der Wechsel von einer Schleife in die andere: Bei Gas 190 liegt das gerechnete Auto dabei typisch 3 bis 4 cm neben dem echten, an der schlechtesten Stelle 8 cm. Die Zahlen für S-Kurven sind also nur ungefähr.
 - **Mit vorgegebener Linie** (±12 cm) bleibt dasselbe simulierte Auto in der S-Kurve bei Gas 230 bei 13 cm statt 25 cm neben der Mitte und fährt die Runde in 14,9 statt 15,6 s. Der heutige Lenkregler kann der Linie also folgen, aber nicht genau: An manchen Stellen liegt er 5 bis 7 cm daneben. Deshalb der schmale Schlauch am Anfang.
 - **Gummiband:** Ein erster grober Versuch am PC holt bei heutigem Tempo gut die Hälfte des möglichen Gewinns (3 von 6 %). Da ist noch Arbeit nötig.
 - **Beispielstrecke:** aus dem Bild im Regelwerk ausgemessen. Sie hat nur 90°-Kurven, das ist für die Linie günstig. Auf ausgewürfelten Strecken mit vielen langen Kurven holt 1 m Sicht bei 2 m/s nur etwa ein Drittel des möglichen Gewinns.
 
 ## 7. Offen, mit Dylan klären
 
-- Lassen sich die Kurventeile zu Hause auch andersherum anstecken (Teile 4 und 10 im Bild)?
 - Wie nah an die Linie? Laut Regelwerk ist ein Versuch erst ungültig, wenn mehr als 51 % der Räder den Kontakt zur Strecke verlieren. Ein Rad auf der Linie wäre also noch gültig. Vorschlag: trotzdem mit ±8 cm planen und erst später mehr.
-- Reihenfolge: erst die S-Strecke, oder erst das Tempo auf der Acht zu Ende?
