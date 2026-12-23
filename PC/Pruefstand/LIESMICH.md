@@ -29,12 +29,12 @@ Rechnet das Kamera-Programm 3.0 am PC nach, mit demselben Code wie auf der Kamer
   python PC/Pruefstand/streckenplan.py ../Fahrten/2026-12-22/auto_017 --tabelle --json ergebnis.json
   ```
   Nach einem Umbau an Kamera, Lenkung oder Antrieb: ein paar Runden auf der Acht aufnehmen, damit messen und die Werte eintragen (`KAMERA_SCHRAEG_GRAD`, `TEMPO_TABELLE`, `LENK_TABELLE` in `Kamera/einstellungen.py`, `LENK_KURVE`, `PP_…` in `K64/Firmware/source/Car/car_config.h`).
-- **`regelkreis.py`** (22.12.): lässt ein nachgebautes Auto auf dieser Acht fahren, mit dem **echten Kamera-Programm und der echten K64-Firmware-Logik**. Das Auto verhält sich wie Otto am 22.12. (Lenkkurve, Rutschen, Verzögerung, schräge Kamera; gegen die Fahrten vom Abend geprüft: Abweichung in den Schleifen auf ca. 1 cm gleich). So sieht man vor dem Testen auf der Strecke, was eine Änderung am Lenken bringt, auch bei mehr Tempo und mit absichtlich falschen Annahmen.
+- **`regelkreis.py`** (22.12., Auto neu vermessen 23.12.): lässt ein nachgebautes Auto auf dieser Acht fahren, mit dem **echten Kamera-Programm und der echten K64-Firmware-Logik**. Das Auto verhält sich wie Otto am 23.12. (`auto_027` … `auto_029`: Lenkkurve mit den neuen Spurstangen, Hängen der Lenkung, Rutschen, Verzögerung, Tempo, schräge Kamera). Gegen die Fahrten geprüft: Rundenzeit mit Gas 150 / 170 / 190 auf 1–4 % gleich, Lage neben der Mitte auf ca. 3–4 cm. So sieht man vor dem Testen auf der Strecke, was eine Änderung am Lenken bringt, auch bei mehr Tempo und mit absichtlich falschen Annahmen.
   ```
-  python PC/Pruefstand/regelkreis.py --profil kp_160 pp_250 --tempo 540 810 --starts 4
-  python PC/Pruefstand/regelkreis.py --profil pp_250 --stress
+  python PC/Pruefstand/regelkreis.py --profil gas_190_innen gas_210_innen --starts 4
+  python PC/Pruefstand/regelkreis.py --profil gas_210_innen --stress
   ```
-  Grenzen: Die Bilder sind sauberer als echte (keine Bewegungsunschärfe), und wie sich das Auto über 0,6 m/s verhält, ist nicht gemessen, nur angenommen.
+  Grenzen: Die Bilder sind sauberer als echte (keine Bewegungsunschärfe), und gemessen ist das Auto nur bis Gas 190 (1,4 m/s). Darüber treibt das echte Auto wahrscheinlich weiter nach außen als gerechnet.
 - **`sobel_bauen.sh`:** baut `sobel.mpy` aus dem Quelltext des anderen Teams, für die Kamera (`armv7emsp`) und für die PC-Tests (`x64`). Der Quelltext und `build_sobel/` kommen nicht ins Repo.
 
 Werkzeuge für die Tests (einmal, unter Linux oder WSL):

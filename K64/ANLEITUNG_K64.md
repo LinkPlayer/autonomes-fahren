@@ -142,11 +142,14 @@ Voraussetzung: Die Servo-Versorgung ist geklärt (Abschnitt 1). Dafür braucht m
    - Erst DIP4 an, dann DIP2 an. War DIP2 schon an: aus und wieder an.
    - Dann beginnt der Schwenk immer links: links – Mitte – rechts – Mitte, je 1,5 s.
    - Die Räder müssen zuerst nach **links** gehen. Sonst `SERVO_LEFT_US` und `SERVO_RIGHT_US` tauschen und neu flashen.
-   - An den Enden darf nichts brummen. Danach DIP4 wieder aus.
+   - An den Enden darf nichts brummen. Danach DIP4 wieder aus. Zum Hinhören müssen die Vorderräder frei hängen: Auf dem Boden reiben die Reifen, dann kann der Servo bei vollem Einschlag auch ohne Anschlag leise surren.
+   - **Geht die Lenkung leicht?** In der Mitte müssen die Räder gleich stehen, egal ob sie von links oder von rechts kommen (Otto am 22.12.: 1–2° Unterschied, das ist normal). Stehen sie deutlich verschieden oder surrt der Servo auch in der Mitte, hängt die Lenkung: Mutter vorne am Lenkschieber zu fest (sie sitzt mit einem Kunststoff-Gleitring zusammen) oder ein Kabel im Weg. Fehlt diese Mutter, hat die Lenkung zu viel Spiel (so bis 22.12.).
    - **Nur mit kalibrierten Werten.** Ungeprüfte Grenzen fahren den Servo gegen den Anschlag, z. B. der alte Stand 1220/1820.
 7. **Spurstangen (22.12.):** Fährt das Auto nicht in der Mitte der Servo-Grenzen geradeaus, fehlt auf einer Seite Einschlag. Bei Otto war die linke Spurstange 2–3 mm länger als die rechte: geradeaus bei ca. 1400 statt 1360 µs, links nur 45 cm Radius, rechts 37 cm.
    - Akku ab. Nur die beiden hinteren Stangen (Achsschenkel zur Lenkung), nicht die kurzen davor (die sind für den Sturz).
-   - Die Mutter in der Mitte drehen. Eine Umdrehung ändert die Länge um ca. 1 mm (M3, Links- und Rechtsgewinde) und verschiebt die Lenkung um ca. 40 µs (ca. 3°). Beide Stangen gleich weit und gegensinnig: links kürzer und rechts länger = die Räder zeigen weiter nach links. So bleibt die Vorspur gleich.
+   - Den **Sechskant in der Mitte** drehen und die schwarzen Kugelpfannen dabei festhalten. Er ist keine Mutter, sondern fest mit der Stange verbunden: Außen (Radseite, an der kleinen Rille neben dem Sechskant zu erkennen) hat die Stange Linksgewinde, innen Rechtsgewinde. Deshalb schrauben sich beide Enden gleichzeitig hinein oder heraus. Dem Bild nach passt ein 5,5er-Schlüssel.
+   - **Richtung:** Dreht man den Sechskant oben herum nach hinten, wird die linke Stange kürzer und die rechte länger. Die Räder zeigen dann weiter nach links. Probe: Wird eine Stange kürzer, ist auf beiden Seiten weniger Gewinde zu sehen.
+   - **Wie weit:** Eine Umdrehung (6 Flächen) ändert die Länge um ca. 1 mm (M3, 2 × 0,5 mm) und verschiebt die Lenkung um ca. 40 µs (ca. 3°). Beide Stangen gleich weit drehen, eine kürzer und eine länger, so bleibt die Vorspur gleich.
    - Die Servo-Grenzen (980 / 1740) bleiben, denn der Anschlag sitzt innen an der Lenkung. Danach trotzdem den Schwenk-Test machen: An keinem Ende darf der Servo brummen.
    - In `Kamera/einstellungen.py` `LENK_VERSATZ_US` eintragen (hier −40), sonst rechnen Kamera und K64 mit der alten Mitte. Genau messen: ein paar Runden aufnehmen, `PC/Pruefstand/streckenplan.py`.
    - Kein Kabel und kein Stecker darf an die Spurstangen kommen (der Balancer-Stecker des Akkus lag am 22.12. lose darunter).

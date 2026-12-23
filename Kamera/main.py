@@ -24,7 +24,7 @@ Protokoll: Kamera/Schnittstelle_Kamera_K64.md (Version 2.2).
 """
 import time
 
-VERSION = "3.0.0-beta.4"
+VERSION = "3.0.0-beta.5"
 FEHLER = None
 try:
     import einstellungen as E

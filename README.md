@@ -13,7 +13,8 @@ Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreu
 - [x] genauer in der Mitte – 22.12. mit `v3.0.0-beta.1` (Pure Pursuit): im Mittel 1,5 cm daneben, 10,3 s pro Runde (0,58 m/s)
 - [x] 1 m/s auf der Acht – 22.12. mit `v3.0.0-beta.2`: 6,1 s pro Runde
 - [x] hält von selbst an, Rechtskurven innen – 22.12. mit `v3.0.0-beta.3`: 5,5 s pro Runde
-- [ ] schnellste Zeit: noch mehr Tempo (ab `v3.0.0-beta.4`), auf Geraden schneller
+- [x] unter 5 s pro Runde – 23.12. mit `v3.0.0-beta.4` (Gas 190): 4,7 s (1,27 m/s)
+- [ ] schnellste Zeit: noch mehr Tempo (ab `v3.0.0-beta.5`), auf Geraden schneller
 - [ ] beliebige offizielle Strecken, auch die engen Schleifen (innen ca. 20 cm Radius)
 - [ ] Ziellinie erkennen, vor dem Würfel halten
 - [ ] Anmeldung zum Wettbewerb (bis 31.01.2027)

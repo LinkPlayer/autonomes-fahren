@@ -22,7 +22,7 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   INNEN_L, INNEN_R   in Links- / Rechtskurven so viele mm neben der Spurmitte fahren, zur Innenseite (0 = Mitte)
 #   HALT  so viele Meter nach dem Start von selbst anhalten (nur Testfahrten, 1 Runde zu Hause = 6 m), 0 = aus.
 #         IM RENNEN MUSS DAS 0 SEIN (oder fehlen).
-PROFIL = "gas_150_innen"     # Testreihe ab 3.0.0-beta.4: erst gas_150_innen (Vergleich), dann gas_170_innen, gas_190_innen
+PROFIL = "gas_210_innen"     # Testreihe ab 3.0.0-beta.5: erst gas_210_innen, dann gas_230_innen, gas_250_innen
 # Lenkmitte (K64-Firmware ab 3.2, Wert LV): Um so viele us hat sich die Lenkung verschoben, seit die Lenkkurve gemessen
 # wurde (22.12.: geradeaus bei ca. 1400 us). -40 = Spurstangen verstellt: links 1 Umdrehung kuerzer, rechts 1 laenger,
 # geradeaus jetzt bei ca. 1360 us, links mehr Einschlag. 0 = Spurstangen wie bis 22.12. Erlaubt -80 ... 80.
@@ -69,6 +69,13 @@ PROFILE = {
     "gas_170_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 170, "GASK": 170, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
     "gas_190_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 190, "GASK": 190, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    # 3.0.0-beta.5: gas_190_innen fuhr am 23.12. sauber mit 4,8 s pro Runde. Mehr als 250 laesst der K64 nicht zu
+    "gas_210_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    "gas_230_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 230, "GASK": 230, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    "gas_250_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 250, "KRV": 2000,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
 }
 
@@ -176,13 +183,15 @@ START_BESTAETIGEN = 3        # ... so viele Bilder hintereinander (bis dahin Ged
 # --- Gedaechtnis, Bewegung, Not-Halt --------------------------------------------------------------------------------
 # Bewegung des Autos zwischen zwei Bildern (fuer das Gedaechtnis).
 # TEMPO_TABELLE: gemessen 22.12. auf der Acht (PC/Pruefstand/streckenplan.py), im Mittel ueber eine Runde: 1070 us =
-# 0,52 m/s (31 Runden), 1080 us = 0,585, 1100 us = 0,725, 1120 us = 0,87, 1140 us = 1,015, 1150 us = 1,085 m/s (je 9
-# bis 27 Runden). 1063 us aus den Aufnahmen vom 18.12., ungenau. Ueber 1150 us rechnet das Programm geradlinig weiter.
+# 0,52 m/s (31 Runden), 1080 us = 0,585, 1100 us = 0,725, 1120 us = 0,87, 1140 us = 1,015 m/s (je 9 bis 27 Runden).
+# 23.12.: 1150 us = 1,06 (am 22.12. 1,10), 1170 us = 1,16, 1190 us = 1,26 m/s (je 9 Runden). Das Gas wirkt je nach Ladung des
+# Akkus ein paar Prozent staerker oder schwaecher, deshalb stehen hier Werte dazwischen. 1063 us aus den Aufnahmen vom
+# 18.12., ungenau. Ueber 1190 us rechnet das Programm geradlinig weiter.
 # LENK_TABELLE und SERVO_VERZUG_MS (19.12.) hat die Messung vom 22.12. bestaetigt, nur voll links lenkt das Auto etwas
 # schwaecher (1740 us: ca. -2,28 statt -2,50). Fuer das Gedaechtnis macht das keinen Unterschied, deshalb bleibt es so.
 # Nach Umbauten an Lenkung oder Antrieb neu messen.
 TEMPO_TABELLE = ((1000, 0.0), (1035, 0.0), (1063, 450.0), (1070, 520.0), (1080, 585.0), (1100, 725.0), (1120, 870.0),
-                 (1140, 1015.0), (1150, 1085.0))          # Gas-Puls (us) -> Tempo (mm/s)
+                 (1140, 1015.0), (1150, 1075.0), (1170, 1175.0), (1190, 1270.0))   # Gas-Puls (us) -> Tempo (mm/s)
 # Beide gelten fuer die Spurstangen wie bis 22.12.; danach verschiebt LENK_VERSATZ_US (oben) die LENK_TABELLE.
 LENK_TABELLE = ((980, 3.21), (1111, 1.78), (1201, 1.03), (1269, 0.56), (1320, 0.17), (1355, 0.05), (1440, 0.0),
                 (1505, -0.59), (1596, -1.41), (1740, -2.50))           # Servo-Puls (us) -> Kruemmung (1/m, + rechts)
