@@ -315,6 +315,15 @@
    "titel": "3.0.0-beta.5: noch mehr Gas (23.12.2026)",
    "art": "vorab",
    "text": "Mit beta.4 und der K64-Firmware 3.2 fuhr Otto die Acht mit Gas 190 in 4,7 s pro Runde (1,27 m/s), in sechs Fahrten kein ungültiges Bild, und er hielt jedes Mal von selbst an. Die verstellten Spurstangen wirken: Links lenkt er jetzt fast so eng wie rechts, die Lenkmitte stimmt. Neu sind die Profile gas_210_innen, gas_230_innen und gas_250_innen (gerechnet 4,6 / 4,4 / 4,2 s) und die Tempotabelle bis Gas 190, gemessen aus diesen Fahrten. Das nachgebaute Auto für die Simulation ist neu vermessen. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
+  },
+  {
+   "version": "v3.0.0-beta.6",
+   "commit": "ade9115e76a85c3b7c58da195235ba68dac1829c",
+   "datum": "2026-12-23",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.6: Spur halten am Rand, weniger Gas in den Schleifen (23.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.5 fuhr Otto die Acht mit Gas 210 sauber in 4,5 s pro Runde (1,40 m/s). Mit Gas 230 kam er in beiden Richtungen in der Schleife links herum von der Strecke ab: Die Reifen rutschten, und als er 20 cm neben der Mitte war, verlor die Kamera die Spur und lenkte falsch weiter. Die Kamera nimmt jetzt das eigene Auto und den Boden neben der Strecke nicht mehr für eine Randlinie; bei 19 bis 22 cm neben der Mitte sinken die falschen Bilder am PC von 10 % auf unter 1 %, normales Fahren bleibt gleich. Neu sind die Profile gas_250_kurve_190 und gas_250_kurve_200: viel Gas auf den Geraden, in den Schleifen nur so viel, wie die Reifen halten. Das nachgebaute Auto in der Simulation hat jetzt dieselbe Haftgrenze wie Otto. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
   }
  ]
 }
