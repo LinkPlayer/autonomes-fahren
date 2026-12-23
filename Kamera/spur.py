@@ -79,8 +79,8 @@ class Spur:
         self.start_abgelehnt = False   # in diesem Bild: Startsuche wich ab, Werte aus dem Gedaechtnis
         self.fenster_zweifel = 0  # so viele Bilder hintereinander passte die Fenstersuche nicht zum Gedaechtnis
         self.hell_bilder = 0      # so viele Bilder hintereinander war die Spur nur ohne die Regel JENSEITS_HELLER zu sehen
-        self.innen_l = self.innen_r = 0.0   # so weit (mm) in Links- / Rechtskurven innen fahren (Profil, kamera_app)
-        self.innen_mm = 0.0       # gerade so weit neben der Spurmitte zielen (+ = rechts)
+        self.kurven_werte(E.KAMERA_STANDARD)    # Kurven innen fahren, danach auf der Seite bleiben (Profil, kamera_app)
+        self.seite_neu()
         self.ds = 0.0             # Weg (mm) seit dem letzten Bild, aus dem Gas-Puls
         self.versatz_us = 0.0     # Lenkmitte verschoben: LENK_TABELLE liegt so viele us hoeher (kamera_app, LV)
 
@@ -211,16 +211,33 @@ class Spur:
         self.pfad = pfad if len(pfad) >= 3 else None
         self.kruemmung = e.kruemmung
 
+    def kurven_werte(self, w):
+        """Werte fuer innen() uebernehmen. w: E.KAMERA_STANDARD, ergaenzt um das Profil."""
+        self.innen_l, self.innen_r = float(w["INNEN_L"]), float(w["INNEN_R"])     # mm neben der Spurmitte
+        self.innen_je_m, self.seite = float(w["INNEN_JE_M"]), float(w["SEITE"])
+
+    def seite_neu(self):
+        """Wieder auf die Spurmitte zielen (Auto steht)."""
+        self.innen_mm = 0.0       # gerade so weit neben der Spurmitte zielen (+ = rechts)
+        self.nach_kurve = 1e6     # so weit (mm) liegt die letzte Kurve zurueck
+
     def innen(self, e, ds):
         """Kurven innen fahren (ab 3.0.0-beta.3, INNEN_L / INNEN_R im Profil): In Kurven zielt das Auto neben die
         Spurmitte, zur Innenseite. Voll ab der Kruemmung INNEN_KR (1/m), davor anteilig, und nie schneller hinueber als
-        INNEN_JE_M mm je Meter Fahrt, damit die Lenkung nicht zuckt. Das Gedaechtnis behaelt die Spurmitte."""
+        INNEN_JE_M mm je Meter Fahrt, damit die Lenkung nicht zuckt. Das Gedaechtnis behaelt die Spurmitte.
+        SEITE (ab 3.0.0-beta.8): Nach der Kurve bleibt es so viele mm auf dieser Seite, statt gleich zur Mitte zu lenken.
+        Dreht die naechste Kurve andersherum (Acht), faehrt es sie dadurch von aussen an."""
         if not (self.innen_l or self.innen_r):
             return
         k = max(-1.0, min(1.0, e.kruemmung / E.INNEN_KR))
-        d = k * (self.innen_r if k > 0.0 else self.innen_l) - self.innen_mm
-        g = E.INNEN_JE_M * ds / 1000.0
-        self.innen_mm += max(-g, min(g, d))
+        ziel = k * (self.innen_r if k > 0.0 else self.innen_l)
+        if abs(e.kruemmung) >= E.KURVE_KR:
+            self.nach_kurve = 0.0
+        elif self.nach_kurve < self.seite:
+            self.nach_kurve += ds
+            ziel = self.innen_mm
+        g = self.innen_je_m * ds / 1000.0
+        self.innen_mm += max(-g, min(g, ziel - self.innen_mm))
         if self.innen_mm:
             bogen.ziele_schieben(e, self.innen_mm)
 

@@ -17,19 +17,23 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   PP    Pure Pursuit (K64-Firmware ab 3.1): Zielpunkt so viele mm vor dem Drehpunkt des Autos, 150 ... 600.
 #         0 = PD-Regler (KP, KD, WN, WM, WF). Mit PP > 0 gelten diese fuenf Werte nicht.
 #   DREH, VOR   nur fuer Pure Pursuit: Drehpunkt (mm vor der Hinterachse), Zeit vom Bild, bis das Auto dreht (ms).
-#         Groesseres VOR = frueher einlenken (3.0.0-beta.7: 200). Zu gross (240): das Auto pendelt
+#         Groesseres VOR = frueher einlenken, aber mit 200 pendelt das Auto zwischen den Schleifen (beta.7, 23.12.)
 #   TEMPO nur fuer Pure Pursuit: Tempo bei GAS in mm/s. Nicht angegeben: aus TEMPO_TABELLE (unten)
 # Nur fuer die Kamera (gehen nicht an den K64):
 #   INNEN_L, INNEN_R   in Links- / Rechtskurven so viele mm neben der Spurmitte fahren, zur Innenseite (0 = Mitte)
+#   INNEN_JE_M   hoechstens so viele mm je Meter Fahrt zur Seite wandern (damit die Lenkung nicht zuckt)
+#   SEITE  nach einer Kurve so viele mm auf der Innenseite bleiben, statt gleich zur Mitte zu lenken (0 = gleich). Auf der Acht
+#         ist das die Aussenseite der naechsten Schleife. NUR FUER DIE ACHT: dreht die naechste Kurve in dieselbe Richtung,
+#         faehrt das Auto sie von innen an
 #   HALT  so viele Meter nach dem Start von selbst anhalten (nur Testfahrten, 1 Runde zu Hause = 6 m), 0 = aus.
 #         IM RENNEN MUSS DAS 0 SEIN (oder fehlen).
-PROFIL = "gas_210_frueh"     # Testreihe 3.0.0-beta.7: gas_210_frueh, dann gas_210_frueh_innen, dann gas_250_frueh_innen
+PROFIL = "gas_210_beide"     # Testreihe 3.0.0-beta.8: gas_210_beide, dann gas_210_aussen, dann gas_250_aussen
 # Lenkmitte (K64-Firmware ab 3.2, Wert LV): Um so viele us hat sich die Lenkung verschoben, seit die Lenkkurve gemessen
 # wurde (22.12.: geradeaus bei ca. 1400 us). -40 = Spurstangen verstellt: links 1 Umdrehung kuerzer, rechts 1 laenger,
 # geradeaus jetzt bei ca. 1360 us, links mehr Einschlag. 0 = Spurstangen wie bis 22.12. Erlaubt -80 ... 80.
 LENK_VERSATZ_US = -40
 PP_STANDARD = {"PP": 0, "DREH": 100, "VOR": 160}     # gilt, wenn das Profil nichts anderes sagt
-KAMERA_STANDARD = {"INNEN_L": 0, "INNEN_R": 0, "HALT": 0}
+KAMERA_STANDARD = {"INNEN_L": 0, "INNEN_R": 0, "INNEN_JE_M": 200, "SEITE": 0, "HALT": 0}
 GAS_LANGSAM = 62      # kleinstes Gas (us ueber 1000), so langsam rollt das Auto kurz vor dem Halt
 HALT_LANGSAM_M = 1.0  # HALT: so viele Meter vorher auf GAS_LANGSAM
 PROFILE = {
@@ -83,9 +87,8 @@ PROFILE = {
                           "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
     "gas_250_kurve_200": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 200, "KRV": 2000,
                           "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
-    # 3.0.0-beta.7, "frueh": frueher einlenken (VOR 200 statt 160). Rutschen die Reifen fast, dreht das Auto langsamer ein, als
-    # der K64 rechnet, und treibt dann nach aussen (23.12.: links bis 22 cm). "innen": auch in Linkskurven 8 cm innen
-    # (INNEN_L), bisher nur rechts: Links lenkte das Auto deshalb ca. 15 cm spaeter ein als rechts
+    # 3.0.0-beta.7, "frueh": frueher einlenken (VOR 200 statt 160). NICHT MEHR BENUTZEN: Damit pendelte das Auto am 23.12. zwischen
+    # den Schleifen und war nicht schneller (4,6 bis 4,8 s statt 4,57 s mit gas_210_innen)
     "gas_210_frueh": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000, "VOR": 200,
                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
     "gas_210_frueh_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000, "VOR": 200,
@@ -94,6 +97,17 @@ PROFILE = {
     "gas_250_frueh_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 200, "KRV": 2000, "VOR": 200,
                             "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31,
                             "INNEN_L": 80, "INNEN_R": 80},
+    # 3.0.0-beta.8, wieder VOR 160. "beide": Links- und Rechtskurven 8 cm innen. "aussen" (Dylans Idee): nach der Schleife auf
+    # der Seite bleiben und so die naechste von aussen anfahren. Nur fuer die Acht: dort dreht sie immer andersherum
+    "gas_210_beide": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31,
+                      "INNEN_L": 80, "INNEN_R": 80},
+    "gas_210_aussen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000,
+                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31,
+                       "INNEN_L": 80, "INNEN_R": 80, "INNEN_JE_M": 250, "SEITE": 1200},
+    "gas_250_aussen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 200, "KRV": 2000,
+                       "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31,
+                       "INNEN_L": 80, "INNEN_R": 80, "INNEN_JE_M": 250, "SEITE": 1200},
 }
 
 # --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
@@ -167,8 +181,8 @@ SPRUNG_JE_M = 150.0
 MIN_PUNKTE = 5        # weniger Mittelpunkte: ungueltig
 AUSREISSER_MM = 40.0  # Mittelpunkte weiter weg vom Bogen fliegen raus
 NAH_GEWICHT_M = 0.8   # Gewicht eines Mittelpunkts: 1 / (1 + (y / NAH_GEWICHT_M)^2), nahe Punkte zaehlen mehr
-INNEN_KR = 1.5        # Kurven innen fahren (INNEN_L, INNEN_R im Profil): voll ab dieser Kruemmung (1/m), davor anteilig ...
-INNEN_JE_M = 200.0    # ... und hoechstens so viele mm je Meter Fahrt hinueber (damit die Lenkung nicht zuckt)
+INNEN_KR = 1.5        # Kurven innen fahren (INNEN_L, INNEN_R im Profil): voll ab dieser Kruemmung (1/m), davor anteilig
+KURVE_KR = 1.0        # SEITE im Profil: ab dieser Kruemmung (1/m, Radius 1 m) ist es eine Kurve
 WEITER_HINTER_KNICK = True    # Kreuzung: Kanten ab der Ecke mitnehmen, die mit dem Stueck davor auf einer Geraden liegen ...
 WEITER_TOLERANZ_MM = 40.0     # ... hoechstens so weit (quer, mm) neben der Geraden, plus WEITER_TOLERANZ_JE_M je m weiter
 WEITER_TOLERANZ_JE_M = 60.0   # (20.12.: 30 und 60 gleich gut, 100 nimmt zu viel Falsches mit)

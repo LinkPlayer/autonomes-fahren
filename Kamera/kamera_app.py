@@ -53,7 +53,7 @@ class KameraApp:
         self.fahrt_m = 0.0        # Weg (m) seit dem Start dieser Fahrt
         self.halt = 0             # 0 = faehrt normal, 1 = langsam vor dem Halt, 2 = Halt (ungueltig, der K64 stoppt)
         self.spur = spur.Spur()
-        self.spur.innen_l, self.spur.innen_r = float(self.kamera_werte["INNEN_L"]), float(self.kamera_werte["INNEN_R"])
+        self.spur.kurven_werte(self.kamera_werte)
         self.spur.versatz_us = float(self.werte["LV"])
         self.uhr = 0.0            # ms seit dem Start (Summe der dt)
         self.seq = 0
@@ -170,6 +170,7 @@ class KameraApp:
             return                        # Status fehlt gerade: so weitermachen
         if self.k64["modus"] != 0 or self.k64["zustand"] != P.FAEHRT:
             self.fahrt_m, self.halt = 0.0, 0
+            self.spur.seite_neu()
             return
         self.fahrt_m += self.spur.ds / 1000.0
         if not self.halt_m:

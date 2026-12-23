@@ -35,13 +35,14 @@ for _p in (KAMERA, os.path.join(REPO, "PC", "Simulation")):
 DATEIEN = ("einstellungen.py", "viper.py", "kantenbild.py", "kanten.py", "boden.py", "kamera_geometrie.py",
            "bogen.py", "spur.py", "protokoll.py", "kamera_app.py")
 
-# Laeuft auf allen Zielen gleich: App anlegen, K64 meldet sich (Firmware 3.0), dann Bild fuer Bild.
+# Laeuft auf allen Zielen gleich: App anlegen, K64 meldet sich (Firmware 3.0, faehrt), dann Bild fuer Bild. Mit dem Profil
+# rutschen die Zielpunkte neben die Spurmitte (INNEN_L, INNEN_R, SEITE), so wird auch das verglichen.
 VORBEREITEN = """
 import einstellungen as E
 E.MELDEN = False
 import kamera_app, protokoll as P, kantenbild
-app = kamera_app.KameraApp()
-app.zeile_vom_k64(P._zeile("S,1,0,1,0,0,1355,1063,730,130,80,0,0"))
+app = kamera_app.KameraApp("gas_210_aussen")
+app.zeile_vom_k64(P._zeile("S,1,0,%d,0,0,1355,1190,730,130,80,0,0" % P.FAEHRT))
 print("WEG", kantenbild.ART[0])
 import bogen
 print("BOGEN", "ulab" if bogen.ulab_an() else "python")
@@ -49,6 +50,7 @@ print("BOGEN", "ulab" if bogen.ulab_an() else "python")
 BILD = """
 e, z = app.bild(buf, 21)
 print("ERG", e.gueltig, e.grund, z[0].strip())
+print("SEITE", int(app.spur.innen_mm))
 """
 
 
@@ -105,6 +107,9 @@ def lies_ergebnis(text):
             print("  Kreisbogen: %s" % t[1])
         elif t[:1] == ["ERG"] and len(t) == 4:
             erg.append((t[1] == "True", int(t[2]), t[3]))
+    seite = [int(z.split()[1]) for z in text.splitlines() if z.startswith("SEITE ")]
+    if seite:
+        print("  Zielpunkte neben der Spurmitte: %d ... %d mm" % (min(seite), max(seite)))
     return weg, erg
 
 
