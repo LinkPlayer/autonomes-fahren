@@ -2,7 +2,13 @@
 
 Läuft auf der OpenMV Cam RT1062 (Firmware 5.0.1, MicroPython 1.28, Kamera-Modul `csi`, ulab 6.12). Es wertet das Bild aus und schickt pro Bild eine `$L`-Nachricht an den K64, dazu am Anfang die Werte des Profils (`$P`). Protokoll Version 2.2: [`Schnittstelle_Kamera_K64.md`](Schnittstelle_Kamera_K64.md).
 
-**Stand 23.12.2026 (`3.0.0-beta.6`):** Mit `3.0.0-beta.5` fuhr das Auto die Acht mit Gas 210 sauber in 4,5 s pro Runde. Mit Gas 230 kam es in beiden Richtungen in der linken Schleife von der Strecke ab: Die Reifen rutschten, und dann verlor die Kamera die Spur. Neu in `beta.6` (K64-Firmware bleibt **3.2**):
+**Stand 23.12.2026 (`3.0.0-beta.7`):** Mit `3.0.0-beta.6` fuhr das Auto sechsmal sauber, mit Gas 210 in 4,56 s pro Runde. Mehr Gas auf den Geraden (`gas_250_…`) war nicht schneller. In Linkskurven trieb es bis 22 cm nach außen, in Rechtskurven nur bis 11 cm: Es lenkte links später ein. Neu in `beta.7` sind nur Profile, am Programm und am K64 (Firmware **3.2**) ändert sich nichts:
+
+- **Früher einlenken:** `gas_210_frueh` (`VOR` 200 statt 160).
+- **Auch links innen:** `gas_210_frueh_innen` (dazu `INNEN_L` 80).
+- **Dazu mehr Gas auf den Geraden:** `gas_250_frueh_innen` (`GAS` 250, `GASK` 200).
+
+Neu war in `beta.6`:
 
 - **Spur halten, auch halb neben der Strecke:** Die Kamera nimmt das eigene Auto und den Boden neben der Strecke nicht mehr für eine Randlinie. Siehe [Neben der Mitte](#neben-der-mitte-und-am-rand-der-strecke-ab-300-beta6).
 - **Viel Gas auf den Geraden, weniger in den Schleifen:** Profile `gas_250_kurve_190` und `gas_250_kurve_200` (`GASK` = Gas in Kurven). `gas_250_innen` ist weg, so viel Gas halten die Reifen in den Schleifen nicht.
@@ -34,7 +40,7 @@ Neu war in `beta.1`:
 ## So kommt es auf die Kamera
 
 1. Alle `.py`-Dateien aus `Kamera/` (ohne `werkzeuge/`) und `sobel.mpy` (nicht im Repo) in denselben Ordner auf die Kamera kopieren. Steckt eine SD-Karte, auf die Karte.
-2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`). Die Testreihe ab `3.0.0-beta.6`: erst `gas_210_innen` (zum Vergleich), dann `gas_250_kurve_190`, dann `gas_250_kurve_200`, jede Stufe erst, wenn bei der davor kein Rad auf die Linie kam; alle drei halten nach ca. 5 Runden von selbst an. `AUFNAHME = 4` nimmt jede Fahrt auf (nicht mit IDE).
+2. In `einstellungen.py` das Profil wählen (`PROFIL`, Werte für den K64) und die Aufnahme (`AUFNAHME`). Die Testreihe von `3.0.0-beta.7`: erst `gas_210_frueh`, dann `gas_210_frueh_innen`, dann `gas_250_frueh_innen`, jede Stufe erst, wenn bei der davor kein Rad auf die Linie kam; alle drei halten nach ca. 5 Runden von selbst an. `AUFNAHME = 4` nimmt jede Fahrt auf (nicht mit IDE).
 3. Erst ohne Auto in der OpenMV IDE starten: Im Terminal stehen Version, Profil, der Weg fürs Kantenbild (`sobel.mpy` oder `viper`) und für den Kreisbogen (ulab oder Python), jede Sekunde Bilder/s, wie viele Bilder ok waren und die Gründe der anderen, alle 50 Bilder die Rechenzeit, aufgeteilt in Kantenbild, Suche+Bogen, Gedächtnis und Rest (Zeichnen extra). Holt die IDE das Bild ab, rechnet die Kamera langsamer; für die echte Zeit in der IDE oben rechts „Disable“ anhaken oder mit Aufnahme ohne USB fahren (`bilder.csv`: Spalten `dauer_ms` und `us_kantenbild`, `us_suche_bogen`, `us_gedaechtnis`). Im Bild: weiße Kreuze auf den Kanten, schwarze Kreise = Mittelpunkte, schwarze Linie = Weg der Spurmitte (grau = Gedächtnis), große Kreuze = Zielpunkte, weißer Kreis = Ecke (Knick), weiße Quadrate = Anfang und Ende der Lücke an einer Kreuzung, kurze graue Striche unten = Umriss des eigenen Autos, oben zwei Statuszeilen. Die erste zeigt das Ergebnis („Kreuz“ = fährt gerade durch eine Kreuzung). Die zweite (ab alpha.5) zeigt, wie gesucht wurde (`Fenster` = mit Gedächtnis, `Start` = Startsuche, `Gedaechtnis` = Werte aus dem Gedächtnis, `Start abgel.` = Startsuche gefunden, aber noch nicht geglaubt), ob der `$S`-Status des K64 frisch ist (`frisch`, `alt` = seit 0,5 s keiner, `-` = noch nie einer) und wie viele Bilder in der letzten Sekunde einen Knick hatten oder die Startsuche brauchten. Die zwei Zahlen stehen auch im Terminal hinten an der Sekundenzeile (`Knick 3, Startsuche 1`), wenn sie nicht 0 sind.
 4. Dann mit dem K64 (Firmware 3.2) in LENKTEST schieben: Die Statuszeile zeigt `LENKTEST bereit | Werte 17/17`, sobald der K64 die Werte übernommen hat. Im RTT-Log des K64 steht jeder Wert (`Kamera-Wert KP = 130 …`).
 5. Läuft das, als `main.py` auf der Karte lassen; die Kamera startet dann ohne PC.
@@ -96,7 +102,7 @@ Geprüft wird das mit [`../PC/Pruefstand/randtest.py`](../PC/Pruefstand/LIESMICH
 
 Die Kamera schickt das Gleiche wie immer (nah / mitte / fern). Nur der K64 lenkt anders, wenn im Profil `PP` größer als 0 ist:
 
-1. Er rechnet aus, wo das Auto in 0,16 s (`VOR`) steht. So lange dauert es vom Bild, bis das Auto dreht. Dafür merkt er sich, wie er zuletzt gelenkt hat.
+1. Er rechnet aus, wo das Auto in 0,16 s (`VOR`) steht. So lange dauert es ungefähr vom Bild, bis das Auto dreht. Dafür merkt er sich, wie er zuletzt gelenkt hat. **Mehr `VOR` heißt früher einlenken** (ab `beta.7` 200 statt 160): Rutschen die Reifen fast, dreht das Auto langsamer ein als gerechnet und treibt sonst nach außen. Mit 240 pendelt es, denn dann liegt der Zielpunkt schon fast am fernsten Punkt, den die Kamera schickt (60 cm).
 2. Von dort sucht er auf der Spurmitte den Punkt, der `PP` mm voraus liegt.
 3. Er nimmt den Kreis, der genau dorthin führt, und stellt die Lenkung auf diesen Kreis (Lenkkurve `LENK_KURVE` in `car_config.h`, am Auto gemessen).
 
@@ -118,7 +124,7 @@ Die Zielpunkte rutschen in Kurven so viele mm neben die Spurmitte, zur Innenseit
 
 - Voll gilt es ab der Krümmung `INNEN_KR` (1,5 pro Meter), davor anteilig. Hinüber geht es höchstens mit `INNEN_JE_M` (200 mm je Meter Fahrt), damit die Lenkung nicht zuckt.
 - Nur die Zielpunkte für den K64 ändern sich. Bogen, Gedächtnis und Suchfenster bleiben bei der Spurmitte.
-- **Links bleibt es 0:** In der linken Schleife steht die Lenkung schon am Anschlag. Fährt das Auto innen hinein, treibt es am Ende umso weiter nach außen (gerechnet 12 statt 5 cm).
+- **Links war es bis `beta.6` 0.** Dadurch lenkte das Auto links ca. 15 cm später ein als rechts und trieb weiter nach außen. Allein `INNEN_L` 80 schiebt das Problem aber nur nach rechts: Wer links innen herauskommt, fährt rechts von außen hinein. Zusammen mit dem früheren Einlenken (`VOR` 200) werden beide Seiten besser (gerechnet).
 
 ## Kreuzungen
 

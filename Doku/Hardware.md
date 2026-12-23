@@ -20,12 +20,13 @@ Gemessene und geklärte Werte. Wie man das Board flasht, kalibriert und bedient:
 
 ## Fahrverhalten (gemessen 22. und 23.12.)
 
-- **Haftung der Reifen (23.12. abends, Gas 150 bis 230):** quer höchstens ca. **3,3–3,7 m/s² in Linkskurven, 3,8–4,2 m/s² in Rechtskurven** (Zimmerboden, Streckenteile zu Hause). In den Schleifen (45 cm Radius) sind das **ca. 1,25 m/s links und 1,35 m/s rechts**. Ist er schneller, rutscht er über die Vorderräder nach außen, auch bei vollem Einschlag; so kam er mit Gas 230 zweimal von der Strecke ab. Neue oder saubere Reifen und ein anderer Boden ändern den Wert: dann neu messen (`HAFT_QUER` in `Kamera/einstellungen.py`, `haft_links` / `haft_rechts` in `PC/Pruefstand/regelkreis.py`).
+- **Haftung der Reifen (23.12. abends, Gas 150 bis 230):** quer höchstens ca. **3,3–3,7 m/s² in Linkskurven, 3,8–4,2 m/s² in Rechtskurven** (Zimmerboden, Streckenteile zu Hause). In den Schleifen (45 cm Radius) sind das **ca. 1,25 m/s links und 1,35 m/s rechts**. Ist er schneller, rutscht er über die Vorderräder nach außen, auch bei vollem Einschlag; so kam er mit Gas 230 zweimal von der Strecke ab. Bei vollem Einschlag fährt er **links und rechts gleich enge Kreise** (Gas 210: 46 cm Radius, 23.12.), rechts dabei etwas schneller. Neue oder saubere Reifen und ein anderer Boden ändern den Wert: dann neu messen (`HAFT_QUER` in `Kamera/einstellungen.py`, `vorn_…` / `hinten_…` in `PC/Pruefstand/regelkreis.py`).
 - **Schräglauf:** In den Schleifen steht das Auto ca. 10° schräg zur Fahrtrichtung (bis 1,07 m/s 12–16°). Es dreht sich deshalb nicht um die Hinterachse, sondern um einen Punkt ca. 10 cm davor.
 - **Tempo folgt dem Gas in ca. 0,24 s** (23.12.), dazu kommt beim Gasgeben die Rampe der Firmware.
 - **Verzögerung:** Vom Bild, bis das Auto wirklich dreht, vergehen ca. **0,16 s** (Kamera rechnet, UART, Servo, Reifen). Bei 0,5 m/s fährt es in der Zeit ca. 8 cm.
 - **Bremsen durch weniger Gas** (23.12., 6 Fahrten): Fällt das Gas von 1150–1190 auf 1062 µs, wird es in 0,3 s von 1,2 auf 0,5 m/s langsamer, das sind 2,5–3 m/s². Der Regler hat keine eigene Bremse, vermutlich bremst der Motor mit. Anfahren mit bis zu 2,4 m/s², begrenzt durch die Gas-Rampe der Firmware.
-- Gemessen aus den Aufnahmen `auto_017` bis `auto_031` mit `PC/Pruefstand/streckenplan.py`. Nach Umbauten an Lenkung, Antrieb oder Reifen neu messen.
+- **Einschlag beim Fahren** (23.12., Räder in den Kamerabildern gemessen, gegen Geradeausfahrt): voll links ca. 35°, voll rechts ca. 31°. Im Stand stehen die Räder schon ein paar Grad nach links, deshalb sieht der Ausschlag nach links dort kleiner aus (28° gegen 38°).
+- Gemessen aus den Aufnahmen `auto_017` bis `auto_034` mit `PC/Pruefstand/streckenplan.py`. Nach Umbauten an Lenkung, Antrieb oder Reifen neu messen.
 
 ## Kamera am Auto
 

@@ -4,11 +4,11 @@
     -> Auto faehrt weiter -> naechstes Bild ...
 
 Kamera- und K64-Code laufen unveraendert, auch das Profil geht wie am Auto mit $P an den K64. Das Auto ist an Dylans
-Fahrten vom 23.12. vermessen (AUTO unten): Lenkkurve, Verzoegerung, Haengen der Lenkung, Schraeglauf in Kurven, schief
-sitzende Kamera, Tempo und die Haftung der Reifen. Im Bild ist auch das eigene Auto zu sehen, es verdeckt die Randlinie, wenn
-es auf ihr faehrt.
+Fahrten vom 22. und 23.12. vermessen (AUTO unten): Einschlag, Verzoegerung, Haengen der Lenkung, Reifen (Schraeglauf und
+Haftung), schief sitzende Kamera und Tempo. Im Bild ist auch das eigene Auto zu sehen, es verdeckt die Randlinie, wenn es auf
+ihr faehrt.
 
-    python PC/Pruefstand/regelkreis.py                             drei Profile von beta.6, 4 Starts
+    python PC/Pruefstand/regelkreis.py                             drei Profile von beta.7, 4 Starts
     python PC/Pruefstand/regelkreis.py --profil pp_250 --tempo 540 810 1080 --starts 8
     python PC/Pruefstand/regelkreis.py --stress                    Auto absichtlich anders als gedacht
 Je Fahrt eine Runde ausgewertet, das Anfahren zaehlt nicht. "Rad auf der Linie" heisst: Vorder- oder Hinterachse mehr als
@@ -37,35 +37,32 @@ HEIM = {"name": "heim", "titel": "Acht zu Hause", "start": [0.0, 0.0, 0.0],
         "teile": [["gerade", RADIUS_MM]] + [["kurve", RADIUS_MM, 45.0]] * 6 + [["gerade", 2 * RADIUS_MM]] +
                  [["kurve", RADIUS_MM, -45.0]] * 6 + [["gerade", RADIUS_MM]]}
 RAND_MM = 170.0
+RADSTAND_M = 0.21
 
-# Das Auto, gemessen am 23.12. abends an auto_027 ... auto_031 (Gas 150 bis 230, 74 Schleifen: Servo-Pulse der Aufnahme
-# hineingegeben, Abstand zur Mitte und Winkel verglichen). Mit beta.5 verhaelt es sich wie das echte: Gas 190 sauber, Gas 210
-# treibt bis 13 ... 14 cm nach aussen (echt 13), Gas 230 faehrt in 4 von 4 Fahrten hinaus (echt 2 von 2). Rundenzeiten mit Gas
-# 150 / 170 / 190 / 210: gerechnet 5,5 / 5,1 / 4,8 / 4,8 s, gefahren 5,7 / 5,2 / 4,8 / 4,5 s: Rutscht das Auto, rechnet das hier
-# zu langsam.
+# Das Auto: Vorder- und Hinterraeder je zu einem Rad zusammengefasst, die Reifen halten nur eine begrenzte Querkraft (seit
+# 23.12. nachts, davor eine gemessene Lenkkurve mit fester Haftgrenze). Gemessen an auto_027 ... auto_034 (Gas 150 bis 250, 121
+# Schleifen): Die genauen Servo- und Gas-Pulse (aufgenommene $L-Zeilen noch einmal durch die K64-Logik geschickt) in das
+# nachgebaute Auto gegeben, Abstand zur Mitte und Winkel mit den Bildern verglichen. Die Pulse aus dem $S-Status kommen im
+# Mittel 60 ms zu spaet, deshalb war die Verzoegerung bis dahin zu klein eingetragen.
+# Gerechnet / gefahren mit beta.6, groesster Abstand nach aussen links und rechts (Median, mm) und Runde:
+#   gas_190_innen 64, 50 / 52, 55 (5,0 / 4,8 s), gas_210_innen 138, 90 / 120, 79 (4,85 / 4,55 s),
+#   gas_250_kurve_190 101, 20 / 155, 85 (4,8 / 4,7 s), gas_250_kurve_200 131, 31 / 181, 101 (4,75 / 4,65 s).
+# Mit viel Gas auf den Geraden treibt das echte Auto also ca. 5 cm weiter hinaus als dieses hier.
 AUTO = dict(
-    lenkkurve=((900, 3.64), (980, 3.06), (1060, 2.43), (1100, 2.15), (1150, 1.58), (1200, 1.14), (1250, 0.76), (1300, 0.31),
-               (1355, 0.14), (1400, 0.0), (1440, -0.31), (1500, -0.65), (1560, -1.17), (1620, -1.79), (1680, -2.16),
-               (1740, -2.54), (1820, -2.90)),    # Servo-Puls (us) -> Kruemmung der Bahn (1/m, + = rechts), mit LV verschoben.
-                                     # Gemessen ist 980 ... 1740 mit LV = -40, der Rest ist verlaengert
-    drehpunkt_mm=103.0,              # das Auto dreht sich um einen Punkt so weit vor der Hinterachse (Schraeglauf)
-    schraege_grad=4.5,               # die Kamera schaut so weit nach links neben die Fahrtrichtung
-    totzeit_ms=73, traegheit_ms=30.0,    # Puls -> Drehung (dazu im Mittel 10 ms PWM)
-    langsam_anteil=0.15, langsam_ms=110.0,   # so viel der Drehung kommt langsamer nach
-    tempo_mm_s=550.0, tempo_rechts=11.6, tempo_links=32.0,   # bei 1070 us geradeaus, langsamer je 1/m Kruemmung;
-                                     # bei anderem Gas im Verhaeltnis von E.TEMPO_TABELLE
-    tempo_ms=240.0,                  # so traege aendert sich das Tempo (bis 23.12. mit 700 gerechnet)
+    lenk_links=1.144e-3, lenk_rechts=1.145e-3,   # Einschlag der Vorderraeder (rad) je us Servo-Puls neben der Lenkmitte
+    lenkmitte_us=1337.0,             # geradeaus, bei LV = -40 (Spurstangen wie seit 22.12.)
+    totzeit_ms=74.0, traegheit_ms=36.0,  # Puls -> Raeder (dazu im Mittel 10 ms PWM)
+    haft_us=24.0,                    # die Lenkung haengt: so weit laeuft der Servo voraus, bis die Raeder nachkommen
+    vorn_links=0.458, vorn_rechts=0.435,         # so viel Querkraft halten die Vorderreifen (Anteil der Last), Links-/Rechtskurve
+    hinten_links=0.688, hinten_rechts=0.551,     # Hinterreifen
+    steif_vorn=7.58, steif_hinten=2.52, reifen_form=1.03,    # Verlauf der Querkraft ueber dem Schraeglauf (Pacejka B, C)
+    schwerpunkt_mm=73.0,             # der Schwerpunkt liegt so weit hinter der Vorderachse (Radstand 210 mm)
+    drehtraegheit=0.00603,           # Traegheitsmoment / Masse (m^2)
+    tempo_mm_s=528.0,                # bei 1070 us geradeaus; anderes Gas im Verhaeltnis von E.TEMPO_TABELLE
+    tempo_auf_ms=259.0, tempo_ab_ms=251.0, tempo_max=5.5,    # so traege wird es schneller / langsamer, hoechstens m/s^2
+    bremst_links=0.89, bremst_rechts=0.74,       # so stark bremsen die eingeschlagenen Vorderraeder (1 = volle Querkraft)
+    schraege_grad=4.6,               # die Kamera schaut so weit nach links neben die Laengsachse des Autos
     versatz_us=0.0,                  # die ganze Lenkung steht so viel us weiter rechts, ohne dass Kamera und K64 es wissen
-                                     # (bis 22.12.: 5 von 17 Fahrten ca. 20-28, seit der Mutter in 6 Fahrten hoechstens 10).
-                                     # Bekannt ist LENK_VERSATZ_US (LV), gilt auch hier
-    haft_us=25.0, haft_ende_us=20.0, # die Lenkung haengt: so weit laeuft der Servo voraus, bis die Raeder nachkommen, in der
-                                     # Mitte und bei vollem Einschlag (halber Unterschied zwischen "von links" und "von rechts
-                                     # kommend"). Beim Fahren 23.12.: 15-30, im Stand 35 (davor 50). Bis 22.12.: hoechstens 5
-    untersteuern=0.0925,             # bei mehr Tempo lenkt es schwaecher: Kruemmung / (1 + 0,0925 v^2), v in m/s
-    haft_links=3.3, haft_rechts=3.8, # mehr Querbeschleunigung (m/s^2) halten die Reifen nicht: Ab da rutscht das Auto nach
-                                     # aussen, egal wie weit es einlenkt. Aus den 74 Schleifen: 3,7 / 4,2, aber erst mit 3,3 / 3,8
-                                     # treibt es so weit hinaus wie das echte (mit 3,5 / 4,0 bleibt es bei Gas 230 auf der Strecke)
-    rutsch_bremst=0.3,               # rutscht das Auto, wird es langsamer: so viel m/s^2 je 1/m und (m/s)^2
 )
 KAMERA_MS = 27.0                     # vom Bild bis die $L-Zeile beim K64 ist
 TEMPO_ALPHA7 = ((1000, 0.0), (1030, 0.0), (1063, 170.0), (1103, 360.0))   # so stand es bis 3.0.0-alpha.7
@@ -85,6 +82,11 @@ def _tabelle(T, x, weiter=False):
         (a, va), (b, vb) = T[-2], T[-1]
         return vb + (vb - va) * (x - b) / (b - a)
     return T[-1][1]
+
+
+def _reifen(schraeglauf, steif, form):
+    """Querkraft eines Reifens (Anteil von dem, was er hoechstens haelt) bei diesem Schraeglauf (rad)."""
+    return math.sin(form * math.atan(steif * schraeglauf))
 
 
 def _strecke():
@@ -135,7 +137,7 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
     auto: andere Werte fuer AUTO. werte: andere $P-Werte als im Profil. kamera: andere INNEN_L, INNEN_R, HALT.
     alpha7: Kamera wie bis 3.0.0-alpha.7 (Schraege nicht herausgerechnet, alte TEMPO_TABELLE).
     bilder: Liste, in die je Bild (Zeit, Pose, Ergebnis, Suche, Servo-Puls laut K64-Status) kommt.
-    -> dict mit P = Zeilen (Zeit ms, s, d hinten, Winkel, Servo-Puls, d vorn, Kruemmung, Tempo)"""
+    -> dict mit P = Zeilen (Zeit ms, s, d hinten, Winkel, Servo-Puls, d vorn, Kruemmung, Tempo, Gas-Puls)"""
     import boden
     import kamera_app
     from nxpsim.k64 import K64, Bedienung
@@ -161,14 +163,15 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
         X, Y, p = st.punkt(s0)
         X, Y = X - start_d * math.sin(p), Y + start_d * math.cos(p)     # Hinterachse, p = Laengsachse des Autos
         idx = int(np.argmin(np.abs(np.asarray(st.s) - s0)))
-        c = A["drehpunkt_mm"] / 1000.0
         T_f = 1000.0 / fps
         zum_k64, zur_kamera = deque(), deque()
         dq = deque([1355.0] * int(A["totzeit_ms"]))
         lage = 1355.0                                # wirksamer Servo-Puls nach Totzeit und Traegheit
-        kap_l = 0.0                                  # langsamer Teil der Drehung
         servo = puls = rad = 1355.0                  # rad: wo die Raeder stehen (wie lage, ausser die Lenkung haengt)
-        esc, v, kap = 1000, 0.0, 0.0
+        mitte = A["lenkmitte_us"] + lv + 40.0 + A["versatz_us"]
+        lh = A["schwerpunkt_mm"] / 1000.0            # Schwerpunkt bis Vorderachse, lb: bis Hinterachse
+        lb = RADSTAND_M - lh
+        esc, v, vy, dreh = 1000, 0.0, 0.0, 0.0       # Tempo laengs (mm/s) und quer (m/s, Schwerpunkt), Drehung (rad/s, + = links)
         t = 0
         t_bild = t_alt = 0.0
         weg, s_alt, t_los = 0.0, s0, None
@@ -219,30 +222,36 @@ def fahren(profil, runden=1.4, seed=1, faktor_tempo=1.0, wissen=1.0, rauschen=3.
                 puls = servo
             dq.append(puls)
             lage += (dq.popleft() - lage) / A["traegheit_ms"]
-            h = A["haft_ende_us"] + (A["haft_us"] - A["haft_ende_us"]) * max(0.0, 1.0 - abs(rad - 1355.0) / 380.0)
-            rad = min(max(rad, lage - h), lage + h) if h > 0 else lage
+            h = A["haft_us"]
+            rad = min(max(rad, lage - h), lage + h)
             if faehrt:
-                q = (v / 1000.0) ** 2
-                will = _tabelle(A["lenkkurve"], rad - lv - A["versatz_us"]) / (1.0 + A["untersteuern"] * q)
-                g = (A["haft_rechts"] if will > 0 else A["haft_links"]) / max(q, 0.01)
-                kap = max(-g, min(g, will))
-                rutscht = abs(will) - abs(kap)        # so viel mehr moechte das Auto drehen, als die Reifen halten
-                kap_l += (kap - kap_l) / A["langsam_ms"]
-                kap += A["langsam_anteil"] * (kap_l - kap)
-                gas = _tabelle(alt, esc, True) / _tabelle(alt, 1070)
-                soll = (A["tempo_mm_s"] - (A["tempo_rechts"] * kap if kap > 0 else -A["tempo_links"] * kap)) * gas
-                v += (soll * faktor_tempo * wissen - v) / A["tempo_ms"] - A["rutsch_bremst"] * rutscht * q
-                r = p + c * kap                       # Fahrtrichtung der Hinterachse: laeuft in Kurven nach aussen
-                X += v * math.cos(r) * 0.001
-                Y += v * math.sin(r) * 0.001
-                p -= v * kap * 1e-6
+                z = rad - mitte
+                lenk = z * (A["lenk_links"] if z > 0 else A["lenk_rechts"])
+                u, vx = max(v / 1000.0, 0.15), v / 1000.0
+                qv = -_reifen(math.atan2(vy + lh * dreh, u) - lenk, A["steif_vorn"], A["reifen_form"])
+                qh = -_reifen(math.atan2(vy - lb * dreh, u), A["steif_hinten"], A["reifen_form"])
+                fv = 9.81 * lb / RADSTAND_M * qv * (A["vorn_links"] if qv > 0 else A["vorn_rechts"])        # je kg Masse
+                fh = 9.81 * lh / RADSTAND_M * qh * (A["hinten_links"] if qh > 0 else A["hinten_rechts"])
+                soll = A["tempo_mm_s"] / 1000.0 * faktor_tempo * wissen * _tabelle(alt, esc, True) / _tabelle(alt, 1070)
+                zug = (soll - vx) / (A["tempo_auf_ms"] if soll > vx else A["tempo_ab_ms"]) * 1000.0
+                zug = max(-A["tempo_max"], min(A["tempo_max"], zug))
+                brems = A["bremst_links"] if qv > 0 else A["bremst_rechts"]
+                v += zug + vy * dreh - fv * math.sin(lenk) * brems      # m/s^2 mal 1 ms = mm/s
+                v = max(v, 0.0)
+                vy, dreh = (vy + (fv * math.cos(lenk) + fh - vx * dreh) * 0.001,
+                            dreh + (lh * fv * math.cos(lenk) - lb * fh) / A["drehtraegheit"] * 0.001)
+                vq = (vy - lb * dreh) * 1000.0                      # Hinterachse quer (mm/s)
+                X += (v * math.cos(p) - vq * math.sin(p)) * 0.001
+                Y += (v * math.sin(p) + vq * math.cos(p)) * 0.001
+                p += dreh * 0.001
                 if t % 5 == 0:
                     n = st.naechster(X, Y, idx)
                     idx = n.idx
                     weg += (n.s - s_alt + st.laenge / 2) % st.laenge - st.laenge / 2
                     s_alt = n.s
                     d_v = st.naechster(X + 210 * math.cos(p), Y + 210 * math.sin(p), idx).e
-                    P.append((t, n.s, n.e, (p - n.psi + math.pi) % (2 * math.pi) - math.pi, servo, d_v, kap, v))
+                    P.append((t, n.s, n.e, (p - n.psi + math.pi) % (2 * math.pi) - math.pi, servo, d_v,
+                              -dreh / max(v / 1000.0, 0.05), v, esc))
                     if abs(n.e) > 350:
                         fehler = "neben der Strecke"
                         break
@@ -296,34 +305,37 @@ def viele(faelle, kerne=None):
 
 
 def starts(n, seed=5):
-    """n verschiedene Fahrten: Bildrauschen, Startplatz, Bildrate, dazu Kamera-Schraege und Schraeglauf leicht anders."""
+    """n verschiedene Fahrten: Bildrauschen, Startplatz, Bildrate, dazu Kamera-Schraege und Hinterreifen leicht anders."""
     r = np.random.default_rng(seed)
     return [dict(seed=k, start_d=float(r.uniform(-40, 40)), fps=float(r.uniform(37, 44)),
-                 auto=dict(schraege_grad=AUTO["schraege_grad"] + float(r.uniform(-1, 1)), drehpunkt_mm=float(r.uniform(80, 120))))
+                 auto=dict(schraege_grad=AUTO["schraege_grad"] + float(r.uniform(-1, 1)),
+                           steif_hinten=AUTO["steif_hinten"] * float(r.uniform(0.85, 1.15))))
             for k in range(n)]
 
 
-def _kurve(f=1.0, dx=0.0):
-    return tuple((x + dx, k * f) for x, k in AUTO["lenkkurve"])
+def _mal(f, *namen):
+    return dict(auto={n: f * AUTO[n] for n in namen})
 
 
+_LENK, _VORN, _HINTEN = ("lenk_links", "lenk_rechts"), ("vorn_links", "vorn_rechts"), ("hinten_links", "hinten_rechts")
 STRESS = [("wie gemessen", {}),
-          ("Lenkung 15 % schwaecher", dict(auto=dict(lenkkurve=_kurve(0.85)))),
-          ("Lenkung 15 % staerker", dict(auto=dict(lenkkurve=_kurve(1.15)))),
-          ("Lenkung 35 us weiter rechts", dict(auto=dict(lenkkurve=_kurve(dx=35.0)))),    # so war es bei auto_020 Fahrt 1
-          ("Lenkung 35 us weiter links", dict(auto=dict(lenkkurve=_kurve(dx=-35.0)))),
-          ("Lenkung haengt nicht", dict(auto=dict(haft_us=0.0, haft_ende_us=0.0))),
-          ("Lenkung haengt ueberall, 100 us", dict(auto=dict(haft_us=50.0, haft_ende_us=50.0))),
-          ("Verzoegerung 40 ms kuerzer", dict(auto=dict(totzeit_ms=55))),
-          ("Verzoegerung 40 ms laenger", dict(auto=dict(totzeit_ms=135))),
-          ("Schraeglauf halb", dict(auto=dict(drehpunkt_mm=50.0))),
-          ("Schraeglauf 1,5-fach", dict(auto=dict(drehpunkt_mm=150.0))),
+          ("Lenkung 15 % schwaecher", _mal(0.85, *_LENK)),
+          ("Lenkung 15 % staerker", _mal(1.15, *_LENK)),
+          ("Lenkung 35 us weiter rechts", dict(auto=dict(versatz_us=35.0))),    # so war es bei auto_020 Fahrt 1
+          ("Lenkung 35 us weiter links", dict(auto=dict(versatz_us=-35.0))),
+          ("Lenkung haengt nicht", dict(auto=dict(haft_us=0.0))),
+          ("Lenkung haengt, 100 us", dict(auto=dict(haft_us=50.0))),
+          ("Verzoegerung 20 ms kuerzer", dict(auto=dict(totzeit_ms=AUTO["totzeit_ms"] - 20.0))),
+          ("Verzoegerung 40 ms laenger", dict(auto=dict(totzeit_ms=AUTO["totzeit_ms"] + 40.0))),
+          ("Hinterreifen weicher", _mal(0.7, "steif_hinten")),
+          ("Hinterreifen steifer", _mal(1.4, "steif_hinten")),
           ("Kamera 2 Grad weniger schief", dict(auto=dict(schraege_grad=2.5))),
           ("6 % schneller als gedacht", dict(wissen=1.06)),
           ("15 % schneller als gedacht", dict(wissen=1.15)),
           ("15 % langsamer als gedacht", dict(wissen=0.85)),
-          ("Reifen halten 10 % weniger", dict(auto=dict(haft_links=0.9 * AUTO["haft_links"], haft_rechts=0.9 * AUTO["haft_rechts"]))),
-          ("Reifen halten 10 % mehr", dict(auto=dict(haft_links=1.1 * AUTO["haft_links"], haft_rechts=1.1 * AUTO["haft_rechts"]))),
+          ("Reifen halten 10 % weniger", _mal(0.9, *(_VORN + _HINTEN))),
+          ("Reifen halten 10 % mehr", _mal(1.1, *(_VORN + _HINTEN))),
+          ("Vorderreifen halten 10 % weniger", _mal(0.9, *_VORN)),
           ("Rauschen 15 Promille", dict(rauschen=15.0))]
 
 
@@ -340,7 +352,7 @@ def zeile(name, ms):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--profil", nargs="+", default=["gas_210_innen", "gas_250_kurve_190", "gas_250_kurve_200"])
+    ap.add_argument("--profil", nargs="+", default=["gas_210_frueh", "gas_210_frueh_innen", "gas_250_frueh_innen"])
     ap.add_argument("--tempo", nargs="+", type=float, default=[540.0], help="Tempo in mm/s (gemessen: 540 bei 1070 us)")
     ap.add_argument("--starts", type=int, default=4)
     ap.add_argument("--runden", type=float, default=1.4)

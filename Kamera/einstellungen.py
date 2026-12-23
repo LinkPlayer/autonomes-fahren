@@ -16,13 +16,14 @@ Oben die Werte, die man am ehesten aendert: Profil fuer den K64 und Aufnahme. Da
 #   GAS ueber 150 geht erst mit der K64-Firmware 3.2 (bis 250). Mit aelterer Firmware faehrt das Auto dann nicht los.
 #   PP    Pure Pursuit (K64-Firmware ab 3.1): Zielpunkt so viele mm vor dem Drehpunkt des Autos, 150 ... 600.
 #         0 = PD-Regler (KP, KD, WN, WM, WF). Mit PP > 0 gelten diese fuenf Werte nicht.
-#   DREH, VOR   nur fuer Pure Pursuit: Drehpunkt (mm vor der Hinterachse), Zeit vom Bild, bis das Auto dreht (ms)
+#   DREH, VOR   nur fuer Pure Pursuit: Drehpunkt (mm vor der Hinterachse), Zeit vom Bild, bis das Auto dreht (ms).
+#         Groesseres VOR = frueher einlenken (3.0.0-beta.7: 200). Zu gross (240): das Auto pendelt
 #   TEMPO nur fuer Pure Pursuit: Tempo bei GAS in mm/s. Nicht angegeben: aus TEMPO_TABELLE (unten)
 # Nur fuer die Kamera (gehen nicht an den K64):
 #   INNEN_L, INNEN_R   in Links- / Rechtskurven so viele mm neben der Spurmitte fahren, zur Innenseite (0 = Mitte)
 #   HALT  so viele Meter nach dem Start von selbst anhalten (nur Testfahrten, 1 Runde zu Hause = 6 m), 0 = aus.
 #         IM RENNEN MUSS DAS 0 SEIN (oder fehlen).
-PROFIL = "gas_210_innen"     # Testreihe ab 3.0.0-beta.6: gas_210_innen, dann gas_250_kurve_190, dann gas_250_kurve_200
+PROFIL = "gas_210_frueh"     # Testreihe 3.0.0-beta.7: gas_210_frueh, dann gas_210_frueh_innen, dann gas_250_frueh_innen
 # Lenkmitte (K64-Firmware ab 3.2, Wert LV): Um so viele us hat sich die Lenkung verschoben, seit die Lenkkurve gemessen
 # wurde (22.12.: geradeaus bei ca. 1400 us). -40 = Spurstangen verstellt: links 1 Umdrehung kuerzer, rechts 1 laenger,
 # geradeaus jetzt bei ca. 1360 us, links mehr Einschlag. 0 = Spurstangen wie bis 22.12. Erlaubt -80 ... 80.
@@ -82,6 +83,17 @@ PROFILE = {
                           "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
     "gas_250_kurve_200": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 200, "KRV": 2000,
                           "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    # 3.0.0-beta.7, "frueh": frueher einlenken (VOR 200 statt 160). Rutschen die Reifen fast, dreht das Auto langsamer ein, als
+    # der K64 rechnet, und treibt dann nach aussen (23.12.: links bis 22 cm). "innen": auch in Linkskurven 8 cm innen
+    # (INNEN_L), bisher nur rechts: Links lenkte das Auto deshalb ca. 15 cm spaeter ein als rechts
+    "gas_210_frueh": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000, "VOR": 200,
+                      "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31, "INNEN_R": 80},
+    "gas_210_frueh_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 210, "GASK": 210, "KRV": 2000, "VOR": 200,
+                            "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31,
+                            "INNEN_L": 80, "INNEN_R": 80},
+    "gas_250_frueh_innen": {"PP": 250, "KP": 160, "KD": 80, "GL": 0, "GAS": 250, "GASK": 200, "KRV": 2000, "VOR": 200,
+                            "WN": 50, "WM": 35, "WF": 15, "P1": 0, "P2": 0, "MESS": 3000, "HALT": 31,
+                            "INNEN_L": 80, "INNEN_R": 80},
 }
 
 # --- Kamera, Verbindung, Anzeige --------------------------------------------------------------------------------------
