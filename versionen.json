@@ -306,6 +306,15 @@
    "titel": "3.0.0-beta.4 und K64-Firmware 3.2: neue Lenkmitte, mehr Gas (22.12.2026)",
    "art": "vorab",
    "text": "Mit beta.3 fuhr Otto die Acht mit Gas 150 und Rechtskurven innen in 5,5 s pro Runde und hielt sechsmal von selbst an. Dylans Videos der Lenkung zeigen, warum links weniger Einschlag da war: Die linke Spurstange war länger als die rechte. Die neue Lenkmitte steht jetzt an einer Stelle (LENK_VERSATZ_US), Kamera und K64 rechnen beide damit. Der K64 lässt Gas bis 250 statt 150 zu, dazu gibt es die Profile gas_170_innen und gas_190_innen. Nach einem Stopp startet SW1 erst nach 1 s wieder, und mit abgelehnten Werten fährt Otto nicht los. Braucht die K64-Firmware 3.2."
+  },
+  {
+   "version": "v3.0.0-beta.5",
+   "commit": "695f2abcf767d78b0d1ad77409184b6e1144743d",
+   "datum": "2026-12-23",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.5: noch mehr Gas (23.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.4 und der K64-Firmware 3.2 fuhr Otto die Acht mit Gas 190 in 4,7 s pro Runde (1,27 m/s), in sechs Fahrten kein ungültiges Bild, und er hielt jedes Mal von selbst an. Die verstellten Spurstangen wirken: Links lenkt er jetzt fast so eng wie rechts, die Lenkmitte stimmt. Neu sind die Profile gas_210_innen, gas_230_innen und gas_250_innen (gerechnet 4,6 / 4,4 / 4,2 s) und die Tempotabelle bis Gas 190, gemessen aus diesen Fahrten. Das nachgebaute Auto für die Simulation ist neu vermessen. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
   }
  ]
 }
