@@ -339,7 +339,7 @@
    "commit": "13dd9af9410bbcfec0284de17e3245c2267d4c23",
    "datum": "2026-12-23",
    "pr": "Branch v3.0",
-   "titel": "3.0.0-beta.8: Von außen anfahren, kein Pendeln (23.12.2026)",
+   "titel": "3.0.0-beta.8: Von außen anfahren, VOR wieder 160 (23.12.2026)",
    "art": "vorab",
    "text": "Mit beta.7 lenkte Otto zwischen den Schleifen hin und her. Der Grund war das frühere Einlenken (VOR 200): Der K64 rechnet dann weiter voraus, als das Auto braucht, und schaukelt sich auf. VOR steht wieder auf 160. Neu ist Dylans Idee, die Kurve von außen anzufahren (SEITE im Profil): Nach einer Schleife bleibt Otto auf der Seite, auf der er herauskommt. Auf der Acht ist das die Außenseite der nächsten Schleife. Drei Profile, eine Änderung nach der anderen: gas_210_beide (links und rechts 8 cm innen), gas_210_aussen (dazu von außen anfahren), gas_250_aussen (dazu mehr Gas auf den Geraden). Gerechnet lenkt er mit gas_210_aussen ca. 17 % weniger als mit gas_210_innen aus beta.6 und treibt weniger hinaus; gefahren ist es noch nicht. Die Regel passt nur für die Acht, wo sich links und rechts abwechseln. Das nachgebaute Auto in der Simulation ist neu vermessen, bis beta.7 drehte es zu spät. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
   }
