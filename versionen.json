@@ -315,6 +315,33 @@
    "titel": "3.0.0-beta.5: noch mehr Gas (23.12.2026)",
    "art": "vorab",
    "text": "Mit beta.4 und der K64-Firmware 3.2 fuhr Otto die Acht mit Gas 190 in 4,7 s pro Runde (1,27 m/s), in sechs Fahrten kein ungültiges Bild, und er hielt jedes Mal von selbst an. Die verstellten Spurstangen wirken: Links lenkt er jetzt fast so eng wie rechts, die Lenkmitte stimmt. Neu sind die Profile gas_210_innen, gas_230_innen und gas_250_innen (gerechnet 4,6 / 4,4 / 4,2 s) und die Tempotabelle bis Gas 190, gemessen aus diesen Fahrten. Das nachgebaute Auto für die Simulation ist neu vermessen. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
+  },
+  {
+   "version": "v3.0.0-beta.6",
+   "commit": "ade9115e76a85c3b7c58da195235ba68dac1829c",
+   "datum": "2026-12-23",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.6: Spur halten am Rand, weniger Gas in den Schleifen (23.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.5 fuhr Otto die Acht mit Gas 210 sauber in 4,5 s pro Runde (1,40 m/s). Mit Gas 230 kam er in beiden Richtungen in der Schleife links herum von der Strecke ab: Die Reifen rutschten, und als er 20 cm neben der Mitte war, verlor die Kamera die Spur und lenkte falsch weiter. Die Kamera nimmt jetzt das eigene Auto und den Boden neben der Strecke nicht mehr für eine Randlinie; 19 bis 22 cm rechts neben der Mitte (dort treibt er in der Schleife links herum hinaus) sinken die falschen Bilder am PC von 10 % auf unter 1 %, normales Fahren bleibt gleich. Neu sind die Profile gas_250_kurve_190 und gas_250_kurve_200: viel Gas auf den Geraden, in den Schleifen nur so viel, wie die Reifen halten. Das nachgebaute Auto in der Simulation hat jetzt dieselbe Haftgrenze wie Otto. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
+  },
+  {
+   "version": "v3.0.0-beta.7",
+   "commit": "b2c82241d2c34fffa573047a09ac8be87fe55197",
+   "datum": "2026-12-23",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.7: Früher einlenken, auch links innen (23.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.6 fuhr Otto die Acht sechsmal sauber, mit Gas 210 in 4,56 s pro Runde. Mehr Gas auf den Geraden (250) war nicht schneller. In Linkskurven trieb er bis 22 cm nach außen, in Rechtskurven bis 11 cm. An der Lenkung liegt das nicht: Bei vollem Einschlag fährt er links und rechts gleich enge Kreise, links lenkte er nur später ein. Neu sind deshalb drei Profile: gas_210_frueh (früher einlenken), gas_210_frueh_innen (dazu auch in Linkskurven 8 cm innen) und gas_250_frueh_innen (dazu mehr Gas auf den Geraden). Gefahren am selben Abend: Mit dem früheren Einlenken lenkt Otto zwischen den Schleifen hin und her und ist nicht schneller (4,6 bis 4,8 s pro Runde). Die Vorhersage vom PC war falsch, siehe beta.8. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
+  },
+  {
+   "version": "v3.0.0-beta.8",
+   "commit": "13dd9af9410bbcfec0284de17e3245c2267d4c23",
+   "datum": "2026-12-23",
+   "pr": "Branch v3.0",
+   "titel": "3.0.0-beta.8: Von außen anfahren, VOR wieder 160 (23.12.2026)",
+   "art": "vorab",
+   "text": "Mit beta.7 lenkte Otto zwischen den Schleifen hin und her. Der Grund war das frühere Einlenken (VOR 200): Der K64 rechnet dann weiter voraus, als das Auto braucht, und schaukelt sich auf. VOR steht wieder auf 160. Neu ist Dylans Idee, die Kurve von außen anzufahren (SEITE im Profil): Nach einer Schleife bleibt Otto auf der Seite, auf der er herauskommt. Auf der Acht ist das die Außenseite der nächsten Schleife. Drei Profile, eine Änderung nach der anderen: gas_210_beide (links und rechts 8 cm innen), gas_210_aussen (dazu von außen anfahren), gas_250_aussen (dazu mehr Gas auf den Geraden). Gefahren am selben Abend: Das Pendeln ist weg, und gas_250_aussen ist mit 4,46 bis 4,48 s pro Runde das bisher schnellste Profil (beta.6 mit demselben Gas: 4,64 s). Die Regel passt nur für die Acht, wo sich links und rechts abwechseln. Das nachgebaute Auto in der Simulation ist neu vermessen, bis beta.7 drehte es zu spät. Nur die Kamera-Dateien ändern sich, der K64 bleibt auf Firmware 3.2."
   }
  ]
 }

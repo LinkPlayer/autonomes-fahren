@@ -14,7 +14,8 @@ Das Auto folgt einer weißen Strecke mit schwarzen Randlinien, fährt über Kreu
 - [x] 1 m/s auf der Acht – 22.12. mit `v3.0.0-beta.2`: 6,1 s pro Runde
 - [x] hält von selbst an, Rechtskurven innen – 22.12. mit `v3.0.0-beta.3`: 5,5 s pro Runde
 - [x] unter 5 s pro Runde – 23.12. mit `v3.0.0-beta.4` (Gas 190): 4,7 s (1,27 m/s)
-- [ ] schnellste Zeit: noch mehr Tempo (ab `v3.0.0-beta.5`), auf Geraden schneller
+- [x] Grenze der Reifen gefunden – 23.12. mit `v3.0.0-beta.5`: Gas 210 sauber mit 4,5 s (1,40 m/s), mit Gas 230 rutscht er in der linken Schleife hinaus
+- [ ] schnellste Zeit: auf Geraden schneller als in Kurven (ab `v3.0.0-beta.6`), danach die Ideallinie
 - [ ] beliebige offizielle Strecken, auch die engen Schleifen (innen ca. 20 cm Radius)
 - [ ] Ziellinie erkennen, vor dem Würfel halten
 - [ ] Anmeldung zum Wettbewerb (bis 31.01.2027)
@@ -53,6 +54,7 @@ Das Protokoll steht in [`Kamera/Schnittstelle_Kamera_K64.md`](Kamera/Schnittstel
 ├── Doku/
 │   ├── Notizen.md            Gedächtnis: Entscheidungen, Befunde, offene Punkte, Verlauf
 │   ├── Hardware.md           Teile und gemessene Werte
+│   ├── Ideallinie.md         Konzept: beste Fahrlinie und Vorausschauen (noch nicht umgesetzt)
 │   ├── Regelwerk.md          Regeln 2026/27 kurz
 │   └── Teststrecke/          gerade Strecke zum Ausdrucken (A4)
 ├── CAD/                    Kamerahalter (FreeCAD-Makro, Toleranzringe)

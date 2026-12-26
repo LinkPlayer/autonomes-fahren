@@ -312,10 +312,13 @@ def main():
         print("       Gas beim Fahren (us): %d .. %d" % (esc[0], esc[-1]))
         pruefe(esc[-1] <= 1000 + werte["GAS"], "Gas nie ueber GAS = %d" % werte["GAS"])
         voll = [v[2] for v in faehrt if v[0] > faehrt[0][0] + 1500]        # nach der Rampe
-        if werte["GASK"] < werte["GAS"] and not a.fahrt and not a.halt:
-            pruefe(min(voll) < 1000 + werte["GAS"] and min(voll) >= 1000 + werte["GASK"],
+        if a.halt:
+            pass
+        elif werte["GASK"] < werte["GAS"]:
+            # Aus einer Aufnahme (--fahrt) kann auch gar keine Kurve dabei sein
+            pruefe((a.fahrt or min(voll) < 1000 + werte["GAS"]) and min(voll) >= 1000 + werte["GASK"],
                    "Kurventempo: in Kurven weniger Gas, hoechstens bis GASK (%d .. %d)" % (min(voll), max(voll)))
-        elif not a.halt:
+        else:
             pruefe(min(voll) == max(voll) == 1000 + werte["GAS"], "ohne Kurventempo immer GAS (%d)" % min(voll))
     if a.halt:
         langsam = [v for v in faehrt if v[2] == 1000 + E.GAS_LANGSAM and v[0] > faehrt[0][0] + 1000]

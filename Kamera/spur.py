@@ -48,7 +48,7 @@ class Spur:
         self.zeilen = kanten.suchzeilen()
         self.band = kantenbild.Band(self.zeilen)
         self.tab = boden.Zeilen(self.zeilen)
-        self.kanten = kanten.Kanten()
+        self.kanten = kanten.Kanten(self.zeilen)
         kantenbild.waehlen()
         import viper
         viper.meldung(bogen.ulab_probe())   # prueft ulab einmal gegen Python, sonst Python
@@ -77,8 +77,10 @@ class Spur:
         self.knicke_vorher = []   # Knicke des letzten Bildes (Hysterese in bogen.knick)
         self.start_zweifel = 0    # so viele Bilder hintereinander wich die Startsuche vom Gedaechtnis ab
         self.start_abgelehnt = False   # in diesem Bild: Startsuche wich ab, Werte aus dem Gedaechtnis
-        self.innen_l = self.innen_r = 0.0   # so weit (mm) in Links- / Rechtskurven innen fahren (Profil, kamera_app)
-        self.innen_mm = 0.0       # gerade so weit neben der Spurmitte zielen (+ = rechts)
+        self.fenster_zweifel = 0  # so viele Bilder hintereinander passte die Fenstersuche nicht zum Gedaechtnis
+        self.hell_bilder = 0      # so viele Bilder hintereinander war die Spur nur ohne die Regel JENSEITS_HELLER zu sehen
+        self.kurven_werte(E.KAMERA_STANDARD)    # Kurven innen fahren, danach auf der Seite bleiben (Profil, kamera_app)
+        self.seite_neu()
         self.ds = 0.0             # Weg (mm) seit dem letzten Bild, aus dem Gas-Puls
         self.versatz_us = 0.0     # Lenkmitte verschoben: LENK_TABELLE liegt so viele us hoeher (kamera_app, LV)
 
@@ -121,8 +123,9 @@ class Spur:
         """Gas-Puls (us) -> Tempo in mm/s (TEMPO_TABELLE; 0 = unbekannt oder Motor aus)."""
         return self.tabelle(E.TEMPO_TABELLE, esc_us) if esc_us > E.TEMPO_TABELLE[0][0] else 0.0
 
-    def kappa_aus_servo(self, servo_us):
-        """Servo-Puls von vor SERVO_VERZUG_MS -> Kruemmung der Fahrt in 1/mm (+ = rechts). 0 = unbekannt."""
+    def kappa_aus_servo(self, servo_us, tempo=0.0):
+        """Servo-Puls von vor SERVO_VERZUG_MS -> Kruemmung der Fahrt in 1/mm (+ = rechts). 0 = unbekannt.
+        tempo (mm/s): Mehr als HAFT_QUER halten die Reifen nicht, dann wird die Kurve weiter."""
         jetzt = self.uhr
         self.servo_verlauf.append((jetzt, servo_us))
         while len(self.servo_verlauf) > 1 and self.servo_verlauf[1][0] <= jetzt - E.SERVO_VERZUG_MS:
@@ -130,19 +133,25 @@ class Spur:
         s = self.servo_verlauf[0][1]
         if not s:
             return 0.0
-        return self.tabelle(E.LENK_TABELLE, s - self.versatz_us, weiter=False) / 1000.0
+        k = self.tabelle(E.LENK_TABELLE, s - self.versatz_us, weiter=False) / 1000.0
+        if tempo > 0.0:
+            g = E.HAFT_QUER * 1000.0 / (tempo * tempo)
+            if k > g:
+                k = g
+            elif k < -g:
+                k = -g
+        return k
 
 
     def start_weicht_ab(self, e2):
         """Die Fenstersuche fand nichts, die Startsuche (ohne Gedaechtnis) aber einen Bogen. Liegt dessen naher
-        Zielpunkt mehr als START_ABWEICHUNG_MM neben dem aus dem Gedaechtnis, kann es ein Seitenarm oder eine Stoerung
-        sein. Dann zaehlt er erst, wenn das START_BESTAETIGEN Bilder hintereinander so ist; bis dahin faehrt das Auto
-        nach dem Gedaechtnis. -> True: (noch) nicht nehmen."""
-        ep = bogen.Ergebnis()
-        if not self.ziele_aus_pfad(ep) or ep.ziele[0] is None or e2.ziele[0] is None:
-            self.start_zweifel = 0
-            return False
-        if abs(e2.ziele[0][0] - ep.ziele[0][0]) <= E.START_ABWEICHUNG_MM:
+        Zielpunkt mehr als START_ABWEICHUNG_MM neben dem aus dem Gedaechtnis (oder der mittlere mehr als
+        START_ABWEICHUNG_MITTE_MM), kann es ein Seitenarm oder eine Stoerung sein. Dann zaehlt er erst, wenn das
+        START_BESTAETIGEN Bilder hintereinander so ist; bis dahin faehrt das Auto nach dem Gedaechtnis.
+        -> True: (noch) nicht nehmen."""
+        nah, mitte = self.pfad_punkt(E.ZIEL_MM[0]), self.pfad_punkt(E.ZIEL_MM[1])
+        if nah is None or (abs(e2.ziele[0][0] - nah[0]) <= E.START_ABWEICHUNG_MM and
+                           (mitte is None or abs(e2.ziele[1][0] - mitte[0]) <= E.START_ABWEICHUNG_MITTE_MM)):
             self.start_zweifel = 0
             return False
         self.start_zweifel += 1
@@ -150,6 +159,41 @@ class Spur:
             self.start_zweifel = 0
             return False
         return True
+
+    def heller_boden(self, buf):
+        """Das Auto steht, und die Startsuche findet nichts: Ist der Boden heller als die Spur (Halle mit weissem Boden)? Dann
+        verwirft die Regel JENSEITS_HELLER jede Randlinie. Sieht die Suche ohne die Regel HELL_BILDER Bilder hintereinander
+        beide Randlinien sauber im richtigen Abstand, bleibt die Regel bis zum Ausschalten aus (Meldung im Terminal)."""
+        k = self.kanten
+        an = k.jenseits
+        k.jenseits = 1000
+        l, r = k.start(self.karte, buf, self.zeilen)
+        e = bogen.auswerten(self.tab, l, r)
+        if (e.gueltig and len(e.links) >= 4 and len(e.rechts) >= 4 and sum(1 for u in e.benutzt if u) >= 14 and
+                e.rest_mm < 10.0):
+            self.hell_bilder += 1
+        else:
+            self.hell_bilder = 0
+        if self.hell_bilder < E.HELL_BILDER:
+            k.jenseits = an
+        else:
+            import viper
+            viper.meldung("Boden ist heller als die Spur: Regel JENSEITS_HELLER aus")
+
+    def springt(self, e):
+        """Liegt der mittlere Zielpunkt der Fenstersuche mehr als SPRUNG_ZIEL_MM neben dem aus dem Gedaechtnis? In 17 431
+        Bildern vom 22. und 23.12. waren es hoechstens 84 mm. Nach START_BESTAETIGEN Bildern hintereinander zaehlt er
+        trotzdem (dann ist wohl das Gedaechtnis falsch). -> True: (noch) nicht nehmen."""
+        p = self.pfad_punkt(E.ZIEL_MM[1])
+        if p is not None:
+            dx, dy = e.ziele[1][0] - p[0], e.ziele[1][1] - p[1]
+            g = E.SPRUNG_ZIEL_MM + E.FENSTER_WACHS * self.weg_ohne
+            if dx * dx + dy * dy > g * g:
+                self.fenster_zweifel += 1
+                if self.fenster_zweifel < E.START_BESTAETIGEN:
+                    return True
+        self.fenster_zweifel = 0
+        return False
 
     # ------------------------------------------------------------------ Gedaechtnis
     def merken(self, e):
@@ -167,33 +211,56 @@ class Spur:
         self.pfad = pfad if len(pfad) >= 3 else None
         self.kruemmung = e.kruemmung
 
+    def kurven_werte(self, w):
+        """Werte fuer innen() uebernehmen. w: E.KAMERA_STANDARD, ergaenzt um das Profil."""
+        self.innen_l, self.innen_r = float(w["INNEN_L"]), float(w["INNEN_R"])     # mm neben der Spurmitte
+        self.innen_je_m, self.seite = float(w["INNEN_JE_M"]), float(w["SEITE"])
+
+    def seite_neu(self):
+        """Wieder auf die Spurmitte zielen (Auto steht)."""
+        self.innen_mm = 0.0       # gerade so weit neben der Spurmitte zielen (+ = rechts)
+        self.nach_kurve = 1e6     # so weit (mm) liegt die letzte Kurve zurueck
+
     def innen(self, e, ds):
         """Kurven innen fahren (ab 3.0.0-beta.3, INNEN_L / INNEN_R im Profil): In Kurven zielt das Auto neben die
         Spurmitte, zur Innenseite. Voll ab der Kruemmung INNEN_KR (1/m), davor anteilig, und nie schneller hinueber als
-        INNEN_JE_M mm je Meter Fahrt, damit die Lenkung nicht zuckt. Das Gedaechtnis behaelt die Spurmitte."""
+        INNEN_JE_M mm je Meter Fahrt, damit die Lenkung nicht zuckt. Das Gedaechtnis behaelt die Spurmitte.
+        SEITE (ab 3.0.0-beta.8): Nach der Kurve bleibt es so viele mm auf dieser Seite, statt gleich zur Mitte zu lenken.
+        Dreht die naechste Kurve andersherum (Acht), faehrt es sie dadurch von aussen an."""
         if not (self.innen_l or self.innen_r):
             return
         k = max(-1.0, min(1.0, e.kruemmung / E.INNEN_KR))
-        d = k * (self.innen_r if k > 0.0 else self.innen_l) - self.innen_mm
-        g = E.INNEN_JE_M * ds / 1000.0
-        self.innen_mm += max(-g, min(g, d))
+        ziel = k * (self.innen_r if k > 0.0 else self.innen_l)
+        if abs(e.kruemmung) >= E.KURVE_KR:
+            self.nach_kurve = 0.0
+        elif self.nach_kurve < self.seite:
+            self.nach_kurve += ds
+            ziel = self.innen_mm
+        g = self.innen_je_m * ds / 1000.0
+        self.innen_mm += max(-g, min(g, ziel - self.innen_mm))
         if self.innen_mm:
             bogen.ziele_schieben(e, self.innen_mm)
 
+    def pfad_punkt(self, L):
+        """Punkt des gemerkten Wegs im Abstand L (mm) von der Hinterachse, vor dem Auto, oder None."""
+        P = self.pfad
+        a = P[0]
+        ra = math.sqrt(a[0] * a[0] + a[1] * a[1])
+        for k in range(1, len(P)):
+            b = P[k]
+            rb = math.sqrt(b[0] * b[0] + b[1] * b[1])
+            if (ra - L) * (rb - L) <= 0.0 and ra != rb:
+                f = (L - ra) / (rb - ra)
+                y = a[1] + (b[1] - a[1]) * f
+                if y > 0.0:                   # nur vor dem Auto
+                    return (a[0] + (b[0] - a[0]) * f, y)
+            a, ra = b, rb
+        return None
+
     def ziele_aus_pfad(self, e):
         """Zielpunkte aus dem gemerkten Weg (Schnitt mit den Kreisen um die Hinterachse)."""
-        P = self.pfad
         for j, L in enumerate(E.ZIEL_MM):
-            e.ziele[j] = None
-            for k in range(len(P) - 1):
-                a, b = P[k], P[k + 1]
-                ra, rb = math.sqrt(a[0] ** 2 + a[1] ** 2), math.sqrt(b[0] ** 2 + b[1] ** 2)
-                if (ra - L) * (rb - L) <= 0.0 and ra != rb:
-                    f = (L - ra) / (rb - ra)
-                    p = (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
-                    if p[1] > 0.0:            # nur vor dem Auto
-                        e.ziele[j] = p
-                        break
+            e.ziele[j] = self.pfad_punkt(L)
         if e.ziele[0] is None:
             return False
         for j in (1, 2):
@@ -215,6 +282,7 @@ class Spur:
             return vor[-1], vor[1], halb[-1], halb[1]
         bildpunkte = self._randlinien_im_bild(punkte) # je Seite (us, vs): Bildpunkte der Randlinie
         zeilen, halb_tab = self.zeilen, self.halb_tab
+        mehr = 1.0 + E.FENSTER_WACHS * self.weg_ohne / E.FENSTER_MM   # nichts gesehen: Vorhersage wird ungenauer
         for seite in (-1, 1):
             us, vs = bildpunkte[seite]
             nb = len(vs) - 1                            # Strecken zwischen den Bildpunkten
@@ -232,7 +300,7 @@ class Spur:
                             hb = halb_tab[i][int(u)]
                             if hb:
                                 vor_s[i] = u
-                                halb_s[i] = hb
+                                halb_s[i] = hb if mehr == 1.0 else int(hb * mehr)
                         break
         return vor[-1], vor[1], halb[-1], halb[1]
 
@@ -269,8 +337,9 @@ class Spur:
         z = self.zeiten
         t0 = _us()
         self.uhr += dt_ms
-        ds = self.ds = self.tempo_aus_gas(esc_us) * dt_ms / 1000.0
-        self.bewegen(ds, self.kappa_aus_servo(servo_us))
+        tempo = self.tempo_aus_gas(esc_us)
+        ds = self.ds = tempo * dt_ms / 1000.0
+        self.bewegen(ds, self.kappa_aus_servo(servo_us, tempo))
         t1 = _us()
         self.karte = kantenbild.rechnen(buf, W, H, self.band, E.SOBEL_SCHWELLE)
         t2 = _us()
@@ -286,8 +355,11 @@ class Spur:
             z[2] += _diff(t3, t2)
             t2 = t3
             self.links, self.rechts = self.kanten.fenster(self.karte, buf, self.zeilen, vl, vr, hl, hr)
-            e = bogen.auswerten(self.tab, self.links, self.rechts, kreuz, self.knicke_vorher)
+            e = bogen.auswerten(self.tab, self.links, self.rechts, kreuz, self.knicke_vorher, self.kanten.verdeckt)
             self.art = "fenster"
+            if e.gueltig and self.springt(e):
+                e.gueltig = False         # passt nicht zum letzten Bild (z. B. Rand der Querspur mitten in der Kreuzung):
+                e.grund = 9               # nicht glauben, neu suchen
         if e is None or not e.gueltig:
             l, r = self.kanten.start(self.karte, buf, self.zeilen)
             e2 = bogen.auswerten(self.tab, l, r, kreuz, self.knicke_vorher)
@@ -299,6 +371,8 @@ class Spur:
                 e = e2
                 self.links, self.rechts = l, r
                 self.art = "start"
+            if not e.gueltig and self.pfad is None and esc_us <= 1000 and self.kanten.jenseits < 1000:
+                self.heller_boden(buf)
         t3 = _us()
         z[1] += _diff(t3, t2)
         z[2] += _diff(t1, t0)
